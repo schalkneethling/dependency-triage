@@ -1,6 +1,11 @@
 // A plain-`fetch` client for the Messages API with retries, a request budget,
 // and recording. Header names and values come from the claude-api skill
 // (curl/examples.md "Required Headers"; shared/models.md "Raw HTTP" for GET).
+// Authentication is a bearer access token from Workload Identity Federation,
+// sent as `authorization: Bearer <access_token>` in place of `x-api-key`
+// ("Use WIF with GitHub Actions", the cURL example). The `auth` object
+// (wif.mjs) supplies the header and refreshes the token when it is about to
+// expire.
 
 import {
   ANTHROPIC_VERSION,
@@ -46,7 +51,7 @@ export function backoffMs(retry, random) {
 /**
  * @param {{
  *   baseUrl: string,
- *   apiKey: string,
+ *   auth: { headers: () => Promise<Record<string, string>> },
  *   recorder: { record: (label: string, exchange: object) => Promise<string> },
  *   fetchImpl?: typeof fetch,
  *   sleep?: (ms: number) => Promise<void>,
@@ -56,7 +61,7 @@ export function backoffMs(retry, random) {
  */
 export function createClient({
   baseUrl,
-  apiKey,
+  auth,
   recorder,
   fetchImpl = fetch,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -71,14 +76,15 @@ export function createClient({
    *   path: string,
    *   body?: object,
    *   budget: ReturnType<typeof import("./budget.mjs").createBudget>,
-   *   apiKeyOverride?: string,
+   *   authHeaders?: Record<string, string>,
    * }} request
+   *   `authHeaders` replaces the auth object's headers for this request only;
+   *   the refresh check uses it to send the expired token on purpose.
    */
-  async function send({ label, method = "POST", path, body, budget, apiKeyOverride }) {
+  async function send({ label, method = "POST", path, body, budget, authHeaders }) {
     const url = new URL(path, baseUrl).toString();
     /** @type {Record<string, string>} */
     const headers = {
-      "x-api-key": apiKeyOverride ?? apiKey,
       "anthropic-version": ANTHROPIC_VERSION,
     };
     let json;
@@ -102,6 +108,14 @@ export function createClient({
         return { ok: false, blocked: check.reason, attempts, last: attempts.at(-1) };
       }
 
+      // Read per attempt, so a token refreshed during a retry wait is used.
+      // A failed refresh stops the request before anything is sent.
+      try {
+        Object.assign(headers, authHeaders ?? (await auth.headers()));
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        return { ok: false, blocked: `authentication failed before sending: ${reason}`, attempts, last: attempts.at(-1) };
+      }
       const exchange = {
         request: { method, url, headers: redactHeaders(headers), body: body ?? null },
       };

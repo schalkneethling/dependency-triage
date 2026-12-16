@@ -1,20 +1,30 @@
 #!/usr/bin/env node
 // Issue 3 probe: a plain-`fetch` Messages API tool loop with structured
-// findings on Claude Haiku 5.5 and Claude Sonnet 5.5.
+// findings on Claude Haiku 5.5 and Claude Sonnet 5.5, authenticated through
+// Workload Identity Federation (WIF). There is no API key: inside a GitHub
+// Actions job with `id-token: write`, the probe fetches a GitHub JWT,
+// exchanges it for a short-lived access token, and sends that as a bearer
+// token (wif.mjs).
 //
 // Usage (see docs/spikes/3-messages-tool-loop.md, "Owner steps"):
-//   node spikes/3/probe.mjs                      print the plan and worst-case cost, send nothing
-//   node spikes/3/probe.mjs --live               send to api.anthropic.com (reads ANTHROPIC_API_KEY)
-//   node spikes/3/probe.mjs --base-url http://127.0.0.1:PORT   send to a local stub
+//   node spikes/3/probe.mjs                       print the plan and worst-case cost, send nothing
+//   node spikes/3/probe.mjs --live                run inside a workflow against api.anthropic.com
+//   node spikes/3/probe.mjs --live --mode refusal fetch the JWT, print its claims, attempt the
+//                                                 exchange, record the answer; no Messages call
+//   node spikes/3/probe.mjs --base-url http://127.0.0.1:PORT
+//                                                 send to a local stub (ACTIONS_ID_TOKEN_REQUEST_URL
+//                                                 must point at a loopback host too)
 // Options:
-//   --only <steps>     comma-separated subset of: models, invalid-key, haiku-loop, sonnet-loop, sonnet-forced-tool-choice
-//   --record-dir <dir> where request and response pairs go (default tests/fixtures/recorded/anthropic)
-//   --show-body        print the first request body of each loop in full
+//   --mode <full|refusal>  default full
+//   --only <steps>         full mode: comma-separated subset of models, haiku-loop, sonnet-loop,
+//                          sonnet-forced-tool-choice, refresh (the exchange always runs)
+//   --record-dir <dir>     where request and response pairs go (default tests/fixtures/recorded/anthropic)
+//   --show-body            print the first request body of each loop in full
+//   --sdk-beta-headers     also send the `anthropic-beta` values the official SDK sends (config.mjs)
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { mkdir, writeFile } from "node:fs/promises";
 
 import { createBudget } from "./budget.mjs";
 import { createClient } from "./client.mjs";
@@ -22,11 +32,14 @@ import {
   DEFAULT_BASE_URL,
   EFFORT,
   FORCED_CHOICE_CAPS,
-  INVALID_KEY,
-  INVALID_KEY_CAPS,
+  GITHUB_TOKEN_ENV,
   LOOP_CAPS,
+  MAX_EXCHANGES,
+  MAX_REFRESH_WAIT_MS,
   MODELS,
   PRICES,
+  REFRESH_MARGIN_MS,
+  REFRESH_PING_CAPS,
 } from "./config.mjs";
 import { formatDollars, worstCaseCost } from "./cost.mjs";
 import { FINDINGS_FORMAT } from "./findings.mjs";
@@ -34,6 +47,7 @@ import { buildRequestBody, runToolLoop } from "./loop.mjs";
 import { createRecorder } from "./recorder.mjs";
 import { buildUserMessage, FILE_LIST, FIXTURE_ROOT, ITEMS, RELEASE_NOTES, SYSTEM_PROMPT } from "./scenario.mjs";
 import { createTools } from "./tools.mjs";
+import { createWifAuth } from "./wif.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DEFAULT_RECORD_DIR = path.join(REPO_ROOT, "tests", "fixtures", "recorded", "anthropic");
@@ -48,14 +62,20 @@ const LOOKUP_CAPS = {
   maxRetries: 0,
 };
 
-/** Every step the probe can run, in the order it runs them. */
+/**
+ * Every billable or lookup step of the full mode, in the order it runs.
+ * `repeat` counts separately capped requests within a step: the refresh step
+ * sends one request with the expired token and one with the new token.
+ */
 export const STEPS = [
-  { name: "models", models: [MODELS.haiku, MODELS.sonnet], caps: LOOKUP_CAPS, billable: false },
-  { name: "invalid-key", models: [MODELS.haiku], caps: INVALID_KEY_CAPS, billable: true },
-  { name: "haiku-loop", models: [MODELS.haiku], caps: LOOP_CAPS, billable: true },
-  { name: "sonnet-loop", models: [MODELS.sonnet], caps: LOOP_CAPS, billable: true },
-  { name: "sonnet-forced-tool-choice", models: [MODELS.sonnet], caps: FORCED_CHOICE_CAPS, billable: true },
+  { name: "models", models: [MODELS.haiku, MODELS.sonnet], caps: LOOKUP_CAPS, billable: false, repeat: 1 },
+  { name: "haiku-loop", models: [MODELS.haiku], caps: LOOP_CAPS, billable: true, repeat: 1 },
+  { name: "sonnet-loop", models: [MODELS.sonnet], caps: LOOP_CAPS, billable: true, repeat: 1 },
+  { name: "sonnet-forced-tool-choice", models: [MODELS.sonnet], caps: FORCED_CHOICE_CAPS, billable: true, repeat: 1 },
+  { name: "refresh", models: [MODELS.haiku], caps: REFRESH_PING_CAPS, billable: true, repeat: 2 },
 ];
+
+export const MODES = ["full", "refusal"];
 
 /** @param {typeof STEPS} steps */
 export function planCost(steps) {
@@ -64,13 +84,14 @@ export function planCost(steps) {
   const rows = [];
   for (const step of steps) {
     for (const model of step.models) {
-      const cost = step.billable ? worstCaseCost({ model, caps: step.caps }, PRICES).dollars : 0;
+      const requests = step.caps.maxRequests * step.repeat;
+      const cost = step.billable ? worstCaseCost({ model, caps: step.caps }, PRICES).dollars * step.repeat : 0;
       total += cost;
       perModel[model] ??= { requests: 0, billableRequests: 0, dollars: 0 };
-      perModel[model].requests += step.caps.maxRequests;
-      if (step.billable) perModel[model].billableRequests += step.caps.maxRequests;
+      perModel[model].requests += requests;
+      if (step.billable) perModel[model].billableRequests += requests;
       perModel[model].dollars += cost;
-      rows.push({ step: step.name, model, maxRequests: step.caps.maxRequests, dollars: cost });
+      rows.push({ step: step.name, model, maxRequests: requests, dollars: cost });
     }
   }
   return { rows, perModel, total };
@@ -88,9 +109,21 @@ function firstLoopBody(model) {
   });
 }
 
-function printPlan(steps, { baseUrl, recordDir, showBody, log }) {
+function pingBody() {
+  return { model: MODELS.haiku, max_tokens: REFRESH_PING_CAPS.maxTokensPerRequest, messages: [{ role: "user", content: "ping" }] };
+}
+
+function printPlan(steps, { mode, baseUrl, recordDir, showBody, log }) {
   const { rows, perModel, total } = planCost(steps);
-  log(`Issue 3 probe. Target: ${baseUrl}. Recordings: ${recordDir}`);
+  log(`Issue 3 probe, mode ${mode}. Target: ${baseUrl}. Recordings: ${recordDir}`);
+  log(
+    `Authentication: Workload Identity Federation. At most ${MAX_EXCHANGES[mode]} GitHub JWT request(s) and ${MAX_EXCHANGES[mode]} exchange(s), ` +
+      "both free. No token is printed or recorded; the JWT's claims are, without its signature.",
+  );
+  if (mode === "refusal") {
+    log("Refusal mode: one JWT, one exchange, no Messages request. Worst-case cost: $0.0000.");
+    return 0;
+  }
   log(`Caps per loop: ${LOOP_CAPS.maxRequests} requests (retries included), max_tokens ${LOOP_CAPS.maxTokensPerRequest}, ` +
     `input ceiling ${LOOP_CAPS.inputCeilingPerRequest} tokens per request, ${LOOP_CAPS.maxInputTokens} input and ${LOOP_CAPS.maxOutputTokens} output tokens per loop.`);
   log("Steps:");
@@ -100,7 +133,7 @@ function printPlan(steps, { baseUrl, recordDir, showBody, log }) {
   for (const [model, entry] of Object.entries(perModel)) {
     log(`  ${model}: at most ${entry.requests} requests (${entry.billableRequests} Messages requests), worst case ${formatDollars(entry.dollars)}`);
   }
-  log(`Worst-case cost for the whole run: ${formatDollars(total)} (every input token priced as a 5-minute cache write).`);
+  log(`Worst-case cost for the whole run: ${formatDollars(total)} (every input token priced as a 5-minute cache write; exchanges cost nothing).`);
   for (const step of steps.filter((entry) => entry.name.endsWith("-loop"))) {
     const body = firstLoopBody(step.models[0]);
     const json = JSON.stringify(body);
@@ -112,25 +145,62 @@ function printPlan(steps, { baseUrl, recordDir, showBody, log }) {
 }
 
 function isLoopback(url) {
+  if (!URL.canParse(url)) return false;
   const { hostname } = new URL(url);
   return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]";
 }
 
+/** The parts of an authentication result that are safe and useful to keep. */
+function authSummary(result) {
+  return {
+    ok: result.ok,
+    stage: result.stage ?? null,
+    status: result.status ?? null,
+    accessToken: result.accessToken ?? null,
+    expiresIn: result.expiresIn ?? null,
+    tokenType: result.tokenType ?? null,
+    scope: result.scope ?? null,
+    error: result.error ?? result.blocked ?? result.networkError ?? null,
+    retryAfterPresent: result.retryAfterPresent ?? null,
+    retryAfter: result.retryAfter ?? null,
+    requestId: result.requestId ?? null,
+    claims: result.claims ?? null,
+    ruleMatch: result.ruleMatch ?? null,
+    ruleWarnings: result.ruleWarnings ?? [],
+  };
+}
+
+function callSummary(result) {
+  return {
+    status: result.status ?? null,
+    body: result.ok ? { stop_reason: result.body.stop_reason, usage: result.body.usage } : (result.body ?? result.blocked ?? result.networkError ?? null),
+    retryAfterPresent: result.attempts?.[0] ? result.attempts[0].retryAfter !== null : null,
+  };
+}
+
 /**
  * @param {string[]} argv
- * @param {{ env?: NodeJS.ProcessEnv, log?: (line: string) => void, clientOptions?: object }} [io]
+ * @param {{ env?: NodeJS.ProcessEnv, log?: (line: string) => void,
+ *   clientOptions?: { fetchImpl?: typeof fetch, sleep?: (ms: number) => Promise<void>, random?: () => number, now?: () => number } }} [io]
  */
 export async function main(argv, { env = process.env, log = console.log, clientOptions = {} } = {}) {
   const { values } = parseArgs({
     args: argv,
     options: {
       live: { type: "boolean", default: false },
+      mode: { type: "string", default: "full" },
       "base-url": { type: "string" },
       "record-dir": { type: "string" },
       only: { type: "string" },
       "show-body": { type: "boolean", default: false },
+      "sdk-beta-headers": { type: "boolean", default: false },
     },
   });
+  const mode = values.mode;
+  if (!MODES.includes(mode)) {
+    log(`Unknown mode ${mode}; use one of ${MODES.join(", ")}.`);
+    return 2;
+  }
   const baseUrl = values["base-url"] ?? DEFAULT_BASE_URL;
   const recordDir = path.resolve(values["record-dir"] ?? DEFAULT_RECORD_DIR);
   const wanted = values.only ? new Set(values.only.split(",").map((name) => name.trim())) : null;
@@ -141,26 +211,74 @@ export async function main(argv, { env = process.env, log = console.log, clientO
       return 2;
     }
   }
-  const steps = STEPS.filter((step) => !wanted || wanted.has(step.name));
+  const steps = mode === "full" ? STEPS.filter((step) => !wanted || wanted.has(step.name)) : [];
+  const now = clientOptions.now ?? Date.now;
+  const sleep = clientOptions.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
-  printPlan(steps, { baseUrl, recordDir, showBody: values["show-body"], log });
+  printPlan(steps, { mode, baseUrl, recordDir, showBody: values["show-body"], log });
 
-  if (!isLoopback(baseUrl) && !values.live) {
-    log("Dry run: nothing was sent. Add --live to send these requests.");
+  const tokenUrl = env[GITHUB_TOKEN_ENV.url] ?? "";
+  const local = isLoopback(baseUrl) && isLoopback(tokenUrl);
+  if (!local && !values.live) {
+    log("Dry run: nothing was sent. Add --live inside a workflow to send these requests.");
     return 0;
   }
-  const apiKey = env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    log("ANTHROPIC_API_KEY is not set. Nothing was sent.");
+  if (!isLoopback(baseUrl) && new URL(baseUrl).protocol !== "https:") {
+    log(`Refusing to send a JWT to ${baseUrl}: only https or a loopback host is allowed.`);
+    return 2;
+  }
+  if (!tokenUrl || !env[GITHUB_TOKEN_ENV.token]) {
+    log(`${GITHUB_TOKEN_ENV.url} and ${GITHUB_TOKEN_ENV.token} are not set. Run the probe in a workflow job with "permissions: id-token: write". Nothing was sent.`);
     return 2;
   }
 
-  const recorder = createRecorder({ dir: recordDir, secrets: [apiKey, INVALID_KEY] });
-  const client = createClient({ baseUrl, apiKey, recorder, ...clientOptions });
-  const summary = { ranAt: new Date().toISOString(), baseUrl, steps: {} };
+  const recorder = createRecorder({ dir: recordDir });
+  // Every line goes through the scrubber, so no token reaches stdout.
+  const safeLog = (line) => log(recorder.scrub(line));
+  const auth = createWifAuth({
+    env,
+    baseUrl,
+    recorder,
+    log: safeLog,
+    maxExchanges: MAX_EXCHANGES[mode],
+    sdkBetaHeaders: values["sdk-beta-headers"],
+    fetchImpl: clientOptions.fetchImpl,
+    now,
+  });
+  const summary = { ranAt: new Date().toISOString(), mode, baseUrl, sdkBetaHeaders: values["sdk-beta-headers"], steps: {} };
+  const finish = async (code) => {
+    summary.authCounts = auth.counts;
+    const file = await recorder.writeJson("summary.json", summary);
+    safeLog(`Wrote ${recorder.written.length} file(s), including ${file}.`);
+    safeLog(JSON.stringify(summary, null, 2));
+    return code;
+  };
+
+  safeLog("Authenticating...");
+  const first = await auth.authenticate("initial");
+  summary.exchange = authSummary(first);
+
+  if (mode === "refusal") {
+    const refused = first.status === 401 && first.error?.error?.type === "authentication_error";
+    summary.refusal = { expected: "401 authentication_error", refused };
+    if (first.ok) {
+      safeLog("SECURITY FINDING: the federation rule accepted a JWT it must refuse. The token was not used, printed or recorded.");
+    } else if (!refused) {
+      safeLog(`The exchange did not return the expected 401 (stage ${first.stage}, status ${first.status ?? "none"}).`);
+    }
+    return finish(refused ? 0 : 1);
+  }
+
+  if (!first.ok) {
+    summary.stoppedEarly = `authentication failed at the ${first.stage} stage; no Messages request was sent`;
+    safeLog(summary.stoppedEarly);
+    return finish(1);
+  }
+
+  const client = createClient({ baseUrl, auth, recorder, ...clientOptions, now, sleep });
 
   for (const step of steps) {
-    log(`Running ${step.name}...`);
+    safeLog(`Running ${step.name}...`);
     if (step.name === "models") {
       summary.steps.models = {};
       for (const model of step.models) {
@@ -180,28 +298,9 @@ export async function main(argv, { env = process.env, log = console.log, clientO
       const refused = Object.entries(summary.steps.models).filter(([, entry]) => [401, 403, 404].includes(entry.status));
       if (refused.length) {
         summary.stoppedEarly = `model lookup refused: ${refused.map(([model, entry]) => `${model} ${entry.status}`).join(", ")}`;
-        log(`Stopping before any billable request: ${summary.stoppedEarly}`);
+        safeLog(`Stopping before any billable request: ${summary.stoppedEarly}`);
         break;
       }
-      continue;
-    }
-
-    if (step.name === "invalid-key") {
-      const model = step.models[0];
-      const result = await client.send({
-        label: "invalid-key",
-        path: "/v1/messages",
-        body: { model, max_tokens: INVALID_KEY_CAPS.maxTokensPerRequest, messages: [{ role: "user", content: "ping" }] },
-        budget: createBudget(step.caps),
-        apiKeyOverride: INVALID_KEY,
-      });
-      summary.steps["invalid-key"] = {
-        status: result.status ?? null,
-        body: result.body ?? null,
-        retryAfterPresent: result.attempts?.[0]?.retryAfter !== null && result.attempts?.[0]?.retryAfter !== undefined,
-        retryAfter: result.attempts?.[0]?.retryAfter ?? null,
-        requestId: result.headers?.["request-id"] ?? null,
-      };
       continue;
     }
 
@@ -244,19 +343,40 @@ export async function main(argv, { env = process.env, log = console.log, clientO
         status: result.status ?? null,
         body: result.ok ? { stop_reason: result.body.stop_reason, content: result.body.content } : (result.body ?? result.blocked ?? result.networkError),
       };
+      continue;
+    }
+
+    if (step.name === "refresh") {
+      // Wait until the token held now has expired, prove it no longer works,
+      // then fetch a fresh GitHub JWT, exchange it, and use the new token.
+      const waitMs = Math.max(0, auth.expiresAt - now()) + REFRESH_MARGIN_MS;
+      if (waitMs > MAX_REFRESH_WAIT_MS) {
+        summary.steps.refresh = { skipped: `the access token expires in ${Math.round(waitMs / 1000)} s, above the ${MAX_REFRESH_WAIT_MS / 1000} s limit` };
+        safeLog(`Skipping refresh: ${summary.steps.refresh.skipped}`);
+        continue;
+      }
+      const expiredHeaders = auth.currentHeaders();
+      safeLog(`Waiting ${Math.round(waitMs / 1000)} s for the access token to expire...`);
+      await sleep(waitMs);
+      const expired = await client.send({
+        label: "refresh-expired-token",
+        path: "/v1/messages",
+        body: pingBody(),
+        budget: createBudget(REFRESH_PING_CAPS),
+        authHeaders: expiredHeaders,
+      });
+      const refreshed = await auth.authenticate("refresh");
+      const entry = { waitedMs: waitMs, expiredTokenCall: callSummary(expired), exchange: authSummary(refreshed), newTokenCall: null };
+      entry.freshJwt = refreshed.claims?.jti !== undefined && refreshed.claims.jti !== first.claims?.jti;
+      if (refreshed.ok) {
+        const renewed = await client.send({ label: "refresh-new-token", path: "/v1/messages", body: pingBody(), budget: createBudget(REFRESH_PING_CAPS) });
+        entry.newTokenCall = callSummary(renewed);
+      }
+      summary.steps.refresh = entry;
     }
   }
 
-  await mkdir(recordDir, { recursive: true });
-  const summaryFile = path.join(recordDir, "summary.json");
-  let summaryText = JSON.stringify(summary, null, 2);
-  for (const secret of [apiKey, INVALID_KEY]) {
-    summaryText = summaryText.split(secret).join("[REDACTED]");
-  }
-  await writeFile(summaryFile, `${summaryText}\n`);
-  log(`Wrote ${recorder.written.length} recorded exchange(s) and ${summaryFile}.`);
-  log(summaryText);
-  return 0;
+  return finish(0);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
