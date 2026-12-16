@@ -6,8 +6,9 @@
 //    (wif.mjs), and `redactHeaders` replaces credential headers.
 // 2. Every token the probe holds is registered with `addSecret` the moment it
 //    arrives, and `scrub` replaces any remaining occurrence of it.
-// 3. `scrub` also replaces anything shaped like a JWT or an `sk-ant-` token,
-//    in case a token reaches a body the probe did not expect.
+// 3. `scrub` also replaces anything shaped like a JWT, an `sk-ant-` token, or
+//    a tagged federation ID, in case one reaches a body the probe did not
+//    expect.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -23,6 +24,9 @@ export const REDACTED = "[REDACTED]";
 const TOKEN_PATTERNS = [
   /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g,
   /sk-ant-[A-Za-z0-9]+-[A-Za-z0-9_-]+/g,
+  // Federation rule, service account and workspace IDs (WIF reference,
+  // "Token exchange request"). Not secret, but kept out of public recordings.
+  /\b(?:fdrl|svac|wrkspc)_[A-Za-z0-9]+/g,
 ];
 
 /** @param {Record<string, string>} headers */

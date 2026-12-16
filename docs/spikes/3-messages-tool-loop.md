@@ -45,6 +45,8 @@ Every field, header and endpoint in the diagram comes from Anthropic's "Use WIF 
 
 `spikes/3/recorder.mjs` keeps the tokens out in three layers: recorded bodies replace `value`, `assertion` and `access_token` before anything else sees them; every token is registered as a secret the moment it arrives and replaced wherever it appears; and anything shaped like a JWT or an `sk-ant-` token is replaced as a last resort. The probe's printed lines pass through the same scrubber.
 
+The four federation IDs are not secret, but the recordings become a public workflow artifact and then a commit, so they get the same treatment as the credential headers: the recorded exchange body shows `"[REDACTED]"` for `federation_rule_id`, `organization_id`, `service_account_id` and `workspace_id`, ID-shaped values are registered with the scrubber, and anything shaped like a `fdrl_`, `svac_` or `wrkspc_` ID is replaced. A placeholder such as `none` is not registered, so it does not erase that word from every file.
+
 ### Modes
 
 | Mode | Used by | What it does | Messages requests |
@@ -59,7 +61,7 @@ In both modes, a missing `ANTHROPIC_FEDERATION_RULE_ID` or `ANTHROPIC_ORGANIZATI
 | Step | Model | What it sends | Most requests |
 | --- | --- | --- | --- |
 | exchange | none | the authentication above; a failure stops the run before any API request | 1 JWT, 1 exchange |
-| `models` | both | `GET /v1/models/{id}`, to read `max_input_tokens` and to stop before any billed request if the token or model is refused | 1 per model |
+| `models` | both | `GET /v1/models/{id}`, to read `max_input_tokens`. A 401, 403 or 404 is recorded under `steps.models.refused` and the run continues: the WIF reference ("OAuth scopes") lists the Models API under `workspace:inference`, but a refused lookup must not cost the loops their run. Only a failed exchange stops the probe | 1 per model |
 | `haiku-loop` | Haiku | the tool loop | 8 |
 | `sonnet-loop` | Sonnet | the tool loop | 8 |
 | `sonnet-forced-tool-choice` | Sonnet | the loop's first request with `tool_choice: {"type": "tool", "name": "read_release_notes"}` and without `output_config.format`, so a 400 can only come from `tool_choice` | 1 |
@@ -139,7 +141,16 @@ The test "full mode: exchanges, runs every step, refreshes after expiry, and lea
 // Every object has additionalProperties: false and lists all properties in required.
 ```
 
-The shape comes from the claude-api skill (`python/claude-api/tool-use.md`, "Raw Schema" and "Using Both Together", which sends `output_config.format` alongside `tools`) and its "JSON Schema Limitations" list. The docs page is https://platform.claude.com/docs/en/build-with-claude/structured-outputs (listed in the skill's `shared/live-sources.md`, not saved in the research folder). Once both loops end with `end_turn`, the recorded first request of each loop holds the accepted object byte for byte, and that file is the reference for the Anthropic adapter in issue #14.
+The shape is copied from the structured-outputs page, https://platform.claude.com/docs/en/build-with-claude/structured-outputs (raw Markdown from the `.md` URL that https://platform.claude.com/llms.txt lists, saved 2026-12-16 as `raw-claude/structured-outputs.md` in the planning scratchpad). I checked the object against that page:
+
+| Page section | What it requires | `FINDINGS_FORMAT` with the three tools |
+| --- | --- | --- |
+| "Using a raw JSON schema" | `output_config: { format: { type: "json_schema", schema } }` | same shape |
+| "Using both features together" | `output_config.format` alongside `tools` with `strict: true` in one request | the loop sends both |
+| "JSON Schema limitations" | `additionalProperties: false` on every object; `enum`, `anyOf` and `null` allowed; no `anyOf` beside `type` in the same schema object; no numeric, string-length or array constraints beyond `minItems` 0 or 1 | met: every object has `additionalProperties: false`; `workaround` is a bare `anyOf` of an object and `null`; no constraint keywords |
+| "Schema complexity limits" | at most 20 strict tools, 24 optional parameters and 16 union-typed parameters across the request | 3 strict tools, 0 optional parameters, 1 union |
+
+The counts come from walking `TOOL_DEFINITIONS` and `FINDINGS_SCHEMA` in Node. The page also says structured outputs add a system prompt of unstated size, which is why the 2,000-token reserve stays a guess. The claude-api skill (`python/claude-api/tool-use.md`, "Raw Schema" and "Using Both Together") shows the same shape. Once both loops end with `end_turn`, the recorded first request of each loop holds the accepted object byte for byte, and that file is the reference for the Anthropic adapter in issue #14.
 
 ### Forced `tool_choice` on Sonnet 5.5
 
@@ -163,23 +174,36 @@ The live run settles three things the stub cannot: whether the real exchange ret
 
 ### A second workflow file in the same repository is refused
 
-**Met against the stub; live result is an owner step.** `anthropic-probe-other.yml` runs in `dt-spike-1` on `main` with the same steps, so its JWT has the same `sub` and `repository_id` as the trusted run; only `workflow_ref` differs (`.../anthropic-probe-other.yml@refs/heads/main`). The rule pins `workflow_ref`, so the documented answer is the opaque 401 `authentication_error` with the message "Authentication failed" (WIF reference, "Errors"). Refusal mode records the status, the headers (including `request-id`), the body, and `retryAfterPresent`, and the stub test checks that no Messages or Models request is sent.
+**Met against the stub; live result is an owner step.** `anthropic-probe-other.yml` runs in `dt-spike-1` on `main` with the same steps, so its JWT has the same `sub`, `repository_id`, `repository_owner_id`, `ref`, `runner_environment` and `event_name` as the trusted run. Of the claims the rule pins, only `workflow_ref` differs (`.../anthropic-probe-other.yml@refs/heads/main`); the `workflow` name differs too, but the rule does not pin it. The documented answer is the opaque 401 `authentication_error` with the message "Authentication failed" (WIF reference, "Errors"). Refusal mode records the status, the headers (including `request-id`), the body, and `retryAfterPresent`, and the stub test checks that no Messages or Models request is sent.
+
+What this run proves, read together with the trusted run's 200 under the same rule and variables: the `workflow_ref` pin on its own refuses another workflow file in the trusted repository and branch. What it does not prove: anything about other branches, pull-request or Dependabot events, or self-hosted runners. None of the spike's runs produce those JWTs.
 
 ### The second repository is refused
 
-**Met against the stub; live result and the history reason are owner steps.** `anthropic-probe-foreign.yml` runs in `dt-spike-1-consumer` with the same four variables, so the exchange names the same rule. Its JWT differs in `sub`, `repository_id` and `workflow_ref`, so the documented answer is again 401. The deny reason appears only in the Console's authentication history (https://platform.claude.com/keys/workload-identity?tab=history). The docs name the reasons `match_subject_prefix`, `workspace_id_required` and `jti_reused`; which reason the history shows for a JWT that fails several matchers is not documented, so the owner records what the page shows for both refusals.
+**Met against the stub; live result and the history reason are owner steps.** `anthropic-probe-foreign.yml` runs in `dt-spike-1-consumer` with the same four variables, so the exchange names the same rule. Its JWT differs in `sub`, `repository_id` and `workflow_ref`, so the documented answer is again 401.
+
+This run does not isolate `repository_id`. The rule matches `sub` exactly, and the foreign `sub` names a different repository and repository ID, so the `subject_prefix` matcher alone refuses the JWT, and the `workflow_ref` pin would refuse it too. What the run proves: a JWT from a second repository under the same owner, presenting the same rule and IDs, is refused. What it does not prove: that the `repository_id` pin works on its own. Showing that would take a JWT whose `sub` matches and whose `repository_id` differs. In the immutable `sub` format, the repository ID is part of `sub` (GitHub OIDC reference, "Immutable subject claims"), so GitHub should not issue such a JWT, and the `repository_id` pin is a second lock behind `sub`. The history reason from step 10 may show which check Anthropic reports first. The deny reason appears only in the Console's authentication history (https://platform.claude.com/keys/workload-identity?tab=history). The docs name the reasons `match_subject_prefix`, `workspace_id_required` and `jti_reused`; which reason the history shows for a JWT that fails several matchers is not documented, so the owner records what the page shows for both refusals.
 
 ### A refresh after the access token expires
 
 **Met against the stub; live result is an owner step.** The refresh step works in five moves, with the state each one changes:
 
 1. Read the expiry the exchange set (`now + expires_in`), and capture the current `authorization` header.
-2. Wait until 60 seconds past that expiry. In a live run that is about 11 minutes, which is why `anthropic-probe.yml` has `timeout-minutes: 30`.
+2. Wait until 60 seconds past that expiry. In a live run that is about 11 minutes after the last exchange. If a proactive refresh happened during a loop, the wait starts from that newer token, so the step always runs.
 3. Send a 16-token ping with the captured, expired header. The stub answers 401; the live answer is recorded in `refresh-expired-token/01.json`.
 4. Fetch a fresh JWT from `ACTIONS_ID_TOKEN_REQUEST_URL` (new `jti`, new `exp`) and exchange it. The new access token replaces the old one in memory.
 5. Send the ping again with the new token, recorded in `refresh-new-token/01.json`.
 
 `summary.json` records the wait, both pings, the second exchange, and `freshJwt` (whether the new JWT's `jti` differs). The stub test runs all five moves on a fake clock and checks that each exchange used a different JWT. Separately, `headers()` refreshes on its own when a token is within 60 seconds of expiry, which the unit test "the auth module refreshes with a fresh JWT before the access token expires" checks.
+
+A proactive refresh during the Sonnet loop followed by the refresh step's full wait must not get the job cancelled. I raised the job's limit rather than skipping the refresh step after a proactive refresh, because skipping would lose the evidence this criterion asks for, and runner minutes in a public repository are free. `worstCaseDurationMs` in `probe.mjs` adds up the worst case from the caps:
+
+- every Messages and Models attempt runs to its 120-second timeout;
+- every allowed retry waits the 60-second maximum;
+- all 3 permitted JWT requests and exchanges run to their 30-second timeouts;
+- the refresh step waits its 20-minute maximum before it would skip.
+
+That totals 79 minutes, which the probe prints. `anthropic-probe.yml` sets `timeout-minutes: 90`, leaving room for checkout, setup and upload, and a test fails if any workflow's limit drops below the worst case plus 5 minutes. A typical run should take about 15 minutes.
 
 ### A 429 on Messages
 
@@ -272,18 +296,35 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
    done
    ```
 
-5. **Dispatch the trusted workflow once, before the rule exists, to read the claims (free).** The exchange is expected to fail: `none` is not a `fdrl_` ID, so the documented answer is a 400 `invalid_request_error`, and the probe stops before any Messages request. The run shows as failed; that is the expected result. Define this helper once; steps 8 and 9 reuse it. `gh run list --workflow` takes the file name, as spike #1's steps do.
+5. **Dispatch the trusted workflow once, before the rule exists, to read the claims (free).** The exchange is expected to fail: `none` is not a `fdrl_` ID, so the documented answer is a 400 `invalid_request_error`, and the probe stops before any Messages request. The run shows as failed; that is the expected result.
+
+   Define this helper once; steps 8 and 9 reuse it. It avoids picking up an older run, because a dispatched run takes a moment to appear in the list. Before dispatching, it records the newest `workflow_dispatch` run of that workflow (or `none`). After dispatching, it polls every 5 seconds, at most 30 times, until a run with a different ID appears, and stops with an error if none does. Then it watches and downloads that run. Flags are from `gh` 2.106.1's `--help`: `gh run list` (`-R`, `-w`/`--workflow`, `-e`/`--event`, `-L`/`--limit`, `--json`, `-q`/`--jq`), `gh run watch` (`--exit-status`, which is left off), and `gh run download` (`-n`/`--name`, `-D`/`--dir`). Without `--exit-status`, `gh run watch` returns 0 when the run fails, and the download runs either way, so a red run's recordings still arrive. `--workflow` takes the file name, as spike #1's steps do.
 
    ```bash
-   fetch_recordings() { # $1 repository, $2 workflow file name without .yml, $3 folder name
-     local run
-     run=$(gh run list -R "$OWNER/$1" --workflow "$2.yml" --limit 1 --json databaseId --jq '.[0].databaseId')
+   newest_dispatch_run() { # $1 repository, $2 workflow file
+     gh run list -R "$OWNER/$1" --workflow "$2" --event workflow_dispatch --limit 1 \
+       --json databaseId --jq '.[0].databaseId // "none"'
+   }
+   dispatch_and_fetch() { # $1 repository, $2 workflow file name without .yml, $3 folder name
+     local before run tries
+     before=$(newest_dispatch_run "$1" "$2.yml") || return 1
+     gh workflow run "$2.yml" -R "$OWNER/$1" || return 1
+     tries=0
+     while :; do
+       run=$(newest_dispatch_run "$1" "$2.yml")
+       if [ -n "$run" ] && [ "$run" != "none" ] && [ "$run" != "$before" ]; then break; fi
+       tries=$((tries + 1))
+       if [ "$tries" -ge 30 ]; then
+         echo "No new $2 run appeared in $OWNER/$1 within 150 seconds (newest is still $before)." >&2
+         return 1
+       fi
+       sleep 5
+     done
+     echo "Watching run $run of $2 in $OWNER/$1"
      gh run watch "$run" -R "$OWNER/$1"
      gh run download "$run" -R "$OWNER/$1" -n "$2-recordings" -D "$WT/tests/fixtures/recorded/anthropic/$3"
    }
-   gh workflow run anthropic-probe.yml -R "$OWNER/$SCRATCH"
-   sleep 10   # give the dispatched run time to appear in the list
-   fetch_recordings "$SCRATCH" anthropic-probe before-rule
+   dispatch_and_fetch "$SCRATCH" anthropic-probe before-rule
    jq '.exchange | {status, error, claims, ruleMatch, ruleWarnings}' "$WT/tests/fixtures/recorded/anthropic/before-rule/summary.json"
    ```
 
@@ -310,12 +351,10 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 
 7. **Set the real IDs in both repositories.** Same command as step 4, with `SA_ID`, `WS_ID` and `RULE_ID` set to the Console's `svac_...`, `wrkspc_...` and `fdrl_...` IDs.
 
-8. **Dispatch the trusted workflow and download its recordings.** At most $0.6380, the worst case printed in step 1 and in the run's log. It takes about 15 minutes, most of it the refresh step waiting for the access token to expire. Settles the full-loop recordings, `output_config.format`, forced `tool_choice`, the cache read, the successful exchange, and the refresh.
+8. **Dispatch the trusted workflow and download its recordings.** At most $0.6380, the worst case printed in step 1 and in the run's log. It should take about 15 minutes, most of it the refresh step waiting for the access token to expire; the job's limit is 90 minutes. Settles the full-loop recordings, `output_config.format`, forced `tool_choice`, the cache read, the successful exchange, and the refresh.
 
    ```bash
-   gh workflow run anthropic-probe.yml -R "$OWNER/$SCRATCH"
-   sleep 10
-   fetch_recordings "$SCRATCH" anthropic-probe anthropic-probe
+   dispatch_and_fetch "$SCRATCH" anthropic-probe anthropic-probe
    ```
 
    If the exchange or the first API request returns a 400 that names a missing beta, add `--sdk-beta-headers` to the `run:` line of all three workflow files, push, and dispatch again.
@@ -323,22 +362,32 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 9. **Dispatch the two refusal workflows and download their recordings (free).** Settles both refusal criteria. Each run is green only if the exchange returned 401 `authentication_error`; a red run with "SECURITY FINDING" in its log means the rule accepted a JWT it must refuse, and the rule needs fixing before anything else.
 
    ```bash
-   gh workflow run anthropic-probe-other.yml -R "$OWNER/$SCRATCH"
-   gh workflow run anthropic-probe-foreign.yml -R "$OWNER/$CONSUMER"
-   sleep 10
-   fetch_recordings "$SCRATCH" anthropic-probe-other anthropic-probe-other
-   fetch_recordings "$CONSUMER" anthropic-probe-foreign anthropic-probe-foreign
+   dispatch_and_fetch "$SCRATCH" anthropic-probe-other anthropic-probe-other
+   dispatch_and_fetch "$CONSUMER" anthropic-probe-foreign anthropic-probe-foreign
    ```
 
 10. **Read the deny reasons.** Open the authentication history (https://platform.claude.com/keys/workload-identity?tab=history) and note the reason shown for each of the two refused exchanges. Settles the history part of the second-repository criterion.
 
-11. **Check and commit the recordings.** From the worktree root, confirm that no token is present, then replace each "owner step" above with the result from the four `summary.json` files.
+11. **Check and commit the recordings.** From the worktree root, in the shell that still holds `ORG_ID` from step 7, confirm that no token and no federation ID is present. The first pattern finds access tokens, JWTs and tagged IDs; the second search finds the organization UUID, which has no tag. Then replace each "owner step" above with the result from the four `summary.json` files.
 
     ```bash
-    grep -rE "sk-ant-[A-Za-z0-9]+-[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.eyJ" tests/fixtures/recorded/anthropic && echo "TOKEN FOUND: do not commit" || echo "no token found"
+    cd "$WT"
+    if grep -rE 'sk-ant-[A-Za-z0-9]+-[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.eyJ|(fdrl|svac|wrkspc)_[A-Za-z0-9]+' tests/fixtures/recorded/anthropic \
+      || grep -rF "$ORG_ID" tests/fixtures/recorded/anthropic; then
+      echo "TOKEN OR ID FOUND: do not commit"
+    else
+      echo "no token or ID found"
+    fi
     ```
 
 12. **When the write-up is final,** disable the three workflows (`gh workflow disable <file> -R <repository>`) or delete the repositories with spike #1's, and archive the federation rule in the Console.
+
+## Notes for the PR
+
+- The spike's rule is deliberately narrower than production. Its `condition` lists only `workflow_dispatch`, because every spike workflow is dispatched by hand. The hardened production template allows four events: `claims.event_name in ["workflow_run", "schedule", "workflow_dispatch", "status"]` (`revisions-7.md`). Issue #11's README template must use the four-event list.
+- The rule pins `workflow_ref` to `anthropic-probe.yml`, as the rework brief names it, not to `dependency-triage.yml` as issue #3's scope text says. The production name belongs to the README template in issue #11; issue #3's text may need the same correction.
+- A refused model lookup no longer stops the run. Only a failed exchange does.
+- The recordings hide the four federation IDs as well as the tokens, because they go into a public artifact and a commit.
 
 ## Unverified
 
@@ -352,7 +401,7 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 - Which deny reason the authentication history shows when a JWT fails several matchers at once.
 - The stub's exchange behavior: the order of its checks and its 400 message are illustrative.
 - That `gh run list --workflow` accepts a file name. `gh workflow view --help` lists file names as a selector; `gh run list --help` does not say, but spike #1's steps rely on the same form.
-- From the earlier version, still open: that a request never counts more input tokens than its JSON body has bytes; how many input tokens `output_config.format` adds (the 2,000-token reserve is a guess); that `output_config.format`, `strict: true` tools and adaptive thinking are accepted together on both models; whether 400 and 401 responses are billed (the worst case assumes they are); and the structured-outputs docs page itself, which was not fetched.
+- From the earlier version, still open: that a request never counts more input tokens than its JSON body has bytes; how many input tokens `output_config.format` adds (the 2,000-token reserve is a guess); that `output_config.format`, `strict: true` tools and adaptive thinking are accepted together on both models; and whether 400 and 401 responses are billed (the worst case assumes they are).
 
 ## Sources
 
@@ -362,9 +411,10 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 - WIF overview, saved 2026-12-16 ("Token lifetime and refresh"): https://platform.claude.com/docs/en/manage-claude/workload-identity-federation
 - GitHub OIDC reference (claims, `jti`, immutable `sub`, the two runner variables): https://docs.github.com/en/actions/reference/security/oidc
 - GitHub contexts reference (`vars` context): https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#vars-context, and "Store information in variables": https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables
-- `gh` 2.106.1 help: `gh variable set`, `gh workflow run`, `gh run list`, `gh run watch`, `gh run download`, `gh run view`, `gh workflow view`
+- `gh` 2.106.1 help: `gh variable set`, `gh workflow run`, `gh run list` (`--workflow`, `--event`, `--limit`, `--json`, `--jq`), `gh run watch` (`--exit-status`), `gh run download` (`--name`, `--dir`), `gh run view`, `gh workflow view`
 - Action pins, looked up on 2026-12-16 with `gh api repos/<owner>/<repo>/releases/latest` and `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, inputs read from each `action.yml` at that commit: `actions/checkout` v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1`, `actions/setup-node` v7.2.0 `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`, `actions/upload-artifact` v7.0.2 `cf430e030ddbb5b0abf93d22962f4752f3646cd9`. actionlint 1.7.12 and zizmor 1.33.1 (`--offline --persona auditor`) report nothing for the three workflow files.
 - `@anthropic-ai/sdk` 0.129.0 source, at the path given under the last criterion
+- Structured outputs, saved 2026-12-16 from https://platform.claude.com/docs/en/build-with-claude/structured-outputs.md (URL listed in https://platform.claude.com/llms.txt): https://platform.claude.com/docs/en/build-with-claude/structured-outputs
 - Models overview, saved 2026-12-15: https://platform.claude.com/docs/en/models/overview
 - Pricing, saved 2026-12-15: https://platform.claude.com/docs/en/about-claude/pricing
 - Prompt caching, saved 2026-12-15: https://platform.claude.com/docs/en/build-with-claude/prompt-caching

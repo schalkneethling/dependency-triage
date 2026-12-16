@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { createBudget } from "./budget.mjs";
-import { createClient } from "./client.mjs";
+import { createClient, REQUEST_TIMEOUT_MS } from "./client.mjs";
 import {
   DEFAULT_BASE_URL,
   EFFORT,
@@ -36,6 +36,7 @@ import {
   LOOP_CAPS,
   MAX_EXCHANGES,
   MAX_REFRESH_WAIT_MS,
+  MAX_RETRY_WAIT_MS,
   MODELS,
   PRICES,
   REFRESH_MARGIN_MS,
@@ -47,7 +48,7 @@ import { buildRequestBody, runToolLoop } from "./loop.mjs";
 import { createRecorder } from "./recorder.mjs";
 import { buildUserMessage, FILE_LIST, FIXTURE_ROOT, ITEMS, RELEASE_NOTES, SYSTEM_PROMPT } from "./scenario.mjs";
 import { createTools } from "./tools.mjs";
-import { createWifAuth } from "./wif.mjs";
+import { createWifAuth, WIF_REQUEST_TIMEOUT_MS } from "./wif.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DEFAULT_RECORD_DIR = path.join(REPO_ROOT, "tests", "fixtures", "recorded", "anthropic");
@@ -97,6 +98,29 @@ export function planCost(steps) {
   return { rows, perModel, total };
 }
 
+/**
+ * The longest a run can take, from the caps and timeouts alone: every
+ * attempt runs to its timeout, every retry waits the longest allowed, every
+ * permitted JWT request and exchange times out, and the refresh step waits
+ * the longest it will before it skips. The workflows' `timeout-minutes` must
+ * stay above this (a test checks it), so a proactive refresh during a loop
+ * followed by the refresh step's wait cannot get the job cancelled.
+ * @param {typeof STEPS} steps
+ * @param {"full" | "refusal"} mode
+ */
+export function worstCaseDurationMs(steps, mode) {
+  let total = MAX_EXCHANGES[mode] * 2 * WIF_REQUEST_TIMEOUT_MS;
+  for (const step of steps) {
+    const attempts = step.caps.maxRequests * step.repeat * step.models.length;
+    // Every request counts toward the cap, so at most maxRequests - 1 of them
+    // follow a retry wait.
+    const waits = step.caps.maxRetries > 0 ? (step.caps.maxRequests - 1) * step.repeat * step.models.length : 0;
+    total += attempts * REQUEST_TIMEOUT_MS + waits * MAX_RETRY_WAIT_MS;
+    if (step.name === "refresh") total += MAX_REFRESH_WAIT_MS;
+  }
+  return total;
+}
+
 function firstLoopBody(model) {
   return buildRequestBody({
     model,
@@ -120,6 +144,7 @@ function printPlan(steps, { mode, baseUrl, recordDir, showBody, log }) {
     `Authentication: Workload Identity Federation. At most ${MAX_EXCHANGES[mode]} GitHub JWT request(s) and ${MAX_EXCHANGES[mode]} exchange(s), ` +
       "both free. No token is printed or recorded; the JWT's claims are, without its signature.",
   );
+  log(`Worst-case duration: ${Math.ceil(worstCaseDurationMs(steps, mode) / 60_000)} minutes.`);
   if (mode === "refusal") {
     log("Refusal mode: one JWT, one exchange, no Messages request. Worst-case cost: $0.0000.");
     return 0;
@@ -295,11 +320,14 @@ export async function main(argv, { env = process.env, log = console.log, clientO
           error: result.ok ? null : (result.body?.error ?? result.networkError ?? result.blocked),
         };
       }
+      // A refused lookup is a result, not a reason to stop. The WIF reference
+      // ("OAuth scopes") lists the Models API under `workspace:inference`, but
+      // a 401, 403 or 404 here must not cost the loops their run: the exchange
+      // already succeeded, and only a failed exchange stops the probe.
       const refused = Object.entries(summary.steps.models).filter(([, entry]) => [401, 403, 404].includes(entry.status));
       if (refused.length) {
-        summary.stoppedEarly = `model lookup refused: ${refused.map(([model, entry]) => `${model} ${entry.status}`).join(", ")}`;
-        safeLog(`Stopping before any billable request: ${summary.stoppedEarly}`);
-        break;
+        summary.steps.models.refused = refused.map(([model, entry]) => `${model} ${entry.status}`).join(", ");
+        safeLog(`Model lookup refused (${summary.steps.models.refused}); continuing with the Messages steps.`);
       }
       continue;
     }

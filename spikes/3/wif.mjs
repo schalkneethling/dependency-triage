@@ -28,9 +28,10 @@ import {
   TOKEN_PATH,
   WIF_AUDIENCE,
 } from "./config.mjs";
-import { redactHeaders } from "./recorder.mjs";
+import { REDACTED, redactHeaders } from "./recorder.mjs";
 
-const REQUEST_TIMEOUT_MS = 30_000;
+// Each GitHub JWT request and each exchange gives up after this long.
+export const WIF_REQUEST_TIMEOUT_MS = 30_000;
 const JWT_PLACEHOLDER = "[REDACTED: GitHub JWT]";
 const ACCESS_TOKEN_PLACEHOLDER = "[REDACTED: access token]";
 
@@ -115,6 +116,23 @@ export function readFederationIds(env) {
   return { ids, missing };
 }
 
+// Tagged IDs (`fdrl_`, `svac_`, `wrkspc_`) and the organization UUID, as the
+// WIF reference's "Token exchange request" table describes them.
+const FEDERATION_ID_SHAPE = /^(?:(?:fdrl|svac|wrkspc)_[A-Za-z0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/**
+ * The exchange body as recorded: the JWT and the four federation IDs are
+ * replaced; which fields were sent stays visible.
+ * @param {Record<string, string>} body
+ */
+export function redactExchangeBody(body) {
+  const recorded = { ...body, assertion: JWT_PLACEHOLDER };
+  for (const field of Object.keys(FEDERATION_ENV)) {
+    if (field in recorded) recorded[field] = REDACTED;
+  }
+  return recorded;
+}
+
 async function readJson(res) {
   const text = await res.text();
   try {
@@ -141,6 +159,13 @@ export function createWifAuth({ env, baseUrl, recorder, log, maxExchanges, sdkBe
   const requestToken = env[GITHUB_TOKEN_ENV.token] ?? "";
   recorder.addSecret(requestToken);
   const { ids } = readFederationIds(env);
+  // The four IDs are not secret, but the recordings become a public artifact
+  // and a commit, so they are kept out the same way the credential headers
+  // are. Only ID-shaped values are registered, so a placeholder such as
+  // "none" does not erase that word from every recording.
+  for (const value of Object.values(ids)) {
+    if (FEDERATION_ID_SHAPE.test(value)) recorder.addSecret(value);
+  }
 
   /** @type {string | null} */
   let accessToken = null;
@@ -166,14 +191,17 @@ export function createWifAuth({ env, baseUrl, recorder, log, maxExchanges, sdkBe
       headers: redactHeaders(headers),
     };
     let res;
+    let body;
+    // Reading the body sits inside the try too, so a connection that breaks
+    // mid-body is recorded like any other network failure.
     try {
-      res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(WIF_REQUEST_TIMEOUT_MS) });
+      body = await readJson(res);
     } catch (error) {
       const networkError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      await recorder.record("github-jwt", { request: recordedRequest, response: { networkError }, meta: { purpose } });
+      await recorder.record("github-jwt", { request: recordedRequest, response: { status: res?.status ?? null, networkError }, meta: { purpose } });
       return { ok: false, error: `GitHub token request failed: ${networkError}` };
     }
-    const body = await readJson(res);
     const jwt = typeof body?.value === "string" ? body.value : null;
     recorder.addSecret(jwt);
     let decoded = null;
@@ -224,22 +252,23 @@ export function createWifAuth({ env, baseUrl, recorder, log, maxExchanges, sdkBe
     const headers = { "content-type": "application/json" };
     if (sdkBetaHeaders) headers["anthropic-beta"] = SDK_BETA.exchange;
     const url = new URL(TOKEN_PATH, baseUrl).toString();
-    const recordedRequest = { method: "POST", url, headers: redactHeaders(headers), body: { ...body, assertion: JWT_PLACEHOLDER } };
+    const recordedRequest = { method: "POST", url, headers: redactHeaders(headers), body: redactExchangeBody(body) };
 
     let res;
+    let response;
     try {
       res = await fetchImpl(url, {
         method: "POST",
         headers,
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(WIF_REQUEST_TIMEOUT_MS),
       });
+      response = await readJson(res);
     } catch (error) {
       const networkError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      await recorder.record("exchange", { request: recordedRequest, response: { networkError }, meta: { purpose } });
-      return { ok: false, status: null, networkError };
+      await recorder.record("exchange", { request: recordedRequest, response: { status: res?.status ?? null, networkError }, meta: { purpose } });
+      return { ok: false, status: res?.status ?? null, networkError };
     }
-    const response = await readJson(res);
     const token = typeof response?.access_token === "string" ? response.access_token : null;
     recorder.addSecret(token);
     const retryAfter = res.headers.get("retry-after");

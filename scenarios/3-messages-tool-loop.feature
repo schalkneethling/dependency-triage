@@ -74,10 +74,30 @@ Feature: Messages API tool loop and structured findings on Haiku 5.5 and Sonnet 
     And the recorded exchange shows an access_token that starts with "sk-ant-oat01-" and an expires_in, with the token itself replaced
 
   @stub
-  Scenario: No token reaches a recording or stdout
+  Scenario: No token or federation ID reaches a recording or stdout
     Given the stub records every credential it hands out: the GitHub request token, each JWT and its signature, and each access token
+    And the four federation IDs the probe sends
     When the probe runs in full mode or refusal mode
     Then no file under the recording folder and no printed line holds any of them
+    And the recorded exchange body shows "[REDACTED]" for each federation ID
+
+  @stub
+  Scenario: A refused model lookup does not stop the Messages steps
+    Given the stub answers model lookups with a 403
+    When the probe runs in full mode
+    Then the summary records the refused lookups
+    And the tool loop still runs
+
+  @stub
+  Scenario: A response body that breaks mid-read is recorded
+    Given the exchange response body breaks while it is read
+    When the probe authenticates
+    Then the exchange recording holds the status and the error, and the probe reports the failure without crashing
+
+  @stub
+  Scenario: The trusted workflow's time limit covers the worst case
+    Given the probe's worst-case duration computed from its caps and timeouts
+    Then each workflow's timeout-minutes is at least 5 minutes above it
 
   @stub
   Scenario Outline: A JWT the rule does not trust is refused, and no Messages request is sent

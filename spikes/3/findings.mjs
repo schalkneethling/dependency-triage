@@ -1,12 +1,18 @@
 // The structured final answer: the `output_config.format` object the probe
 // sends, and the checks code runs on the answer.
 //
-// Shape source: claude-api skill, python/claude-api/tool-use.md "Raw Schema"
-// and "Using Both Together" (`output_config: {format: {type: "json_schema",
-// schema}}`, sent alongside `tools`), and shared/tool-use-concepts.md "JSON
-// Schema Limitations" (root object, `additionalProperties: false` on every
-// object, `anyOf` and `null` allowed, no `minLength`). The fields follow the
-// plan's `Finding` typedef (section 3.3).
+// Shape source: the structured-outputs page, saved 2026-12-16 from
+// https://platform.claude.com/docs/en/build-with-claude/structured-outputs.md:
+// "Using a raw JSON schema" and "Using both features together" give
+// `output_config: { format: { type: "json_schema", schema } }`, sent alongside
+// `tools` with `strict: true`; "JSON Schema limitations" allows `enum`,
+// `anyOf` (not beside `type` in the same schema object), `null`, and
+// requires `additionalProperties: false` on every object; "Schema complexity
+// limits" caps strict tools at 20, optional parameters at 24 and union-typed
+// parameters at 16 across the request. With the three tools, this request
+// has 3 strict tools, 0 optional parameters and 1 union (`workaround`). The
+// claude-api skill (python/claude-api/tool-use.md) shows the same shape. The
+// fields follow the plan's `Finding` typedef (section 3.3).
 
 const KINDS = ["breaking", "security", "deprecation", "feature", "fix", "routine"];
 const IMPACTS = ["impacts", "does-not-impact", "unable-to-determine", "not-applicable"];

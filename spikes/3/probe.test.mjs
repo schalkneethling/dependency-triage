@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm, symlink, writeFile, mkdir, cp } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -16,7 +17,7 @@ import { ANTHROPIC_VERSION, FORCED_CHOICE_CAPS, LOOP_CAPS, MODELS, PRICES, REFRE
 import { worstCaseCost } from "./cost.mjs";
 import { FINDINGS_FORMAT, validateFindings } from "./findings.mjs";
 import { runToolLoop } from "./loop.mjs";
-import { main, planCost, STEPS } from "./probe.mjs";
+import { main, planCost, STEPS, worstCaseDurationMs } from "./probe.mjs";
 import { createRecorder, REDACTED } from "./recorder.mjs";
 import { buildUserMessage, FILE_LIST, FIXTURE_ROOT, ITEMS, RELEASE_NOTES, SYSTEM_PROMPT } from "./scenario.mjs";
 import {
@@ -476,7 +477,8 @@ function fakeClock(start = Date.parse("2026-12-16T10:00:00Z")) {
 /**
  * Fails when any credential the stub handed out appears in a recording or in
  * a printed line: the GitHub request token, every JWT (and its signature on
- * its own), and every access token.
+ * its own), and every access token. The four federation IDs are checked the
+ * same way, because the recordings become a public artifact and a commit.
  */
 async function assertNoTokens(stub, dir, lines) {
   const secrets = [
@@ -484,6 +486,10 @@ async function assertNoTokens(stub, dir, lines) {
     ...stub.issued.jwts,
     ...stub.issued.jwts.map((jwt) => jwt.split(".")[2]),
     ...stub.issued.accessTokens,
+    STUB_RULE_ID,
+    STUB_ORGANIZATION_ID,
+    STUB_SERVICE_ACCOUNT_ID,
+    STUB_WORKSPACE_ID,
   ];
   assert.ok(stub.issued.jwts.length > 0, "the stub issued no JWT, so the check would prove nothing");
   const files = await filesUnder(dir);
@@ -491,12 +497,12 @@ async function assertNoTokens(stub, dir, lines) {
   for (const file of files) {
     const text = await readFile(file, "utf8");
     for (const secret of secrets) {
-      assert.equal(text.includes(secret), false, `${file} holds a token (${secret.slice(0, 12)}...)`);
+      assert.equal(text.includes(secret), false, `${file} holds a token or federation ID (${secret.slice(0, 12)}...)`);
     }
   }
   const stdout = lines.join("\n");
   for (const secret of secrets) {
-    assert.equal(stdout.includes(secret), false, `stdout holds a token (${secret.slice(0, 12)}...)`);
+    assert.equal(stdout.includes(secret), false, `stdout holds a token or federation ID (${secret.slice(0, 12)}...)`);
   }
 }
 
@@ -641,7 +647,14 @@ describe("probe command", () => {
       assert.equal(summary.exchange.claims.workflow_ref, "schalkneethling/dt-spike-1/.github/workflows/anthropic-probe.yml@refs/heads/main");
       assert.equal(summary.exchange.ruleMatch.subject_prefix, claimsFor().sub);
       const recordedExchange = JSON.parse(await readFile(path.join(dir, "exchange", "01.json"), "utf8"));
-      assert.equal(recordedExchange.request.body.assertion, "[REDACTED: GitHub JWT]");
+      assert.deepEqual(recordedExchange.request.body, {
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: "[REDACTED: GitHub JWT]",
+        federation_rule_id: REDACTED,
+        organization_id: REDACTED,
+        service_account_id: REDACTED,
+        workspace_id: REDACTED,
+      });
       assert.equal(recordedExchange.response.body.access_token, "[REDACTED: access token]");
       assert.equal(recordedExchange.response.body.expires_in, 600);
       const recordedJwt = JSON.parse(await readFile(path.join(dir, "github-jwt", "01.json"), "utf8"));
@@ -794,16 +807,66 @@ describe("probe command", () => {
     }
   });
 
-  test("stops before billable steps when the model lookup is refused", async () => {
-    const stub = await startStub({ refuseModels: true, scripts: fullScripts() });
+  test("records a refused model lookup and still runs the Messages steps", async () => {
+    const stub = await startStub({ refuseModels: true, scripts: fullScripts(), forcedChoiceRejected: [SONNET] });
     try {
-      const { code, dir, summary } = await runProbe(stub, []);
+      const { code, dir, summary } = await runProbe(stub, ["--only", "models,haiku-loop"]);
       assert.equal(code, 0);
-      assert.match(summary.stoppedEarly, /model lookup refused/);
-      assert.equal(stub.received.some((request) => request.path === "/v1/messages"), false);
+      assert.equal(summary.stoppedEarly, undefined);
+      assert.equal(summary.steps.models.refused, `${HAIKU} 403, ${SONNET} 403`);
+      assert.equal(summary.steps.models[HAIKU].error.type, "permission_error");
+      assert.equal(summary.steps["haiku-loop"].status, "end_turn");
       await rm(dir, { recursive: true, force: true });
     } finally {
       await stub.close();
+    }
+  });
+
+  test("a response body that breaks mid-read is recorded, not a crash", async () => {
+    const stub = await startStub();
+    const dir = await tempDir();
+    try {
+      const broken = () =>
+        new Response(new ReadableStream({ start: (controller) => controller.error(new Error("connection reset")) }), { status: 200 });
+      // GitHub's endpoint answers normally; the exchange's body breaks.
+      const fetchImpl = async (url, init) => (String(url).endsWith("/v1/oauth/token") ? broken() : fetch(url, init));
+      const recorder = createRecorder({ dir });
+      const auth = createWifAuth({ env: stub.env, baseUrl: stub.url, recorder, log: () => {}, maxExchanges: 1, fetchImpl });
+      const result = await auth.authenticate("initial");
+      assert.equal(result.ok, false);
+      assert.equal(result.status, 200);
+      assert.match(result.networkError, /connection reset/);
+      const recorded = JSON.parse(await readFile(path.join(dir, "exchange", "01.json"), "utf8"));
+      assert.equal(recorded.response.status, 200);
+      assert.match(recorded.response.networkError, /connection reset/);
+      assert.equal(recorded.request.body.organization_id, REDACTED);
+
+      // The same for GitHub's endpoint.
+      const brokenJwt = createWifAuth({ env: stub.env, baseUrl: stub.url, recorder, log: () => {}, maxExchanges: 1, fetchImpl: async () => broken() });
+      const jwtResult = await brokenJwt.authenticate("initial");
+      assert.equal(jwtResult.stage, "github-jwt");
+      assert.match(jwtResult.error, /connection reset/);
+      assert.ok(recorder.written.some((file) => file.includes(`${path.sep}github-jwt${path.sep}`)));
+    } finally {
+      await stub.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("each workflow's timeout-minutes is above the probe's worst-case duration", async () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const fullMinutes = Math.ceil(worstCaseDurationMs(STEPS, "full") / 60_000);
+    const refusalMinutes = Math.ceil(worstCaseDurationMs([], "refusal") / 60_000);
+    assert.equal(fullMinutes, 79);
+    for (const [file, minutes] of [
+      ["scratch-workflows/anthropic-probe.yml", fullMinutes],
+      ["scratch-workflows/anthropic-probe-other.yml", refusalMinutes],
+      ["consumer-workflows/anthropic-probe-foreign.yml", refusalMinutes],
+    ]) {
+      const text = await readFile(path.join(here, file), "utf8");
+      const timeout = Number(/^\s+timeout-minutes: (\d+)$/m.exec(text)?.[1]);
+      // Five minutes or more for checkout, setup and upload.
+      assert.ok(timeout >= minutes + 5, `${file}: timeout-minutes ${timeout} is not above ${minutes} + 5`);
     }
   });
 });

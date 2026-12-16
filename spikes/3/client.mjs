@@ -15,7 +15,8 @@ import {
 } from "./config.mjs";
 import { redactHeaders } from "./recorder.mjs";
 
-const REQUEST_TIMEOUT_MS = 120_000;
+// Each Messages or Models attempt gives up after this long.
+export const REQUEST_TIMEOUT_MS = 120_000;
 
 /**
  * Reads `retry-after` as seconds or as an HTTP date.

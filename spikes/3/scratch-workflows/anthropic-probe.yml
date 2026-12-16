@@ -34,7 +34,10 @@ jobs:
     permissions:
       id-token: write # request the GitHub OIDC token the probe exchanges
       contents: read # check out spikes/3/
-    timeout-minutes: 30
+    # Above the probe's worst-case duration (79 minutes, printed by the probe
+    # and checked by a test), with room for checkout, setup and upload. A
+    # typical run takes about 15 minutes, most of it the refresh step's wait.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
