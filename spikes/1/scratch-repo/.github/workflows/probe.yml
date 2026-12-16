@@ -174,7 +174,8 @@ jobs:
     # checkout is the default branch's last commit on every trigger except workflow_dispatch,
     # which checks out the dispatched ref. It never checks out pull request code, and it only
     # supplies .github/scripts/oidc-claims.mjs. checkout is pinned to the latest release, not
-    # CI A's v5.0.0, so Dependabot's pull request still changes only ci-a.yml.
+    # the v5.0.0 that ci-a.yml, codeql.yml, and runtime-local.yml pin, so Dependabot's pull
+    # request does not touch this file.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -189,7 +190,14 @@ jobs:
         # A refused request is a result, not a failure of the probe, so it must not stop the
         # upload or mark the run as failed.
         continue-on-error: true
-        run: node .github/scripts/oidc-claims.mjs --out oidc-claims.json
+        # The exit code goes to the log, so a run without a recording says why (1: no token,
+        # 2: the output guard refused to print).
+        run: |
+          node .github/scripts/oidc-claims.mjs --out oidc-claims.json || {
+            code=$?
+            echo "oidc-claims.mjs exited with code ${code}"
+            exit "$code"
+          }
 
       - name: Upload the claims
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

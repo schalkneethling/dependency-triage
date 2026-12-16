@@ -32,9 +32,9 @@ help[concurrency-limits]: insufficient job-level concurrency limits
    = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
 
 info[anonymous-definition]: workflow or action definition without a name
-  --> scratch-repo/.github/workflows/ci-a.yml:17:3
+  --> scratch-repo/.github/workflows/ci-a.yml:19:3
    |
-17 |   check:
+19 |   check:
    |   ^^^^^ this job
    |
    = note: audit confidence → High
@@ -42,9 +42,9 @@ info[anonymous-definition]: workflow or action definition without a name
    = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
 
 info[anonymous-definition]: workflow or action definition without a name
-  --> scratch-repo/.github/workflows/ci-a.yml:40:3
+  --> scratch-repo/.github/workflows/ci-a.yml:42:3
    |
-40 |   oidc-claims:
+42 |   oidc-claims:
    |   ^^^^^^^^^^^ this job
    |
    = note: audit confidence → High
@@ -52,30 +52,30 @@ info[anonymous-definition]: workflow or action definition without a name
    = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
 
 help[concurrency-limits]: insufficient job-level concurrency limits
-  --> scratch-repo/.github/workflows/ci-a.yml:8:1
+  --> scratch-repo/.github/workflows/ci-a.yml:10:1
    |
- 8 | / on:
- 9 | |   pull_request:
-10 | |   push:
-11 | |     branches: [main]
+10 | / on:
+11 | |   pull_request:
+12 | |   push:
+13 | |     branches: [main]
    | |____________________^ workflow is missing concurrency setting
 ...
-17 |     check:
+19 |     check:
    |     ----- job affected by missing workflow concurrency
 ...
-40 |     oidc-claims:
+42 |     oidc-claims:
    |     ----------- job affected by missing workflow concurrency
    |
    = note: audit confidence → High
    = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
 
 warning[secrets-outside-env]: secrets referenced without a dedicated environment
-  --> scratch-repo/.github/workflows/ci-a.yml:27:22
+  --> scratch-repo/.github/workflows/ci-a.yml:29:22
    |
-17 |   check:
+19 |   check:
    |   ----- this job
 ...
-27 |           PROBE: ${{ secrets.PROBE }}
+29 |           PROBE: ${{ secrets.PROBE }}
    |                      ^^^^^^^^^^^^^ secret is accessed outside of a dedicated environment
    |
    = note: audit confidence → High
@@ -200,8 +200,8 @@ warning[excessive-permissions]: overly broad permissions
  10 | | on:
  11 | |   # zizmor flags workflow_run as a dangerous trigger. The spike measures this trigger,
 ...   |
-258 | |           eval "$PROBE_COMMENT_FUNCTION"
-259 | |           comment_round_trip
+266 | |           eval "$PROBE_COMMENT_FUNCTION"
+267 | |           comment_round_trip
     | |_____________________________^ default permissions used due to no permissions: block
     |
     = note: audit confidence → Medium
@@ -235,20 +235,20 @@ error[dangerous-triggers]: use of fundamentally insecure workflow trigger
    = help: audit documentation → https://docs.zizmor.sh/audits/#dangerous-triggers
 
 help[undocumented-permissions]: permissions without explanatory comments
-   --> scratch-repo/.github/workflows/probe.yml:222:7
+   --> scratch-repo/.github/workflows/probe.yml:230:7
     |
-222 |       pull-requests: write
+230 |       pull-requests: write
     |       ^^^^^^^^^^^^^^^^^^^^ needs an explanatory comment
     |
     = note: audit confidence → High
     = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
 
 help[undocumented-permissions]: permissions without explanatory comments
-   --> scratch-repo/.github/workflows/probe.yml:244:7
+   --> scratch-repo/.github/workflows/probe.yml:252:7
     |
-244 |       pull-requests: write
+252 |       pull-requests: write
     |       ^^^^^^^^^^^^^^^^^^^^ needs an explanatory comment
-245 |       issues: write
+253 |       issues: write
     |       ^^^^^^^^^^^^^ needs an explanatory comment
     |
     = note: audit confidence → High
@@ -285,9 +285,9 @@ info[anonymous-definition]: workflow or action definition without a name
     = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
 
 info[anonymous-definition]: workflow or action definition without a name
-   --> scratch-repo/.github/workflows/probe.yml:200:3
+   --> scratch-repo/.github/workflows/probe.yml:208:3
     |
-200 |   dependabot-gate:
+208 |   dependabot-gate:
     |   ^^^^^^^^^^^^^^^ this job
     |
     = note: audit confidence → High
@@ -295,9 +295,9 @@ info[anonymous-definition]: workflow or action definition without a name
     = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
 
 info[anonymous-definition]: workflow or action definition without a name
-   --> scratch-repo/.github/workflows/probe.yml:216:3
+   --> scratch-repo/.github/workflows/probe.yml:224:3
     |
-216 |   comment-pull-requests-write:
+224 |   comment-pull-requests-write:
     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this job
     |
     = note: audit confidence → High
@@ -305,9 +305,9 @@ info[anonymous-definition]: workflow or action definition without a name
     = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
 
 info[anonymous-definition]: workflow or action definition without a name
-   --> scratch-repo/.github/workflows/probe.yml:238:3
+   --> scratch-repo/.github/workflows/probe.yml:246:3
     |
-238 |   comment-pull-requests-and-issues-write:
+246 |   comment-pull-requests-and-issues-write:
     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this job
     |
     = note: audit confidence → High
@@ -335,13 +335,13 @@ help[concurrency-limits]: insufficient job-level concurrency limits
 171 |     oidc-claims:
     |     ----------- job affected by missing workflow concurrency
 ...
-200 |     dependabot-gate:
+208 |     dependabot-gate:
     |     --------------- job affected by missing workflow concurrency
 ...
-216 |     comment-pull-requests-write:
+224 |     comment-pull-requests-write:
     |     --------------------------- job affected by missing workflow concurrency
 ...
-238 |     comment-pull-requests-and-issues-write:
+246 |     comment-pull-requests-and-issues-write:
     |     -------------------------------------- job affected by missing workflow concurrency
     |
     = note: audit confidence → High

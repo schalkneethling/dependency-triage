@@ -85,16 +85,25 @@ export function assertNoSecrets(text, secrets) {
   }
 }
 
+// Error text comes from outside this process (a response body or an exception), so it is made
+// safe to print: whitespace, including line breaks, collapses to single spaces, and leading
+// colons are removed. A runner treats a line that starts with "::" as a workflow command
+// (GitHub's workflow commands reference), so text from a response could otherwise, for
+// example, mask values or stop command processing.
+export function safeErrorText(text) {
+  return String(text).replace(/\s+/g, " ").trim().replace(/^:+\s*/, "").slice(0, MAX_ERROR_TEXT);
+}
+
 function errorText(body) {
   try {
     const parsed = JSON.parse(body);
     if (parsed && typeof parsed.message === "string") {
-      return parsed.message.slice(0, MAX_ERROR_TEXT);
+      return safeErrorText(parsed.message);
     }
   } catch {
     // Not JSON; fall through to the raw text.
   }
-  return body.slice(0, MAX_ERROR_TEXT);
+  return safeErrorText(body);
 }
 
 // Makes the one request and returns { result, secrets }. `result` is safe to print once the
@@ -130,7 +139,7 @@ export async function requestClaims({ env, fetchImpl = fetch, audience = AUDIENC
     });
   } catch (error) {
     result.outcome = "request failed";
-    result.error = String(error?.message ?? error).slice(0, MAX_ERROR_TEXT);
+    result.error = safeErrorText(error?.message ?? error);
     return { result, secrets };
   }
 
@@ -161,7 +170,7 @@ export async function requestClaims({ env, fetchImpl = fetch, audience = AUDIENC
     result.claims = decodeClaims(jwt);
   } catch (error) {
     result.outcome = "malformed response";
-    result.error = error.message;
+    result.error = safeErrorText(error.message);
     return { result, secrets };
   }
   result.outcome = "succeeded";

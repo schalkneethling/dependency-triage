@@ -1,31 +1,31 @@
 verbose: Linting 7 files
-verbose: Linting consumer-repo/.github/workflows/runtime-remote.yml
-verbose: Linting scratch-repo/.github/workflows/codeql.yml
-verbose: Found 0 parse errors in 2 ms for consumer-repo/.github/workflows/runtime-remote.yml
 verbose: Linting scratch-repo/.github/workflows/ci-a.yml
 verbose: Found 0 parse errors in 0 ms for scratch-repo/.github/workflows/ci-a.yml
-verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
-verbose: Found total 0 errors in 3 ms for consumer-repo/.github/workflows/runtime-remote.yml
-verbose: Found 0 parse errors in 3 ms for scratch-repo/.github/workflows/codeql.yml
-verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
-verbose: Linting scratch-repo/.github/workflows/ci-b.yml
-verbose: Found 0 parse errors in 2 ms for scratch-repo/.github/workflows/ci-b.yml
+verbose: Linting consumer-repo/.github/workflows/runtime-remote.yml
+verbose: Found 0 parse errors in 0 ms for consumer-repo/.github/workflows/runtime-remote.yml
 verbose: Linting scratch-repo/.github/workflows/probe.yml
 verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
+verbose: Linting scratch-repo/.github/workflows/codeql.yml
+verbose: Found 0 parse errors in 0 ms for scratch-repo/.github/workflows/codeql.yml
 verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
-verbose: Found total 0 errors in 7 ms for scratch-repo/.github/workflows/codeql.yml
-verbose: Linting scratch-repo/.github/workflows/probe-environment.yml
-verbose: Found 0 parse errors in 1 ms for scratch-repo/.github/workflows/probe-environment.yml
-verbose: Linting scratch-repo/.github/workflows/runtime-local.yml
-verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
-verbose: Found 0 parse errors in 1 ms for scratch-repo/.github/workflows/runtime-local.yml
-verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
+verbose: Found total 0 errors in 0 ms for scratch-repo/.github/workflows/codeql.yml
 verbose: Found 0 parse errors in 0 ms for scratch-repo/.github/workflows/probe.yml
+verbose: Linting scratch-repo/.github/workflows/ci-b.yml
+verbose: Found 0 parse errors in 0 ms for scratch-repo/.github/workflows/ci-b.yml
 verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
-verbose: Found total 0 errors in 220 ms for scratch-repo/.github/workflows/ci-a.yml
-verbose: Found total 0 errors in 332 ms for scratch-repo/.github/workflows/ci-b.yml
-verbose: Found total 0 errors in 407 ms for scratch-repo/.github/workflows/probe-environment.yml
-verbose: Found total 0 errors in 433 ms for scratch-repo/.github/workflows/runtime-local.yml
-verbose: Found total 0 errors in 610 ms for scratch-repo/.github/workflows/probe.yml
+verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
+verbose: Linting scratch-repo/.github/workflows/runtime-local.yml
+verbose: Found 0 parse errors in 0 ms for scratch-repo/.github/workflows/runtime-local.yml
+verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
+verbose: Linting scratch-repo/.github/workflows/probe-environment.yml
+verbose: Found 0 parse errors in 0 ms for scratch-repo/.github/workflows/probe-environment.yml
+verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
+verbose: Found total 0 errors in 1 ms for consumer-repo/.github/workflows/runtime-remote.yml
+verbose: Rule "pyflakes" was disabled: exec: "pyflakes": executable file not found in $PATH
+verbose: Found total 0 errors in 53 ms for scratch-repo/.github/workflows/ci-b.yml
+verbose: Found total 0 errors in 56 ms for scratch-repo/.github/workflows/ci-a.yml
+verbose: Found total 0 errors in 65 ms for scratch-repo/.github/workflows/probe.yml
+verbose: Found total 0 errors in 69 ms for scratch-repo/.github/workflows/runtime-local.yml
+verbose: Found total 0 errors in 75 ms for scratch-repo/.github/workflows/probe-environment.yml
 verbose: Found 0 errors in 7 files
 actionlint exit=0

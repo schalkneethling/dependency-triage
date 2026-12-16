@@ -50,7 +50,9 @@ The Probe workflow names CodeQL as a third `workflow_run` source, beyond the two
 
 The `observe` job in `probe.yml` has no `permissions:` key, and neither does the workflow, so the "GITHUB_TOKEN Permissions" section of its "Set up job" log shows the repository's default. Every other job sets its own `permissions:`. The two comment jobs differ only in `issues: write`, so their status codes answer the permissions question directly.
 
-The two `oidc-claims` jobs are separate jobs with `contents: read` and `id-token: write`, so the `observe` job still measures the default token and CI A's `check` job keeps the workflow's `contents: read`. Each checks out the repository only to read the script. In the Probe workflow that is the default branch's last commit on every trigger except `workflow_dispatch`, which checks out the dispatched ref ([events reference][events]), so the Probe never checks out pull request code. CI A's job checks out the same commit CI A's `check` job already does. CI A's job adds one check run to the pull request's head commit, which the Probe's check-run listing will show. Each job uploads its recording as a workflow artifact named `oidc-claims-<workflow>-<event>-attempt-<n>`; uploads use `actions/upload-artifact` v7.0.2, pinned to `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (looked up with `gh api repos/actions/upload-artifact/commits/v7.0.2`), and the Probe's checkout uses `actions/checkout` v7.0.1, pinned to `3d3c42e5aac5ba805825da76410c181273ba90b1`, so the Dependabot pull request still changes only `ci-a.yml`.
+The two `oidc-claims` jobs are separate jobs with `contents: read` and `id-token: write`, so the `observe` job still measures the default token and CI A's `check` job keeps the workflow's `contents: read`. Each checks out the repository only to read the script. In the Probe workflow that is the default branch's last commit on every trigger except `workflow_dispatch`, which checks out the dispatched ref ([events reference][events]), so the Probe never checks out pull request code. CI A's job checks out the same commit CI A's `check` job already does. CI A's job adds one check run to the pull request's head commit, which the Probe's check-run listing will show. Each job uploads its recording as a workflow artifact named `oidc-claims-<workflow>-<event>-attempt-<n>`; uploads use `actions/upload-artifact` v7.0.2, pinned to `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (looked up with `gh api repos/actions/upload-artifact/commits/v7.0.2`), and the Probe's checkout uses `actions/checkout` v7.0.1, pinned to `3d3c42e5aac5ba805825da76410c181273ba90b1`. Dependabot's pull request therefore updates the v5.0.0 pins in `ci-a.yml`, `codeql.yml`, and `runtime-local.yml`, as it did before this change, and leaves `probe.yml` alone.
+
+**CI A's `oidc-claims` job runs pull request code with `id-token: write`. A production workflow must never do this**, because any code in the pull request could request a token for any audience. It is acceptable here for four reasons. The repository is a throwaway scratch repository. Dependabot's pull request changes only action pins and never `oidc-claims.mjs`. Pull requests from forks typically cannot be granted write permissions ([workflow syntax, `permissions` for forked repositories][workflow-syntax]); that this covers `id-token` is an inference, not a documented statement. And no federation rule trusts `ci-a.yml`: the rule for `dt-spike-1` names only `anthropic-probe.yml` on `main`, so a token from CI A cannot be exchanged.
 
 ## Results by criterion
 
@@ -155,9 +157,9 @@ The Probe workflow's `oidc-claims` job runs on every Probe trigger with `permiss
 3. the rule inputs (`sub`, `aud`, `ref`, `event_name`, `workflow_ref`, `repository_id`, `repository_owner_id`, `runner_environment`), each with its JSON type, because Anthropic's `claims` matcher compares exact string values and numeric claims need a `condition` instead ([WIF reference][anthropic-wif-reference]);
 4. every claim in the payload, so the rest (`iss`, `repository`, `workflow`, `workflow_sha`, `run_id`, `iat`, `exp`, and so on) is recorded too.
 
-The token never reaches the output. The script drops the signature segment without reading it, never writes the token, and does not mask it either: GitHub's toolkit masks the token by writing `::add-mask::<token>` to the step's output, which this script avoids because that line is itself the token in the output stream. Before it prints or writes anything, a guard checks the text for the JWT, its signature, and the request token, and refuses with exit code 2 if any appears. Exit code 1 means no token was obtained; the step has `continue-on-error: true`, so a refusal is recorded without failing the run or skipping the upload.
+The token never reaches the output. The script drops the signature segment without reading it, never writes the token, and does not mask it either: GitHub's toolkit masks the token by writing `::add-mask::<token>` to the step's output, which this script avoids because that line is itself the token in the output stream. Before it prints or writes anything, a guard checks the text for the JWT, its signature, and the request token, and refuses with exit code 2 if any appears. Exit code 1 means no token was obtained; the step logs the exit code and has `continue-on-error: true`, so a refusal is recorded without failing the run or skipping the upload, and a missing recording is explained in the log. Error text from a response or an exception has its whitespace collapsed to single spaces and its leading colons removed before it is printed, because a runner treats a line starting with `::` as a workflow command ([workflow commands][workflow-commands]), which a response body could otherwise use to mask values or stop command processing.
 
-`node --test spikes/1/oidc-claims.test.mjs` passes eight tests against `spikes/1/stub-server.mjs`, which stands in for GitHub's token endpoint with a fake JWT. They cover the success path (one request, the request URL's own query kept, the audience decoded to `https://api.anthropic.com`), a 403 refusal with its error text, missing request variables with no request made, a 200 response without a token whose body is not printed, the `sub` formats, and the guard. Every test that prints or records scans the text for the fake token, its signature, and the request token. The guard test was checked by removing the guard: it then failed.
+`node --test spikes/1/oidc-claims.test.mjs` passes twelve tests against `spikes/1/stub-server.mjs`, which stands in for GitHub's token endpoint with a fake JWT. They cover the success path (one request, the request URL's own query kept, the audience decoded to `https://api.anthropic.com`), a 403 refusal with its error text, a request that throws, missing request variables with no request made, a 200 response without a token whose body is not printed, a refusal whose text tries to inject workflow commands, a refusal that echoes the request token (exit 2, no recording written), the `sub` formats, the error-text cleaning, and the guard. Every test that prints or records scans the text for the fake token, its signature, and the request token. The guard test and the injection test were each checked by removing the code they protect: each then failed.
 
 What the docs predict for the claims, to be compared with the recordings (none of this is recorded yet):
 
@@ -258,6 +260,8 @@ CONSUMER=dt-spike-1-consumer
 
 5. **Push everything except `dependabot.yml`.** Settles the `./` runtime run (Runtime local), the CodeQL push exclusion (Probe runs after CodeQL on `main`), the tauri call, and the first OIDC claims for a `workflow_run` run. The `.gitignore` keeps `node_modules` out.
 
+   Pushing workflow files needs the `workflow` scope on the credential git uses, because that scope "grants the ability to add and update" workflow files ([scopes for OAuth apps][oauth-scopes]). `gh auth status` lists the token's scopes. If `workflow` is missing, `gh auth refresh --scopes workflow` adds it, and `gh auth setup-git` makes git use gh's token for pushes (both from their `--help`).
+
    ```bash
    mkdir -p ~/dev/scratch/$SCRATCH && cd ~/dev/scratch/$SCRATCH
    git init -b main
@@ -276,20 +280,25 @@ CONSUMER=dt-spike-1-consumer
    gh workflow run probe-environment.yml -R "$OWNER/$SCRATCH"
    ```
 
-7. **Enable Dependabot and wait for its pull request.**
+   A dispatch right after the push can fail because GitHub has not registered the new workflow yet (reported by the reviewer; not documented in the sources read). If it does, wait a minute and run the same command again.
+
+7. **Enable Dependabot, wait for its pull request, and save its number.** `--app dependabot` filters by the GitHub App author, the form `gh pr list --help` gives for Dependabot; `number` is one of its JSON fields. The later steps use `$PR`.
 
    ```bash
+   cd ~/dev/scratch/$SCRATCH
    cp "$WT/spikes/1/scratch-repo/.github/dependabot.yml" .github/
    git add .github/dependabot.yml && git commit -m "Enable Dependabot version updates" && git push
-   gh pr list -R "$OWNER/$SCRATCH" --json number,author,headRefName,headRefOid,url
+   # Run this once Dependabot's pull request exists; it prints nothing before then.
+   PR=$(gh pr list -R "$OWNER/$SCRATCH" --app dependabot --json number --jq '.[0].number')
+   echo "PR=$PR"
+   gh pr view "$PR" -R "$OWNER/$SCRATCH" --json number,author,headRefName,headRefOid,url
    ```
 
-8. **Let CI A, CI B, and CodeQL finish on the pull request.** Settles the first-run payload, the `workflow_run` secret store, the environment result for `workflow_run`, the comment status codes, whether CI B was still running when CI A's probe run read the checks, the OIDC claims of the `workflow_run` runs, and whether CI A's Dependabot-triggered `pull_request` run could request an OIDC token. Nothing to type; continue when `gh pr checks <number> -R "$OWNER/$SCRATCH"` shows every check complete.
+8. **Let CI A, CI B, and CodeQL finish on the pull request.** Settles the first-run payload, the `workflow_run` secret store, the environment result for `workflow_run`, the comment status codes, whether CI B was still running when CI A's probe run read the checks, the OIDC claims of the `workflow_run` runs, and whether CI A's Dependabot-triggered `pull_request` run could request an OIDC token. Nothing to type; continue when `gh pr checks "$PR" -R "$OWNER/$SCRATCH"` shows every check complete.
 
 9. **Post a commit status on the head commit.** Settles whether `status` fires, confirms `sha` as the field, and records the OIDC claims of a `status` run if it fires. Path from OpenAPI operation `repos/create-commit-status`.
 
    ```bash
-   PR=<number from step 7>
    SHA=$(gh pr view "$PR" -R "$OWNER/$SCRATCH" --json headRefOid --jq .headRefOid)
    gh api -X POST "repos/$OWNER/$SCRATCH/statuses/$SHA" -f state=success -f context=dt-spike/external-status -f description="Posted by hand for spike 1"
    ```
@@ -331,9 +340,12 @@ CONSUMER=dt-spike-1-consumer
 
     **10f. Run the helper** from this worktree:
 
+    `$SHA` is the head commit that step 9 saved. Replace the placeholder with the client ID from 10c:
+
     ```bash
     cd "$WT"
-    GH_APP_CLIENT_ID=<client ID from 10c> GH_APP_PRIVATE_KEY_PATH=~/.dt-spike-1/app.pem \
+    export GH_APP_CLIENT_ID='paste the client ID here'
+    GH_APP_PRIVATE_KEY_PATH=~/.dt-spike-1/app.pem \
     TARGET_REPO="$OWNER/$SCRATCH" TARGET_SHA="$SHA" \
     node spikes/1/post-check-run.mjs
     ```
@@ -397,10 +409,10 @@ CONSUMER=dt-spike-1-consumer
     done
     ```
 
-    Then confirm that no token reached a recording. A JWT's first segment is base64url-encoded JSON that starts with `{"`, which always encodes to `eyJ`, so a token in a recording would show up in this search. It should find nothing; inspect any file it lists before committing it:
+    Then check that no token reached a recording. The search has two parts. A whole JWT starts with `eyJ`, because its first segment is base64url-encoded JSON beginning `{"`. A signature on its own has no fixed prefix, so the second pattern looks for any unbroken base64url run of 200 or more characters: an RS256 signature made with a 2048-bit key is 342 characters, while commit SHAs and IDs are far shorter. This is a heuristic, not proof, because GitHub's signing key size is not stated in the sources read. It should list nothing; inspect any file it lists before committing it:
 
     ```bash
-    grep -rl 'eyJ' spikes/1/recorded/runs spikes/1/recorded/oidc || echo "no JWT found"
+    grep -rlE 'eyJ|[A-Za-z0-9_-]{200,}' spikes/1/recorded/runs spikes/1/recorded/oidc || echo "no token-like text found"
     ```
 
 16. **Stop the schedules and delete the GitHub App, but keep both repositories.** Spike #3 runs its workflows in `dt-spike-1` and `dt-spike-1-consumer`, so delete the repositories only when spike #3's owner steps say so.
@@ -414,23 +426,7 @@ CONSUMER=dt-spike-1-consumer
 
     Then delete the app: **Settings**, **Developer settings**, **GitHub Apps**, select `dt-spike-1-checks`, click **Advanced** in the left sidebar, click **Delete GitHub App**, type the app's name in the confirmation box, and click **I understand the consequences, delete this GitHub App**. Deleting the registration also uninstalls the app from `dt-spike-1` ([deleting an app][app-delete]).
 
-17. **Hand-off to spike #3: copy its workflow files into the two repositories.** This is the last spike #1 step. The files belong to spike #3, which defines their content and their source folder in its own write-up (`docs/spikes/3-messages-tool-loop.md` on branch `issue-3-spike-messages-tool-loop`); they did not exist on that branch when this step was written. Copy each file to this destination, then commit and push in each repository:
-
-    | Repository | Destination | Workflow name |
-    | --- | --- | --- |
-    | `dt-spike-1` | `.github/workflows/anthropic-probe.yml` | Anthropic probe |
-    | `dt-spike-1` | `.github/workflows/anthropic-probe-other.yml` | Anthropic probe other |
-    | `dt-spike-1-consumer` | `.github/workflows/anthropic-probe-foreign.yml` | Anthropic probe foreign |
-
-    ```bash
-    S3=<the folder that holds spike #3's workflow files, as its write-up names it>
-    cd ~/dev/scratch/$SCRATCH
-    cp "$S3/anthropic-probe.yml" "$S3/anthropic-probe-other.yml" .github/workflows/
-    git add .github/workflows && git commit -m "Add spike #3 Anthropic probe workflows" && git push
-    cd ~/dev/scratch/$CONSUMER
-    cp "$S3/anthropic-probe-foreign.yml" .github/workflows/
-    git add .github/workflows && git commit -m "Add spike #3 foreign Anthropic probe workflow" && git push
-    ```
+17. **Hand-off to spike #3.** This is the last spike #1 step. Spike #3's workflow files and its probe live on branch `issue-3-spike-messages-tool-loop`, in `spikes/3/scratch-workflows/` (for `dt-spike-1`) and `spikes/3/consumer-workflows/` (for `dt-spike-1-consumer`). Its write-up, `docs/spikes/3-messages-tool-loop.md` on that branch, copies them into the two repositories in its owner steps 2 and 3, so they are not repeated here. Keep `$SCRATCH`, `$CONSUMER` and the IDs from step 14.
 
     Spike #3's owner steps continue from here.
 
@@ -455,6 +451,7 @@ Saved copies live in the scratchpad research folder `raw-gh/`; the links point t
 - [OpenID Connect reference][oidc], including [immutable subject claims][oidc-immutable], and the reusable `data/reusables/actions/workflow-ref-description.md`
 - Anthropic: [Use WIF with GitHub Actions][anthropic-wif-gha] and the [WIF reference][anthropic-wif-reference]
 - [`actions/toolkit` `packages/core/src/oidc-utils.ts`][toolkit-oidc]
+- [Workflow commands][workflow-commands] and [scopes for OAuth apps][oauth-scopes]
 - [Troubleshooting Dependabot on GitHub Actions][dependabot-troubleshoot]
 - GitHub Apps: [registering][app-register], [choosing permissions][app-permissions], [managing private keys][app-keys], [installing your own app][app-install], and [deleting][app-delete], fetched raw from `github/docs` with the reusables they include (`apps/settings-step`, `user-settings/developer_settings`, `user-settings/github_apps`, `user-settings/github_apps_advanced`) and the feature flags that decide which text github.com shows
 - `actions/upload-artifact` v7.0.2 and `actions/checkout` v7.0.1 `action.yml`, read at the pinned SHAs
@@ -470,7 +467,7 @@ Saved copies live in the scratchpad research folder `raw-gh/`; the links point t
 - [GitHub REST API OpenAPI description][openapi]
 - [zizmor usage, v1.33.1][zizmor-usage] and [zizmor audits, v1.33.1][zizmor-audits]
 - `vp create --help`, `vp pack --help`, `vp env --help`, and `vp env exec --help` from vp 1.2.0; the installed `vite-plus` 1.2.0 `docs/guide/pack.md`
-- `gh` 2.106.1 help for `secret set`, `repo create`, `run rerun`, `run list`, `run view`, `run download`, `pr comment`, `pr list`, `pr view`, `workflow run`, and `api`
+- `gh` 2.106.1 help for `secret set`, `repo create`, `run rerun`, `run list`, `run view`, `run download`, `pr list` (`--app`), `auth status`, `auth refresh`, `auth setup-git`, `pr comment`, `pr list`, `pr view`, `workflow run`, and `api`
 - actions/runner-images `Ubuntu2604-Readme.md` (jq 1.8.1, curl, GitHub CLI, and Node.js 24.22.3 on `ubuntu-latest`)
 
 [events]: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
@@ -480,6 +477,8 @@ Saved copies live in the scratchpad research folder `raw-gh/`; the links point t
 [anthropic-wif-reference]: https://platform.claude.com/docs/en/manage-claude/wif-reference
 [toolkit-oidc]: https://github.com/actions/toolkit/blob/main/packages/core/src/oidc-utils.ts
 [dependabot-troubleshoot]: https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-on-actions
+[oauth-scopes]: https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps
+[workflow-commands]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands
 [app-register]: https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app
 [app-permissions]: https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app
 [app-keys]: https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps

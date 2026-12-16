@@ -7,7 +7,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { AUDIENCE, assertNoSecrets, decodeClaims, describeSubject, run } from "./oidc-claims.mjs";
+import { AUDIENCE, assertNoSecrets, decodeClaims, describeSubject, run, safeErrorText } from "./oidc-claims.mjs";
 import { startStub } from "./stub-server.mjs";
 
 const REQUEST_TOKEN = "stub-request-token-0f1e2d3c4b5a";
@@ -183,6 +183,57 @@ describe("oidc-claims.mjs against the stub token endpoint", () => {
     assert.ok(!out.text().includes("leak-"));
   });
 
+  test("records a request that throws, with its message, and exits 1", async () => {
+    const out = capture();
+    const outPath = join(workDir, "request-failed.json");
+    const code = await run({
+      env: { ACTIONS_ID_TOKEN_REQUEST_URL: "http://127.0.0.1:9/idtoken?api-version=2.0", ACTIONS_ID_TOKEN_REQUEST_TOKEN: REQUEST_TOKEN },
+      argv: ["--out", outPath],
+      stdout: out.stream,
+      fetchImpl: async () => {
+        throw new TypeError("fetch failed");
+      },
+    });
+    assert.equal(code, 1);
+    assert.match(out.text(), /: request failed\nrequest host: 127\.0\.0\.1:9\nerror: fetch failed\n/);
+    const recorded = JSON.parse(await readFile(outPath, "utf8"));
+    assert.equal(recorded.outcome, "request failed");
+    assert.equal(recorded.http_status, undefined);
+    assert.ok(!out.text().includes(REQUEST_TOKEN));
+  });
+
+  test("cannot inject a workflow command through a refusal's error text", async () => {
+    const stub = await startStub({
+      "GET /idtoken": { status: 400, body: { message: "::stop-commands::x\n::add-mask::anything\r\n  ::warning::forged" } },
+    });
+    const out = capture();
+    try {
+      assert.equal(await run({ env: envFor(stub), argv: [], stdout: out.stream }), 1);
+    } finally {
+      await stub.close();
+    }
+    for (const line of out.text().split("\n")) {
+      assert.ok(!line.startsWith("::"), `no printed line starts a workflow command: ${JSON.stringify(line)}`);
+    }
+    assert.match(out.text(), /\nerror: stop-commands::x ::add-mask::anything ::warning::forged\n/);
+  });
+
+  test("refuses to print or record a refusal whose body echoes the request token", async () => {
+    const stub = await startStub({
+      "GET /idtoken": { status: 401, body: { message: `bad token ${REQUEST_TOKEN}` } },
+    });
+    const out = capture();
+    const outPath = join(workDir, "echoed-request-token.json");
+    try {
+      assert.equal(await run({ env: envFor(stub), argv: ["--out", outPath], stdout: out.stream }), 2);
+    } finally {
+      await stub.close();
+    }
+    assert.ok(!out.text().includes(REQUEST_TOKEN), "the request token is not printed");
+    assert.match(out.text(), /because it contains the request token\n$/);
+    assert.ok(!(await readdir(workDir)).includes("echoed-request-token.json"), "no recording is written");
+  });
+
   test("refuses to print or record anything when a claim would carry the signature", async () => {
     // A claim that repeats the signature stands in for any path by which the token or its
     // signature could reach the output. The guard must stop it before the first write.
@@ -220,6 +271,12 @@ describe("oidc-claims.mjs helpers", () => {
   test("decodeClaims rejects anything that is not a three-segment JWT", () => {
     assert.throws(() => decodeClaims("a.b"), /three-segment JWT/);
     assert.throws(() => decodeClaims(`x.${Buffer.from("[1]").toString("base64url")}.y`), /not a JSON object/);
+  });
+
+  test("safeErrorText collapses whitespace and removes leading colons", () => {
+    assert.equal(safeErrorText("  ::error::a\n\n b\t c  "), "error::a b c");
+    assert.equal(safeErrorText(":::x"), "x");
+    assert.equal(safeErrorText("x".repeat(600)).length, 500);
   });
 
   test("assertNoSecrets fails on any secret in the text and skips empty values", () => {

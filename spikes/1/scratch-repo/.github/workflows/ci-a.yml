@@ -3,6 +3,8 @@
 # a Dependabot-triggered pull_request run is expected to read the Dependabot store.
 # The oidc-claims job records whether that same pull_request run can request a GitHub OIDC
 # token at all; it is a separate job so the check job keeps the workflow's permissions.
+# It runs pull request code with id-token: write, which is acceptable only in this throwaway
+# scratch repository (see the write-up); a production workflow must never do this.
 name: CI A
 
 on:
@@ -52,7 +54,14 @@ jobs:
         # A refused request is the result this job exists to record, so it must not fail
         # CI A, whose conclusion the Probe workflow reads.
         continue-on-error: true
-        run: node .github/scripts/oidc-claims.mjs --out oidc-claims.json
+        # The exit code goes to the log, so a run without a recording says why (1: no token,
+        # 2: the output guard refused to print).
+        run: |
+          node .github/scripts/oidc-claims.mjs --out oidc-claims.json || {
+            code=$?
+            echo "oidc-claims.mjs exited with code ${code}"
+            exit "$code"
+          }
 
       - name: Upload the claims
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
