@@ -1,0 +1,53 @@
+error[dangerous-triggers]: use of fundamentally insecure workflow trigger
+  --> scratch-repo/.github/workflows/probe-environment.yml:10:3
+   |
+10 |   workflow_run:
+   |   ^^^^^^^^^^^^ workflow_run is almost always used insecurely
+   |
+   = note: audit confidence → Medium
+   = help: audit documentation → https://docs.zizmor.sh/audits/#dangerous-triggers
+
+warning[excessive-permissions]: overly broad permissions
+   --> scratch-repo/.github/workflows/probe.yml:8:1
+    |
+  8 | / name: Probe
+  9 | |
+ 10 | | on:
+ 11 | |   # zizmor flags workflow_run as a dangerous trigger. The spike measures this trigger,
+...   |
+229 | |           eval "$PROBE_COMMENT_FUNCTION"
+230 | |           comment_round_trip
+    | |_____________________________^ default permissions used due to no permissions: block
+    |
+    = note: audit confidence → Medium
+    = help: audit documentation → https://docs.zizmor.sh/audits/#excessive-permissions
+
+warning[excessive-permissions]: overly broad permissions
+   --> scratch-repo/.github/workflows/probe.yml:65:3
+    |
+ 65 | /   observe:
+ 66 | |     # No permissions key, so the "Set up job" log shows the repository's default token.
+ 67 | |     runs-on: ubuntu-latest
+ 68 | |     timeout-minutes: 5
+...   |
+147 | |           call GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"
+148 | |           jq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json
+    | |                                                                           ^
+    | |                                                                           |
+    | |___________________________________________________________________________this job
+    |                                                                             default permissions used due to no permissions: block
+    |
+    = note: audit confidence → Medium
+    = help: audit documentation → https://docs.zizmor.sh/audits/#excessive-permissions
+
+error[dangerous-triggers]: use of fundamentally insecure workflow trigger
+  --> scratch-repo/.github/workflows/probe.yml:13:3
+   |
+13 |   workflow_run:
+   |   ^^^^^^^^^^^^ workflow_run is almost always used insecurely
+   |
+   = note: audit confidence → Medium
+   = help: audit documentation → https://docs.zizmor.sh/audits/#dangerous-triggers
+
+27 findings (1 ignored, 22 suppressed): 0 informational, 0 low, 2 medium, 2 high
+zizmor exit=14

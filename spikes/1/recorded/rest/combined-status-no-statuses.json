@@ -1,0 +1,18 @@
+{
+  "recorded_at": "2026-12-15",
+  "token": "the owner's gh CLI token on the owner's machine (read-only GET); not GITHUB_TOKEN",
+  "request": "GET https://api.github.com/repos/schalkneethling/dependency-triage/commits/c9fcff7aeb734143926f919cf5e17d526eaa5c6d/status",
+  "response_status_and_headers": [
+    "HTTP/2.0 200 OK",
+    "Content-Type: application/json; charset=utf-8",
+    "X-Github-Api-Version-Selected: 2022-11-28"
+  ],
+  "response_body_without_repository": {
+    "state": "pending",
+    "statuses": [],
+    "sha": "c9fcff7aeb734143926f919cf5e17d526eaa5c6d",
+    "total_count": 0,
+    "commit_url": "https://api.github.com/repos/schalkneethling/dependency-triage/commits/c9fcff7aeb734143926f919cf5e17d526eaa5c6d",
+    "url": "https://api.github.com/repos/schalkneethling/dependency-triage/commits/c9fcff7aeb734143926f919cf5e17d526eaa5c6d/status"
+  }
+}

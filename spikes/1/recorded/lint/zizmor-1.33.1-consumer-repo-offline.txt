@@ -1,0 +1,2 @@
+No findings to report. Good job! (2 suppressed)
+zizmor exit=0
