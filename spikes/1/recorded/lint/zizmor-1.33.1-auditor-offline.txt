@@ -1,3 +1,12 @@
+ INFO zizmor: 🌈 zizmor v1.33.1
+ INFO audit: zizmor: 🌈 completed consumer-repo/.github/workflows/runtime-remote.yml
+ INFO audit: zizmor: 🌈 completed scratch-repo/.github/dependabot.yml
+ INFO audit: zizmor: 🌈 completed scratch-repo/.github/workflows/ci-a.yml
+ INFO audit: zizmor: 🌈 completed scratch-repo/.github/workflows/ci-b.yml
+ INFO audit: zizmor: 🌈 completed scratch-repo/.github/workflows/codeql.yml
+ INFO audit: zizmor: 🌈 completed scratch-repo/.github/workflows/probe-environment.yml
+ INFO audit: zizmor: 🌈 completed scratch-repo/.github/workflows/probe.yml
+ INFO audit: zizmor: 🌈 completed scratch-repo/.github/workflows/runtime-local.yml
 info[anonymous-definition]: workflow or action definition without a name
   --> consumer-repo/.github/workflows/runtime-remote.yml:13:3
    |
@@ -23,37 +32,50 @@ help[concurrency-limits]: insufficient job-level concurrency limits
    = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
 
 info[anonymous-definition]: workflow or action definition without a name
-  --> scratch-repo/.github/workflows/ci-a.yml:15:3
+  --> scratch-repo/.github/workflows/ci-a.yml:17:3
    |
-15 |   check:
+17 |   check:
    |   ^^^^^ this job
    |
    = note: audit confidence → High
    = tip: use 'name: ...' to give this job a name
    = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
 
-help[concurrency-limits]: insufficient job-level concurrency limits
-  --> scratch-repo/.github/workflows/ci-a.yml:6:1
+info[anonymous-definition]: workflow or action definition without a name
+  --> scratch-repo/.github/workflows/ci-a.yml:40:3
    |
- 6 | / on:
- 7 | |   pull_request:
- 8 | |   push:
- 9 | |     branches: [main]
+40 |   oidc-claims:
+   |   ^^^^^^^^^^^ this job
+   |
+   = note: audit confidence → High
+   = tip: use 'name: ...' to give this job a name
+   = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
+
+help[concurrency-limits]: insufficient job-level concurrency limits
+  --> scratch-repo/.github/workflows/ci-a.yml:8:1
+   |
+ 8 | / on:
+ 9 | |   pull_request:
+10 | |   push:
+11 | |     branches: [main]
    | |____________________^ workflow is missing concurrency setting
 ...
-15 |     check:
+17 |     check:
    |     ----- job affected by missing workflow concurrency
+...
+40 |     oidc-claims:
+   |     ----------- job affected by missing workflow concurrency
    |
    = note: audit confidence → High
    = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
 
 warning[secrets-outside-env]: secrets referenced without a dedicated environment
-  --> scratch-repo/.github/workflows/ci-a.yml:25:22
+  --> scratch-repo/.github/workflows/ci-a.yml:27:22
    |
-15 |   check:
+17 |   check:
    |   ----- this job
 ...
-25 |           PROBE: ${{ secrets.PROBE }}
+27 |           PROBE: ${{ secrets.PROBE }}
    |                      ^^^^^^^^^^^^^ secret is accessed outside of a dedicated environment
    |
    = note: audit confidence → High
@@ -178,8 +200,8 @@ warning[excessive-permissions]: overly broad permissions
  10 | | on:
  11 | |   # zizmor flags workflow_run as a dangerous trigger. The spike measures this trigger,
 ...   |
-229 | |           eval "$PROBE_COMMENT_FUNCTION"
-230 | |           comment_round_trip
+258 | |           eval "$PROBE_COMMENT_FUNCTION"
+259 | |           comment_round_trip
     | |_____________________________^ default permissions used due to no permissions: block
     |
     = note: audit confidence → Medium
@@ -213,20 +235,20 @@ error[dangerous-triggers]: use of fundamentally insecure workflow trigger
    = help: audit documentation → https://docs.zizmor.sh/audits/#dangerous-triggers
 
 help[undocumented-permissions]: permissions without explanatory comments
-   --> scratch-repo/.github/workflows/probe.yml:193:7
+   --> scratch-repo/.github/workflows/probe.yml:222:7
     |
-193 |       pull-requests: write
+222 |       pull-requests: write
     |       ^^^^^^^^^^^^^^^^^^^^ needs an explanatory comment
     |
     = note: audit confidence → High
     = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
 
 help[undocumented-permissions]: permissions without explanatory comments
-   --> scratch-repo/.github/workflows/probe.yml:215:7
+   --> scratch-repo/.github/workflows/probe.yml:244:7
     |
-215 |       pull-requests: write
+244 |       pull-requests: write
     |       ^^^^^^^^^^^^^^^^^^^^ needs an explanatory comment
-216 |       issues: write
+245 |       issues: write
     |       ^^^^^^^^^^^^^ needs an explanatory comment
     |
     = note: audit confidence → High
@@ -255,7 +277,17 @@ info[anonymous-definition]: workflow or action definition without a name
 info[anonymous-definition]: workflow or action definition without a name
    --> scratch-repo/.github/workflows/probe.yml:171:3
     |
-171 |   dependabot-gate:
+171 |   oidc-claims:
+    |   ^^^^^^^^^^^ this job
+    |
+    = note: audit confidence → High
+    = tip: use 'name: ...' to give this job a name
+    = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
+
+info[anonymous-definition]: workflow or action definition without a name
+   --> scratch-repo/.github/workflows/probe.yml:200:3
+    |
+200 |   dependabot-gate:
     |   ^^^^^^^^^^^^^^^ this job
     |
     = note: audit confidence → High
@@ -263,9 +295,9 @@ info[anonymous-definition]: workflow or action definition without a name
     = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
 
 info[anonymous-definition]: workflow or action definition without a name
-   --> scratch-repo/.github/workflows/probe.yml:187:3
+   --> scratch-repo/.github/workflows/probe.yml:216:3
     |
-187 |   comment-pull-requests-write:
+216 |   comment-pull-requests-write:
     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this job
     |
     = note: audit confidence → High
@@ -273,9 +305,9 @@ info[anonymous-definition]: workflow or action definition without a name
     = help: audit documentation → https://docs.zizmor.sh/audits/#anonymous-definition
 
 info[anonymous-definition]: workflow or action definition without a name
-   --> scratch-repo/.github/workflows/probe.yml:209:3
+   --> scratch-repo/.github/workflows/probe.yml:238:3
     |
-209 |   comment-pull-requests-and-issues-write:
+238 |   comment-pull-requests-and-issues-write:
     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this job
     |
     = note: audit confidence → High
@@ -300,13 +332,16 @@ help[concurrency-limits]: insufficient job-level concurrency limits
 150 |     cross-repo-read:
     |     --------------- job affected by missing workflow concurrency
 ...
-171 |     dependabot-gate:
+171 |     oidc-claims:
+    |     ----------- job affected by missing workflow concurrency
+...
+200 |     dependabot-gate:
     |     --------------- job affected by missing workflow concurrency
 ...
-187 |     comment-pull-requests-write:
+216 |     comment-pull-requests-write:
     |     --------------------------- job affected by missing workflow concurrency
 ...
-209 |     comment-pull-requests-and-issues-write:
+238 |     comment-pull-requests-and-issues-write:
     |     -------------------------------------- job affected by missing workflow concurrency
     |
     = note: audit confidence → High
@@ -349,4 +384,4 @@ help[concurrency-limits]: insufficient job-level concurrency limits
    = note: audit confidence → High
    = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
 
-29 findings (1 ignored): 12 informational, 10 low, 4 medium, 2 high
+31 findings (1 ignored): 14 informational, 10 low, 4 medium, 2 high

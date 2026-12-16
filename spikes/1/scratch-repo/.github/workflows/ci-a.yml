@@ -1,6 +1,8 @@
 # Spike #1: the first of two CI workflows that the Probe workflow names in workflow_run.
 # On a Dependabot pull request, the PROBE step is the control for the secret stores:
 # a Dependabot-triggered pull_request run is expected to read the Dependabot store.
+# The oidc-claims job records whether that same pull_request run can request a GitHub OIDC
+# token at all; it is a separate job so the check job keeps the workflow's permissions.
 name: CI A
 
 on:
@@ -34,3 +36,26 @@ jobs:
             *) store="unrecognized prefix" ;;
           esac
           echo "event=${EVENT_NAME} actor=${ACTOR} PROBE store=${store}"
+
+  oidc-claims:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # actions/checkout reads .github/scripts/oidc-claims.mjs
+      id-token: write # lets the job request a GitHub OIDC token
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Request an OIDC token for https://api.anthropic.com and print only its claims
+        # A refused request is the result this job exists to record, so it must not fail
+        # CI A, whose conclusion the Probe workflow reads.
+        continue-on-error: true
+        run: node .github/scripts/oidc-claims.mjs --out oidc-claims.json
+
+      - name: Upload the claims
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oidc-claims-ci-a-${{ github.event_name }}-attempt-${{ github.run_attempt }}
+          path: oidc-claims.json

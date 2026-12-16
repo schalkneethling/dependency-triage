@@ -168,6 +168,35 @@ jobs:
           call GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"
           jq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json
 
+  oidc-claims:
+    # Requests a GitHub OIDC token for the Anthropic audience on every trigger above and
+    # prints only its decoded claims; the token never reaches the log or the artifact. The
+    # checkout is the default branch's last commit on every trigger except workflow_dispatch,
+    # which checks out the dispatched ref. It never checks out pull request code, and it only
+    # supplies .github/scripts/oidc-claims.mjs. checkout is pinned to the latest release, not
+    # CI A's v5.0.0, so Dependabot's pull request still changes only ci-a.yml.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # actions/checkout reads .github/scripts/oidc-claims.mjs
+      id-token: write # lets the job request a GitHub OIDC token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Request an OIDC token for https://api.anthropic.com and print only its claims
+        # A refused request is a result, not a failure of the probe, so it must not stop the
+        # upload or mark the run as failed.
+        continue-on-error: true
+        run: node .github/scripts/oidc-claims.mjs --out oidc-claims.json
+
+      - name: Upload the claims
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oidc-claims-probe-${{ github.event_name }}-attempt-${{ github.run_attempt }}
+          path: oidc-claims.json
+
   dependabot-gate:
     # The job-level prefilter exactly as the issue states it. Whether this job ran or was
     # skipped, per workflow_run run, is the evidence for the prefilter criteria.

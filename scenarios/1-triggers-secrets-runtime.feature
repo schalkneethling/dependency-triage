@@ -14,7 +14,7 @@
 Feature: Trigger, secret, token, and runtime facts for reviewing Dependabot pull requests
 
   Background:
-    Given a public scratch repository built from spikes/1/runtime-probe and spikes/1/scratch-repo
+    Given a public scratch repository built from spikes/1/runtime-probe, spikes/1/scratch-repo, and spikes/1/oidc-claims.mjs
     And the repository secret PROBE is "actions-store"
     And the Dependabot secret PROBE is "dependabot-store"
     And Dependabot has opened a pull request that updates actions/checkout
@@ -75,6 +75,45 @@ Feature: Trigger, secret, token, and runtime facts for reviewing Dependabot pull
     When the Probe workflow's shell functions create a comment and the create is refused with 403
     Then the step prints the status code and the x-accepted-github-permissions header
     And it skips the update and never prints the token
+
+  @manual-qa
+  Scenario Outline: A GitHub OIDC token for the Anthropic audience after a Dependabot pull request
+    Given the Probe workflow's oidc-claims job has "permissions: id-token: write"
+    When a <trigger> run requests a GitHub OIDC token for the audience "https://api.anthropic.com"
+    Then the write-up records whether the request succeeded
+    And when it did, the decoded sub with its format, ref, event_name, workflow_ref, repository_id, repository_owner_id, and runner_environment
+    And no log line and no artifact holds the token or its signature
+
+    Examples:
+      | trigger           |
+      | workflow_run      |
+      | schedule          |
+      | workflow_dispatch |
+      | status            |
+
+  @manual-qa
+  Scenario: A Dependabot-triggered pull_request run requests a GitHub OIDC token
+    Given CI A's oidc-claims job has "permissions: id-token: write"
+    When the pull_request run that Dependabot triggered requests a GitHub OIDC token for "https://api.anthropic.com"
+    Then the write-up records whether the request succeeded or failed, with the error text
+    And when it succeeded, the same claims as the other runs
+    And the write-up says whether the rule template must exclude pull_request
+
+  @manual-qa
+  Scenario: The recorded claims give the federation rule's values for dt-spike-1
+    Given the claims recorded from a workflow_dispatch run of the Probe workflow on main
+    And the repository and owner IDs read with gh api
+    When the owner reads the sub and workflow_ref claims from the run log or the downloaded artifact
+    Then the write-up shows the exact subject_prefix and workflow_ref for the rule that trusts anthropic-probe.yml
+    And the repository_id and repository_owner_id claims equal the IDs read with gh api
+
+  @stub
+  Scenario: The claims script prints claims and never a token
+    Given the local stub stands in for GitHub's token endpoint and answers with a fake JWT
+    When spikes/1/oidc-claims.mjs requests a token, or is refused, or finds no request variables
+    Then it prints and records the outcome and, on success, only the decoded claims
+    And the test fails if the fake token, its signature, or the request token appears in the output or the recording
+    And when a claim would carry the signature, it refuses to print or record anything
 
   @manual-qa
   Scenario: workflow_run payloads for a first run, a human re-run, and a run after a rebase

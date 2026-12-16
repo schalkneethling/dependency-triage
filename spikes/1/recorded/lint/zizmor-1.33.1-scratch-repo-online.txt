@@ -15,8 +15,8 @@ warning[excessive-permissions]: overly broad permissions
  10 | | on:
  11 | |   # zizmor flags workflow_run as a dangerous trigger. The spike measures this trigger,
 ...   |
-229 | |           eval "$PROBE_COMMENT_FUNCTION"
-230 | |           comment_round_trip
+258 | |           eval "$PROBE_COMMENT_FUNCTION"
+259 | |           comment_round_trip
     | |_____________________________^ default permissions used due to no permissions: block
     |
     = note: audit confidence → Medium
@@ -49,5 +49,5 @@ error[dangerous-triggers]: use of fundamentally insecure workflow trigger
    = note: audit confidence → Medium
    = help: audit documentation → https://docs.zizmor.sh/audits/#dangerous-triggers
 
-27 findings (1 ignored, 22 suppressed): 0 informational, 0 low, 2 medium, 2 high
+29 findings (1 ignored, 24 suppressed): 0 informational, 0 low, 2 medium, 2 high
 zizmor exit=14
