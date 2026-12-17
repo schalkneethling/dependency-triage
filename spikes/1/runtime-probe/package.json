@@ -1,0 +1,23 @@
+{
+  "name": "dependency-triage-runtime-probe",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Spike #1 probe: a vp pack bundle used as a node24 action with no node_modules.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "vp pack"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^7.0.2",
+    "vite-plus": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0",
+      "onFail": "download"
+    }
+  }
+}

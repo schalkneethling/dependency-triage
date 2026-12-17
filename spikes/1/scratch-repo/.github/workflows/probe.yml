@@ -1,0 +1,267 @@
+# Spike #1: records what each trigger delivers. It runs from the default branch only,
+# because workflow_run, status, check_run, and schedule start workflows only when the
+# workflow file exists on the default branch.
+#
+# Nothing in this workflow checks out or runs code from a pull request. Every value taken
+# from the event payload reaches the shell through an environment variable, never through
+# an expression inside a script.
+name: Probe
+
+on:
+  # zizmor flags workflow_run as a dangerous trigger. The spike measures this trigger,
+  # so the finding stays visible; see docs/spikes/1-triggers-secrets-runtime.md.
+  workflow_run:
+    workflows: ["CI A", "CI B", "CodeQL"]
+    types: [completed]
+  status:
+  check_run:
+    types: [completed]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+# There is deliberately no top-level permissions key: the observe job records the
+# repository default for GITHUB_TOKEN, and each other job sets its own permissions.
+
+env:
+  # Static shell functions, shared by every step that calls the REST API, so each job can
+  # keep its own token permissions without a checkout. `call` prints the method, the path, the
+  # status code, and the headers that explain a refusal or a page; it never prints the token.
+  PROBE_CALL_FUNCTION: |
+    call() {
+      local method="$1" url="$2" data="${3:-}"
+      local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+      if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: Bearer ${GH_TOKEN}"); fi
+      if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+      local status
+      status=$(curl "${args[@]}" "$url")
+      echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+      grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+    }
+
+  # Lists the pull request's comments, creates one comment, and updates it in place, using
+  # whatever permissions the calling job grants. It reads PAYLOAD_PR, OWNER, REPO,
+  # HEAD_BRANCH, RUN_ATTEMPT, and MARKER from the step's environment.
+  PROBE_COMMENT_FUNCTION: |
+    comment_round_trip() {
+      local pr="${PAYLOAD_PR}" body id
+      if [ -z "$pr" ]; then
+        echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+        call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+        pr=$(jq -r '.[0].number // empty' body.json)
+      fi
+      if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+      echo "pull request #${pr}"
+      call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+      body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+      call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+      id=$(jq -r '.id // empty' body.json)
+      if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+      body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+      call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+    }
+
+jobs:
+  observe:
+    # No permissions key, so the "Set up job" log shows the repository's default token.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Event fields
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "event_name=${EVENT_NAME} actor=${ACTOR} triggering_actor=${TRIGGERING_ACTOR} ref=${REF} sha=${SHA}"
+          case "$EVENT_NAME" in
+            workflow_run)
+              jq '.workflow_run | {id, name, event, status, conclusion, run_attempt, head_branch, head_sha,
+                actor: .actor.login, triggering_actor: .triggering_actor.login,
+                pull_requests: [.pull_requests[] | {number, head_ref: .head.ref, head_sha: .head.sha, base_ref: .base.ref}],
+                html_url}' "$GITHUB_EVENT_PATH"
+              ;;
+            status)
+              jq '{sha, state, context, description, target_url, branches: [.branches[].name], sender: .sender.login}' "$GITHUB_EVENT_PATH"
+              ;;
+            check_run)
+              jq '.check_run | {name, status, conclusion, head_sha, app: .app.slug,
+                check_suite_app: .check_suite.app.slug, check_suite_head_branch: .check_suite.head_branch,
+                pull_requests: [.pull_requests[] | .number]}' "$GITHUB_EVENT_PATH"
+              ;;
+            *)
+              echo "No event-specific fields for ${EVENT_NAME}."
+              ;;
+          esac
+
+      - name: Full event payload
+        run: |
+          echo "::group::event payload"
+          jq . "$GITHUB_EVENT_PATH"
+          echo "::endgroup::"
+
+      - name: Prefilter result
+        env:
+          SELECTED: ${{ startsWith(github.event.workflow_run.head_branch, 'dependabot/') && github.event.workflow_run.event == 'pull_request' }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
+        run: echo "prefilter selected=${SELECTED} workflow=${WORKFLOW} head_branch=${HEAD_BRANCH} event=${TRIGGER_EVENT}"
+
+      - name: Report the store PROBE came from, never its value
+        env:
+          PROBE: ${{ secrets.PROBE }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          case "${PROBE:-}" in
+            actions*) store="actions" ;;
+            dependabot*) store="dependabot" ;;
+            environment*) store="environment" ;;
+            "") store="none (empty value)" ;;
+            *) store="unrecognized prefix" ;;
+          esac
+          echo "event=${EVENT_NAME} PROBE store=${store}"
+
+      - name: Checks, statuses, and pull requests for the head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha || github.event.sha || github.sha }}
+        run: |
+          eval "$PROBE_CALL_FUNCTION"
+          echo "head commit: ${HEAD_SHA}"
+          call GET "${GITHUB_API_URL}/repos/${REPO}/commits/${HEAD_SHA}/check-runs?per_page=100"
+          jq -r '"total_count=\(.total_count)", (.check_runs[]? | "check run: \(.name) status=\(.status) conclusion=\(.conclusion) app=\(.app.slug)")' body.json || cat body.json
+          call GET "${GITHUB_API_URL}/repos/${REPO}/commits/${HEAD_SHA}/status"
+          jq -r '"combined state=\(.state) total_count=\(.total_count)", (.statuses[]? | "status: \(.context) state=\(.state)")' body.json || cat body.json
+          call GET "${GITHUB_API_URL}/repos/${REPO}/commits/${HEAD_SHA}/pulls"
+          jq -r '.[]? | "pull request #\(.number) head=\(.head.ref) state=\(.state)"' body.json || cat body.json
+
+      - name: Read another public repository's releases with this job's token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          eval "$PROBE_CALL_FUNCTION"
+          call GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"
+          jq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json
+
+  cross-repo-read:
+    # The same request with a token that has no scopes, and with no token at all, so the
+    # write-up can say whether the token's repository scope matters for a public repository.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Read another public repository's releases with an empty-scope token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          eval "$PROBE_CALL_FUNCTION"
+          call GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"
+          jq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json
+
+      - name: Read the same releases without a token
+        run: |
+          eval "$PROBE_CALL_FUNCTION"
+          call GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"
+          jq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json
+
+  oidc-claims:
+    # Requests a GitHub OIDC token for the Anthropic audience on every trigger above and
+    # prints only its decoded claims; the token never reaches the log or the artifact. The
+    # checkout is the default branch's last commit on every trigger except workflow_dispatch,
+    # which checks out the dispatched ref. It never checks out pull request code, and it only
+    # supplies .github/scripts/oidc-claims.mjs. checkout is pinned to the latest release, not
+    # the v5.0.0 that ci-a.yml, codeql.yml, and runtime-local.yml pin, so Dependabot's pull
+    # request does not touch this file.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # actions/checkout reads .github/scripts/oidc-claims.mjs
+      id-token: write # lets the job request a GitHub OIDC token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Request an OIDC token for https://api.anthropic.com and print only its claims
+        # A refused request is a result, not a failure of the probe, so it must not stop the
+        # upload or mark the run as failed.
+        continue-on-error: true
+        # The exit code goes to the log, so a run without a recording says why (1: no token,
+        # 2: the output guard refused to print).
+        run: |
+          node .github/scripts/oidc-claims.mjs --out oidc-claims.json || {
+            code=$?
+            echo "oidc-claims.mjs exited with code ${code}"
+            exit "$code"
+          }
+
+      - name: Upload the claims
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oidc-claims-probe-${{ github.event_name }}-attempt-${{ github.run_attempt }}
+          path: oidc-claims.json
+
+  dependabot-gate:
+    # The job-level prefilter exactly as the issue states it. Whether this job ran or was
+    # skipped, per workflow_run run, is the evidence for the prefilter criteria.
+    if: startsWith(github.event.workflow_run.head_branch, 'dependabot/') && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Selected by the prefilter
+        env:
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: echo "selected workflow=${WORKFLOW} head_branch=${HEAD_BRANCH} event=${TRIGGER_EVENT} run_attempt=${RUN_ATTEMPT}"
+
+  comment-pull-requests-write:
+    # Only after CI A, so each push adds one comment per job instead of three.
+    if: startsWith(github.event.workflow_run.head_branch, 'dependabot/') && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.name == 'CI A'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: List, create, and update a pull request comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          PAYLOAD_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          MARKER: dt-spike-1 pull-requests-write
+        run: |
+          eval "$PROBE_CALL_FUNCTION"
+          eval "$PROBE_COMMENT_FUNCTION"
+          comment_round_trip
+
+  comment-pull-requests-and-issues-write:
+    # The same calls with issues: write added, for comparison with the job above.
+    if: startsWith(github.event.workflow_run.head_branch, 'dependabot/') && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.name == 'CI A'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - name: List, create, and update a pull request comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          PAYLOAD_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          MARKER: dt-spike-1 pull-requests-and-issues-write
+        run: |
+          eval "$PROBE_CALL_FUNCTION"
+          eval "$PROBE_COMMENT_FUNCTION"
+          comment_round_trip

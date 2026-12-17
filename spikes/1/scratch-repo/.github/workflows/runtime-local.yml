@@ -1,0 +1,31 @@
+# Spike #1: runs the root node24 action from this repository as ./ after a checkout.
+# The repository commits dist/index.js and never installs dependencies.
+name: Runtime local
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Show that the checkout has no node_modules folder
+        run: |
+          if [ -e node_modules ]; then echo "node_modules present"; else echo "node_modules absent"; fi
+          ls -la
+
+      - name: Run the root action
+        # zizmor's self-repository audit suggests the $/ form, which needs no checkout.
+        # The issue asks for ./, and actionlint 1.7.12 rejects $/ without a ref, so the
+        # finding is ignored here with the comment syntax from zizmor's documentation.
+        uses: ./ # zizmor: ignore[self-repository]

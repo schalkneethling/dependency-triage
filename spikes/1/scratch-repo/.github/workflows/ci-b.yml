@@ -1,0 +1,20 @@
+# Spike #1: the second CI workflow. It waits 60 seconds so that it completes after CI A,
+# which shows whether the first workflow_run run starts before every check has finished.
+name: CI B
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  slow-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Finish after CI A
+        run: |
+          sleep 60
+          echo "CI B finished"

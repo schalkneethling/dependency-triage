@@ -1,0 +1,64 @@
+# Spike #1: checks whether a GitHub environment whose deployment branch policy allows only
+# the default branch can supply its PROBE secret to workflow_run and schedule runs.
+# The environment and its secret are created by the owner steps in
+# docs/spikes/1-triggers-secrets-runtime.md.
+name: Probe environment
+
+on:
+  # zizmor flags workflow_run as a dangerous trigger. The spike measures this trigger,
+  # so the finding stays visible; see docs/spikes/1-triggers-secrets-runtime.md.
+  workflow_run:
+    workflows: ["CI A"]
+    types: [completed]
+  schedule:
+    - cron: "47 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  environment-secret:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: dt-spike-default-branch
+    steps:
+      - name: Report the store PROBE came from, never its value
+        env:
+          PROBE: ${{ secrets.PROBE }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          TRIGGER_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          case "${PROBE:-}" in
+            actions*) store="actions" ;;
+            dependabot*) store="dependabot" ;;
+            environment*) store="environment" ;;
+            "") store="none (empty value)" ;;
+            *) store="unrecognized prefix" ;;
+          esac
+          echo "event=${EVENT_NAME} ref=${REF} trigger_head_branch=${TRIGGER_HEAD_BRANCH} trigger_event=${TRIGGER_EVENT} PROBE store=${store}"
+
+  environment-secret-without-deployment:
+    # The same check with deployment: false, which uses the environment's secrets without
+    # creating a deployment object. The production design would prefer this form.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: dt-spike-default-branch
+      deployment: false
+    steps:
+      - name: Report the store PROBE came from, never its value
+        env:
+          PROBE: ${{ secrets.PROBE }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          case "${PROBE:-}" in
+            actions*) store="actions" ;;
+            dependabot*) store="dependabot" ;;
+            environment*) store="environment" ;;
+            "") store="none (empty value)" ;;
+            *) store="unrecognized prefix" ;;
+          esac
+          echo "event=${EVENT_NAME} ref=${REF} PROBE store=${store}"

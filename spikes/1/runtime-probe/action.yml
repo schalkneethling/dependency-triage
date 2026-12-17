@@ -1,0 +1,5 @@
+name: "dependency-triage runtime probe"
+description: "Spike #1: checks that the vp pack bundle runs as a node24 action with no node_modules."
+runs:
+  using: "node24"
+  main: "dist/index.js"
