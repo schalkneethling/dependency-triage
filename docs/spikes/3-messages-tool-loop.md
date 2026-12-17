@@ -127,7 +127,7 @@ Per model, that is at most 11 requests for `claude-haiku-5-5` (10 Messages reque
 
 **Recording met against the stub; the live recordings are an owner step.** The probe writes one file per request to `<record dir>/<label>/NN.json`, with the folders `github-jwt`, `exchange`, `models-<model>`, `loop-claude-haiku-5-5`, `loop-claude-sonnet-5-5`, `forced-tool-choice-claude-sonnet-5-5`, `refresh-expired-token` and `refresh-new-token`, plus `summary.json`. The workflow uploads that folder as an artifact, and the owner downloads it into `tests/fixtures/recorded/anthropic/<workflow name>/`.
 
-The test "full mode: exchanges, runs every step, refreshes after expiry, and leaks no token" in `spikes/3/probe.test.mjs` collects every credential the stub hands out (the GitHub request token, each JWT, each JWT's signature on its own, and each access token) and fails if any of them appears in any recorded file or any printed line. Every refusal and failure test runs the same check. To prove the check can fail, I ran it against two broken copies of the probe in the scratchpad: with the scrubber disabled and the raw assertion recorded, 7 tests failed with "holds a token"; with the access token printed and the log scrubber bypassed, 2 tests failed with "stdout holds a token".
+The test "full mode: exchanges, runs every step, refreshes after expiry, and leaks no token" in `spikes/3/probe.test.mjs` collects every credential the stub hands out (the GitHub request token, each JWT, each JWT's signature on its own, and each access token) and fails if any of them appears in any recorded file or any printed line. Every refusal and failure test runs the same check. To prove the check can fail, I ran it against two deliberately broken copies of the probe: with the scrubber disabled and the raw assertion recorded, 7 tests failed with "holds a token"; with the access token printed and the log scrubber bypassed, 2 tests failed with "stdout holds a token".
 
 ### The exact `output_config.format` object that was accepted
 
@@ -141,7 +141,7 @@ The test "full mode: exchanges, runs every step, refreshes after expiry, and lea
 // Every object has additionalProperties: false and lists all properties in required.
 ```
 
-The shape is copied from the structured-outputs page, https://platform.claude.com/docs/en/build-with-claude/structured-outputs (raw Markdown from the `.md` URL that https://platform.claude.com/llms.txt lists, saved 2026-12-16 as `raw-claude/structured-outputs.md` in the planning scratchpad). I checked the object against that page:
+The shape is copied from the structured-outputs page, https://platform.claude.com/docs/en/build-with-claude/structured-outputs (raw Markdown from the `.md` URL that https://platform.claude.com/llms.txt lists, read on 2026-12-16). I checked the object against that page:
 
 | Page section | What it requires | `FINDINGS_FORMAT` with the three tools |
 | --- | --- | --- |
@@ -220,7 +220,7 @@ A 429 was not forced: forcing one means sending requests until the rate limit tr
 
 Thinking stays on because the findings depend on judgment about code. On Sonnet 5.5, `budget_tokens` and `{"type": "disabled"}` both return a 400, and the only way to turn thinking off is `{"type": "between_tools"}` (claude-api skill, "Thinking & Effort" table), which this spike had no reason to test.
 
-**Recommendation: plain `fetch`, accepting the exchange and refresh code as its cost.** I read the SDK's WIF code in `@anthropic-ai/sdk` 0.129.0, installed at `~/dev/opensource/skills-autoresearch-flue/node_modules/.pnpm/@anthropic-ai+sdk@0.129.0_zod@4.6.6/node_modules/@anthropic-ai/sdk/src/lib/credentials/` (`oidc-federation.ts`, `token-cache.ts`, `identity-token.ts`, `credential-chain.ts`, `types.ts`) and `src/client.ts`. It is not installed in pr-triage. Nothing was added as a dependency.
+**Recommendation: plain `fetch`, accepting the exchange and refresh code as its cost.** I read the SDK's WIF code in `@anthropic-ai/sdk` 0.129.0, in its published source, `src/lib/credentials/` (`oidc-federation.ts`, `token-cache.ts`, `identity-token.ts`, `credential-chain.ts`, `types.ts`) and `src/client.ts`. It is not installed in pr-triage. Nothing was added as a dependency.
 
 | | Official SDK | Plain `fetch` |
 | --- | --- | --- |
@@ -384,7 +384,7 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 
 ## Notes for the PR
 
-- The spike's rule is deliberately narrower than production. Its `condition` lists only `workflow_dispatch`, because every spike workflow is dispatched by hand. The hardened production template allows four events: `claims.event_name in ["workflow_run", "schedule", "workflow_dispatch", "status"]` (`revisions-7.md`). Issue #11's README template must use the four-event list.
+- The spike's rule is deliberately narrower than production. Its `condition` lists only `workflow_dispatch`, because every spike workflow is dispatched by hand. The hardened production template allows four events: `claims.event_name in ["workflow_run", "schedule", "workflow_dispatch", "status"]` (the setup ADR in #4 and the README template in #11). Issue #11's README template must use the four-event list.
 - The rule pins `workflow_ref` to `anthropic-probe.yml`, as the rework brief names it, not to `dependency-triage.yml` as issue #3's scope text says. The production name belongs to the README template in issue #11; issue #3's text may need the same correction.
 - A refused model lookup no longer stops the run. Only a failed exchange does.
 - The recordings hide the four federation IDs as well as the tokens, because they go into a public artifact and a commit.
@@ -420,4 +420,4 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 - Prompt caching, saved 2026-12-15: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 - Tool runner: https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner.md
 - claude-api skill (bundled with Claude Code 2.1.345): `curl/examples.md` (headers, `anthropic-version: 2026-10-21`, tool use), `shared/tool-use-concepts.md` (tool definitions, `tool_choice`, manual loop, structured outputs), `shared/error-codes.md` (error bodies, 401, 429, forced `tool_choice` 400), `shared/models.md` (Models API), `shared/prompt-caching.md`, `python/claude-api/tool-use.md` (`output_config.format` examples), `python/claude-api/README.md` (stop reasons, `stop_details`)
-- Plan sections 3.2, 3.3, 3.5 and 3.8 (`plan.md` in the planning scratchpad), and the owner's decisions of 2026-12-16 (`revisions-7.md`)
+- The plan's issues #1 to #15, and the owner's decisions of 2026-12-16, recorded in the setup ADR scope of #4 and the README scope of #11

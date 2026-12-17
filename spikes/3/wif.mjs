@@ -36,7 +36,7 @@ const JWT_PLACEHOLDER = "[REDACTED: GitHub JWT]";
 const ACCESS_TOKEN_PLACEHOLDER = "[REDACTED: access token]";
 
 // The claims the hardened federation rule pins with exact string values
-// (revisions-7, "The hardened federation rule").
+// (the sixth ADR decision in issue #4, and the README template in issue #11).
 const RULE_CLAIMS = ["repository_id", "repository_owner_id", "workflow_ref", "ref", "runner_environment"];
 // The spike's rule narrows the event list to manual dispatches.
 const RULE_EVENTS = ["workflow_dispatch"];
