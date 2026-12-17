@@ -445,7 +445,7 @@ CONSUMER=dt-spike-1-consumer
 
 ## Sources
 
-Saved copies live in the scratchpad research folder `raw-gh/`; the links point to the published pages.
+Each link points to the published page, read on 2026-12-15 or 2026-12-16.
 
 - [Events that trigger workflows][events]
 - [OpenID Connect reference][oidc], including [immutable subject claims][oidc-immutable], and the reusable `data/reusables/actions/workflow-ref-description.md`
