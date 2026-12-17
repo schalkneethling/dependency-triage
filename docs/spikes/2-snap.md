@@ -218,7 +218,7 @@ Run these from the worktree, `~/dev/opensource/dependency-triage/.claude/worktre
 
 ## Sources
 
-Saved copies are in the research folder `raw-subq/`.
+Each link points to the published page, read on 2026-12-15.
 
 - Decisions API reference (`endpoints_decisions-api.md`; https://docs.subq.ai/markdown/endpoints/decisions-api.md): endpoint, `Authorization: Bearer`, the `model`, `state`, and `questions` fields, the `noul` and `choice` shapes, `null` option descriptions, the limit of 256 questions, key length up to 100 characters, response shape, `output_tokens` always `0`, the `detail` error body, and the status list.
 - Make a decision (`using-the-api_make-a-decision.md`): "Questions about the same `state` go in one request", "name the field an instruction is about", "Outputs can vary between requests", and retry `429` and `5xx` but fix `400` and `422`.
