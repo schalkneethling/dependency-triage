@@ -6,7 +6,7 @@ Since the owner's decision on 2026-12-16, the spike also records the GitHub Open
 
 ## Answer to the primary review question, as far as local work settles it
 
-**The runtime half holds locally.** `vp pack` (Vite+ 1.2.0) builds `src/main.ts` and `src/core/probe.ts` into one 750-byte ESM file whose only imports are `node:fs`, `node:path`, and `node:url`. That file runs with Node.js 24.24.0 and Node.js 26.15.0 from a folder that holds nothing but `action.yml` and `dist/index.js`. Whether GitHub's runner runs it the same way as `./` and as `<owner>/<repo>@<sha>` is not yet known: owner steps 5 and 13.
+**The runtime half holds locally.** `vp pack` (Vite+ 1.11.0) builds `src/main.ts` and `src/core/probe.ts` into one 710-byte ESM file whose only imports are `node:fs`, `node:path`, and `node:url`. That file runs with Node.js 24.24.0 and Node.js 26.15.1 from a folder that holds nothing but `action.yml` and `dist/index.js`. Whether GitHub's runner runs it the same way as `./` and as `<owner>/<repo>@<sha>` is not yet known: owner steps 5 and 13.
 
 **The trigger half is not yet known.** The saved docs predict the design will hold, but each prediction needs a live run:
 
@@ -102,7 +102,7 @@ pack: {
 },
 ```
 
-The option names and defaults come from the installed tsdown types (`@voidzero-dev/vite-plus-core` 1.2.0, `dist/tsdown/index-types.d.ts`). The scaffold's `exports: true` was dropped because it rewrites `package.json` exports, which an action does not use. The `onlyImport` gate was checked: with `neverBundle: ["typescript"]` and an `import ts from "typescript"`, the build failed with "typescript is imported in index.js but is not included in deps.onlyImport option". Without `neverBundle`, `vp pack` bundled the dev dependency into the file instead, so `onlyImport` guards imports, not bundling; `deps.onlyBundle` is the separate allowlist for bundled packages.
+The option names and defaults come from the installed tsdown types. The spike first used Vite+ 1.2.0; it moved to 1.11.0 (`@voidzero-dev/vite-plus-core` 8.4.4000) because versions before 1.5.1 carry a critical remote code execution advisory in the development server, GHSA-p4f5-76q4-ffq7. Every option in `vite.config.ts` is present in the 1.11.0 types (`dist/tsdown/index-Y6ITluTt.d.ts`), and the gate below was re-run with 1.11.0. The scaffold's `exports: true` was dropped because it rewrites `package.json` exports, which an action does not use. The `onlyImport` gate was checked: with `neverBundle: ["typescript"]` and an `import ts from "typescript"`, the build failed with "typescript is imported in index.js but is not included in deps.onlyImport option". Without `neverBundle`, `vp pack` bundled the dev dependency into the file instead, so `onlyImport` guards imports, not bundling; `deps.onlyBundle` is the separate allowlist for bundled packages.
 
 Searching `dist/index.js` for `import`, `from`, `require(`, `import(`, and `createRequire` finds exactly three static imports: `node:fs`, `node:path`, and `node:url`. A clean copy of `spikes/1/runtime-probe/` rebuilt with `vp install` and `vp pack` produces a byte-identical `dist/index.js` (SHA-256 `7b6c5223d6bab99b23ca977c029018549fa5cf8f4b8eb282aac3733d5be3817d`).
 
@@ -441,7 +441,7 @@ CONSUMER=dt-spike-1-consumer
 - That `ubuntu-latest` still ships Node.js 24 when the owner runs the spike. The runner-images readme for Ubuntu 26.04 (image 20261129.15.1, the `ubuntu-latest` label) lists Node.js 24.22.3, which the claims script needs for `fetch` and base64url decoding.
 - Whether `actions/checkout` v7.0.1 and `actions/upload-artifact` v7.0.2 run as expected on that image; zizmor's online audits found no known vulnerability or impostor commit for either SHA.
 - The labels in owner step 10 were taken from GitHub's docs, not from the live form.
-- The scaffolded `vite.config.ts` sets `dts.generator: "tsrs"`, which is not one of the installed 1.2.0 type's values (`"tsc" | "oxc" | "tsgo"`). The owner's decisions of 2026-12-16 attribute the failure to the installed `vp` being 1.2.0: current Vite+ (1.11.0) depends on `tsrs` and accepts that value. The probe was not rebuilt with 1.11.0, so this stays unverified here; the Action keeps `dts: false` because it ships no type declarations, so the setup issue (#4) settles the rest.
+- The scaffolded `vite.config.ts` sets `dts.generator: "tsrs"`, which is not one of the Vite+ 1.2.0 type's values (`"tsc" | "oxc" | "tsgo"`). The 1.11.0 type accepts it (`"tsc" | "oxc" | "tsgo" | "tsrs"`), which confirms the owner's explanation of 2026-12-16 that the scaffold came from a newer Vite+ than the one installed. The probe was rebuilt with 1.11.0 but still with `dts: false`, so a `tsrs` build itself was not run; the Action keeps `dts: false` because it ships no type declarations, so the setup issue (#4) settles the rest.
 
 ## Sources
 
@@ -466,7 +466,7 @@ Each link points to the published page, read on 2026-12-15 or 2026-12-16.
 - [Generating a JWT for a GitHub App][app-jwt]
 - [GitHub REST API OpenAPI description][openapi]
 - [zizmor usage, v1.33.1][zizmor-usage] and [zizmor audits, v1.33.1][zizmor-audits]
-- `vp create --help`, `vp pack --help`, `vp env --help`, and `vp env exec --help` from vp 1.2.0; the installed `vite-plus` 1.2.0 `docs/guide/pack.md`
+- `vp create --help`, `vp pack --help`, `vp env --help`, and `vp env exec --help` from vp 1.2.0; the installed `vite-plus` 1.2.0 `docs/guide/pack.md`; the installed `vite-plus` 1.11.0 tsdown types; GitHub advisory GHSA-p4f5-76q4-ffq7 (`gh api /advisories/GHSA-p4f5-76q4-ffq7`)
 - `gh` 2.106.1 help for `secret set`, `repo create`, `run rerun`, `run list`, `run view`, `run download`, `pr list` (`--app`), `auth status`, `auth refresh`, `auth setup-git`, `pr comment`, `pr list`, `pr view`, `workflow run`, and `api`
 - actions/runner-images `Ubuntu2604-Readme.md` (jq 1.8.1, curl, GitHub CLI, and Node.js 24.22.3 on `ubuntu-latest`)
 
