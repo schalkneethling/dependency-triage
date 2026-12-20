@@ -4,7 +4,7 @@
 # Scenarios tagged @manual-qa need a public scratch repository on GitHub, a Dependabot
 # pull request, and live workflow runs. They are not automated because they depend on
 # GitHub's hosted platform behavior, which no local stub can stand in for, and because
-# they need the owner's repositories, secrets, and (for the check run) a GitHub App.
+# they need the owner's repositories and secrets.
 # The owner steps in docs/spikes/1-triggers-secrets-runtime.md run them in order.
 #
 # Scenarios tagged @local are settled on this machine; the write-up names the evidence.
@@ -22,15 +22,9 @@ Feature: Trigger, secret, token, and runtime facts for reviewing Dependabot pull
   @manual-qa
   Scenario: An external check run on a head commit that already has Actions runs
     Given the pull request's head commit has runs from CI A, CI B, and CodeQL
-    When spikes/1/post-check-run.mjs creates a completed check run on that commit as a GitHub App
+    When a GitHub App other than GitHub Actions completes a check run on that commit, such as Socket Security, CodeRabbit, or GitHub Advanced Security
     Then the write-up records whether a check_run run of the Probe workflow started, with its link or the absence of one
     And the trigger design keeps check_run out unless it fired
-
-  @stub
-  Scenario: The check-run helper refuses safely before it reaches GitHub
-    Given the local stub answers like the GitHub REST API
-    When post-check-run.mjs runs with an app that is not installed, or with an unknown commit SHA
-    Then it stops at the refusing request, keeps the status code as the cause, and records no token
 
   @manual-qa
   Scenario: A commit status posted by hand
