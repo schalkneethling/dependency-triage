@@ -80,9 +80,16 @@ function commentEnv(stub, overrides = {}) {
   };
 }
 
+// The pull request as GET /repos/{owner}/{repo}/pulls/{pull_number} returns it, trimmed to
+// the two fields the provenance check reads: user.login and head.repo.full_name.
+function pullFrom(login, headRepo = "octo/scratch") {
+  return { status: 200, body: { user: { login }, head: { repo: { full_name: headRepo } } } };
+}
+
 describe("probe.yml shell functions against the stub", () => {
   test("lists, creates, and updates a comment, and never prints the token", async () => {
     const stub = await startStub({
+      "GET /repos/octo/scratch/pulls/5": pullFrom("dependabot[bot]"),
       "GET /repos/octo/scratch/issues/5/comments": { status: 200, body: [] },
       "POST /repos/octo/scratch/issues/5/comments": ({ body }) => {
         assert.match(JSON.parse(body).body, /^<!-- dt-spike-1 pull-requests-write -->\n/);
@@ -109,6 +116,7 @@ describe("probe.yml shell functions against the stub", () => {
 
   test("records a refused create with the permission header, and skips the update", async () => {
     const stub = await startStub({
+      "GET /repos/octo/scratch/pulls/5": pullFrom("dependabot[bot]"),
       "GET /repos/octo/scratch/issues/5/comments": { status: 200, body: [] },
       "POST /repos/octo/scratch/issues/5/comments": {
         status: 403,
@@ -128,6 +136,28 @@ describe("probe.yml shell functions against the stub", () => {
     }
   });
 
+  for (const [label, login, headRepo] of [
+    ["a pull request another author opened from a dependabot/ branch", "mallory", "octo/scratch"],
+    ["a fork's pull request whose branch is named dependabot/", "dependabot[bot]", "mallory/scratch"],
+  ]) {
+    test(`writes no comment on ${label}`, async () => {
+      const stub = await startStub({ "GET /repos/octo/scratch/pulls/5": pullFrom(login, headRepo) });
+      try {
+        const { status, output } = await runStep(commentStep, commentEnv(stub));
+        assert.equal(status, 0, output);
+        assert.match(output, new RegExp(`author=${login.replace(/[[\]]/g, "\\$&")} head_repo=${headRepo}`));
+        assert.match(output, /Not a Dependabot pull request from this repository, so no comment is written\./);
+        assert.deepEqual(
+          stub.requests.map((request) => `${request.method} ${request.path}`),
+          ["GET /repos/octo/scratch/pulls/5"],
+          "only the provenance check is sent",
+        );
+      } finally {
+        await stub.close();
+      }
+    });
+  }
+
   test("finds the pull request by head branch when the payload's pull_requests is empty", async () => {
     const stub = await startStub({
       "GET /repos/octo/scratch/pulls": ({ query }) => {
@@ -135,6 +165,7 @@ describe("probe.yml shell functions against the stub", () => {
         assert.equal(query.get("state"), "open");
         return { status: 200, body: [{ number: 8 }] };
       },
+      "GET /repos/octo/scratch/pulls/8": pullFrom("dependabot[bot]"),
       "GET /repos/octo/scratch/issues/8/comments": { status: 200, body: [] },
       "POST /repos/octo/scratch/issues/8/comments": { status: 201, body: { id: 3 } },
       "PATCH /repos/octo/scratch/issues/comments/3": { status: 200, body: { id: 3 } },

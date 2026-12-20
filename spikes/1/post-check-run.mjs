@@ -109,6 +109,9 @@ export async function run({ env = process.env, log = console.log, fetchImpl = fe
       method,
       headers: { ...headers, Authorization: `Bearer ${token}` },
       body: body ? JSON.stringify(body) : undefined,
+      // A followed redirect would be a request the cap and the recording never see, and a
+      // 301 or 302 would turn a POST into a GET. A 3xx is recorded and stops the run instead.
+      redirect: "manual",
     });
     const text = await response.text();
     let parsed;
@@ -123,7 +126,7 @@ export async function run({ env = process.env, log = console.log, fetchImpl = fe
         status: response.status,
         headers: Object.fromEntries(
           [...response.headers].filter(([name]) =>
-            ["content-type", "x-github-request-id", "x-accepted-github-permissions", "x-ratelimit-limit"].includes(name),
+            ["content-type", "location", "x-github-request-id", "x-accepted-github-permissions", "x-ratelimit-limit"].includes(name),
           ),
         ),
         body: redactBody(parsed),
@@ -133,7 +136,13 @@ export async function run({ env = process.env, log = console.log, fetchImpl = fe
     await writeFile(join(config.fixturesDir, fileName), `${JSON.stringify(fixture, null, 2)}\n`);
     log(`${method} ${path} -> ${response.status}`);
     if (!response.ok) {
-      const reason = parsed && typeof parsed === "object" && parsed.message ? parsed.message : String(text).slice(0, 200);
+      const location = response.headers.get("location");
+      const reason =
+        response.status >= 300 && response.status < 400
+          ? `redirect to ${location ?? "(no Location header)"}, not followed`
+          : parsed && typeof parsed === "object" && parsed.message
+            ? parsed.message
+            : String(text).slice(0, 200);
       throw new Error(`${method} ${path} returned ${response.status}: ${reason}`, {
         cause: { status: response.status, body: fixture.response.body },
       });

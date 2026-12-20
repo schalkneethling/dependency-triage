@@ -218,6 +218,63 @@ describe("oidc-claims.mjs against the stub token endpoint", () => {
     assert.match(out.text(), /\nerror: stop-commands::x ::add-mask::anything ::warning::forged\n/);
   });
 
+  test("cannot inject a legacy ##[ command through a refusal, and the recording keeps the text", async () => {
+    const stub = await startStub({
+      "GET /idtoken": { status: 400, body: { message: "bad ##[warning]forged and ##[add-mask]x" } },
+    });
+    const out = capture();
+    const outPath = join(workDir, "legacy-refusal.json");
+    try {
+      assert.equal(await run({ env: envFor(stub), argv: ["--out", outPath], stdout: out.stream }), 1);
+    } finally {
+      await stub.close();
+    }
+    for (const line of out.text().split("\n")) {
+      assert.ok(!line.includes("##["), `no printed line holds a legacy command: ${JSON.stringify(line)}`);
+    }
+    const recordedText = await readFile(outPath, "utf8");
+    assert.ok(!recordedText.includes("##["), "the recording holds no legacy command either");
+    assert.equal(JSON.parse(recordedText).error, "bad ##[warning]forged and ##[add-mask]x");
+  });
+
+  test("cannot inject a legacy ##[ command through a claim, and the recording keeps the claim", async () => {
+    const claims = { ...CLAIMS, workflow: "Probe ##[error]forged" };
+    const stub = await startStub({ "GET /idtoken": { status: 200, body: { value: fakeJwt(claims) } } });
+    const out = capture();
+    const outPath = join(workDir, "legacy-claim.json");
+    try {
+      assert.equal(await run({ env: envFor(stub), argv: ["--out", outPath], stdout: out.stream }), 0);
+    } finally {
+      await stub.close();
+    }
+    for (const line of out.text().split("\n")) {
+      assert.ok(!line.includes("##["), `no printed line holds a legacy command: ${JSON.stringify(line)}`);
+    }
+    assert.deepEqual(JSON.parse(await readFile(outPath, "utf8")).claims, claims);
+  });
+
+  test("records a body that fails to arrive, with the HTTP status, and exits 1", async () => {
+    const out = capture();
+    const outPath = join(workDir, "body-failed.json");
+    const code = await run({
+      env: { ACTIONS_ID_TOKEN_REQUEST_URL: "http://127.0.0.1:9/idtoken?api-version=2.0", ACTIONS_ID_TOKEN_REQUEST_TOKEN: REQUEST_TOKEN },
+      argv: ["--out", outPath],
+      stdout: out.stream,
+      fetchImpl: async () => ({
+        status: 200,
+        ok: true,
+        text: async () => {
+          throw new TypeError("terminated");
+        },
+      }),
+    });
+    assert.equal(code, 1);
+    const recorded = JSON.parse(await readFile(outPath, "utf8"));
+    assert.equal(recorded.outcome, "request failed");
+    assert.equal(recorded.http_status, 200);
+    assert.equal(recorded.error, "terminated");
+  });
+
   test("refuses to print or record a refusal whose body echoes the request token", async () => {
     const stub = await startStub({
       "GET /idtoken": { status: 401, body: { message: `bad token ${REQUEST_TOKEN}` } },

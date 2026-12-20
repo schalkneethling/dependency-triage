@@ -51,7 +51,18 @@ env:
         pr=$(jq -r '.[0].number // empty' body.json)
       fi
       if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
-      echo "pull request #${pr}"
+      # The job's if: tests only the branch prefix, which any branch can carry, and the
+      # lookup above matches by branch name. Confirm the pull request is Dependabot's, from
+      # this repository, before writing to it.
+      call GET "${GITHUB_API_URL}/repos/${REPO}/pulls/${pr}"
+      local author head_repo
+      author=$(jq -r '.user.login // empty' body.json)
+      head_repo=$(jq -r '.head.repo.full_name // empty' body.json)
+      echo "pull request #${pr}: author=${author} head_repo=${head_repo}"
+      if [ "$author" != "dependabot[bot]" ] || [ "$head_repo" != "$REPO" ]; then
+        echo "Not a Dependabot pull request from this repository, so no comment is written."
+        return 0
+      fi
       call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
       body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
       call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"

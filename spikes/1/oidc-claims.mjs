@@ -90,6 +90,14 @@ export function assertNoSecrets(text, secrets) {
 // colons are removed. A runner treats a line that starts with "::" as a workflow command
 // (GitHub's workflow commands reference), so text from a response could otherwise, for
 // example, mask values or stop command processing.
+// The runner's legacy command parser also acts on "##[" anywhere in a line, for any
+// registered command such as warning or add-mask (actions/runner, ActionCommand.TryParse).
+// Writing the bracket as the JSON escape \u005b stops that, and the recording still
+// parses back to the original values, because "##" only ever occurs inside JSON strings.
+export function neutralizeLegacyCommands(text) {
+  return text.replaceAll("##[", "##\\u005b");
+}
+
 export function safeErrorText(text) {
   return String(text).replace(/\s+/g, " ").trim().replace(/^:+\s*/, "").slice(0, MAX_ERROR_TEXT);
 }
@@ -143,8 +151,16 @@ export async function requestClaims({ env, fetchImpl = fetch, audience = AUDIENC
     return { result, secrets };
   }
 
+  // The headers have arrived, so the status is kept even if reading the body fails.
   result.http_status = response.status;
-  const body = await response.text();
+  let body;
+  try {
+    body = await response.text();
+  } catch (error) {
+    result.outcome = "request failed";
+    result.error = safeErrorText(error?.message ?? error);
+    return { result, secrets };
+  }
   if (!response.ok) {
     result.outcome = "refused";
     result.error = errorText(body);
@@ -234,9 +250,9 @@ export async function run({ env = process.env, argv = process.argv.slice(2), fet
     stdout.write(`OIDC token for audience ${result.audience}: not recorded\nerror: ${error.message}\n`);
     return 2;
   }
-  stdout.write(text);
+  stdout.write(neutralizeLegacyCommands(text));
   if (outPath) {
-    await writeFile(outPath, record);
+    await writeFile(outPath, neutralizeLegacyCommands(record));
   }
   return result.outcome === "succeeded" ? 0 : 1;
 }

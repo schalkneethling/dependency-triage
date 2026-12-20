@@ -76,7 +76,7 @@ Not run: owner steps 3, 8, and 12. The deployment branch rule "is matched agains
 
 ### Comments with `pull-requests: write` only
 
-Not run: owner step 8. The `comment-pull-requests-write` job lists comments, creates one, and updates it, printing each status code and the `x-accepted-github-permissions` header; the `comment-pull-requests-and-issues-write` job repeats the calls with `issues: write`. Both use the endpoints `GET` and `POST /repos/{owner}/{repo}/issues/{issue_number}/comments` and `PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}` (OpenAPI operations `issues/list-comments`, `issues/create-comment`, `issues/update-comment`). The shell functions behind these calls pass four stub tests in `spikes/1/probe-functions.test.mjs`, including a refused create, the head-branch lookup used when `pull_requests` is empty, and a call without a token.
+Not run: owner step 8. The `comment-pull-requests-write` job lists comments, creates one, and updates it, printing each status code and the `x-accepted-github-permissions` header; the `comment-pull-requests-and-issues-write` job repeats the calls with `issues: write`. Both use the endpoints `GET` and `POST /repos/{owner}/{repo}/issues/{issue_number}/comments` and `PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}` (OpenAPI operations `issues/list-comments`, `issues/create-comment`, `issues/update-comment`). Before it writes, each job reads the pull request (`GET /repos/{owner}/{repo}/pulls/{pull_number}`, OpenAPI operation `pulls/get`) and skips the comment unless `user.login` is `dependabot[bot]` and `head.repo.full_name` is this repository. The `if:` tests only the branch prefix, which any branch can carry, and the lookup by head branch matches by name, so neither establishes that Dependabot opened the pull request. The production Action needs the same check before it writes. The shell functions behind these calls pass six stub tests in `spikes/1/probe-functions.test.mjs`, including a refused create, the head-branch lookup used when `pull_requests` is empty, and a call without a token.
 
 ### `workflow_run` payloads for a first run, a human re-run, and a rebase
 
@@ -210,7 +210,7 @@ jq -r '.outcome, .subject.format, .claims.sub, .claims.workflow_ref, .rule_input
 jq -r '.claims.workflow_ref | sub("/probe\\.yml@"; "/anthropic-probe.yml@")' \
   "$(find "spikes/1/recorded/oidc/$SCRATCH-$DISPATCH" -name oidc-claims.json)"
 
-# From the log (step 15 saves it as spikes/1/recorded/runs/<repo>-<run id>.log):
+# From the log (step 15 saves it as spikes/1/recorded/runs/<repo>-<run id>-attempt-<n>.log):
 grep -E ' (sub|workflow_ref|repository_id|repository_owner_id) = ' "spikes/1/recorded/runs/$SCRATCH-$DISPATCH.log"
 ```
 
@@ -242,7 +242,7 @@ CONSUMER=dt-spike-1-consumer
    gh secret set PROBE --app dependabot --body dependabot-store -R "$OWNER/$SCRATCH"
    ```
 
-3. **Create the default-branch-only environment and its secret.** Body keys from the OpenAPI operations `repos/create-or-update-environment` and `repos/create-deployment-branch-policy`. If the API refuses because the repository is still empty, run step 4 first, then this step, then `gh workflow run probe-environment.yml -R "$OWNER/$SCRATCH"` again.
+3. **Create the default-branch-only environment and its secret.** Body keys from the OpenAPI operations `repos/create-or-update-environment` and `repos/create-deployment-branch-policy`. If the API refuses because the repository is still empty, run step 5 first, then this step, then `gh workflow run probe-environment.yml -R "$OWNER/$SCRATCH"`. On 2026-12-20 the API accepted all three calls on the empty repository.
 
    ```bash
    gh api -X PUT "repos/$OWNER/$SCRATCH/environments/dt-spike-default-branch" --input - <<'JSON'
@@ -393,7 +393,7 @@ CONSUMER=dt-spike-1-consumer
     cat spikes/1/recorded/ids/*.json
     ```
 
-15. **Save every run's log, job list, and OIDC recording into this worktree.** Each log's "Set up job" section shows the effective `GITHUB_TOKEN` permissions, `--json jobs` shows which jobs ran or were skipped, and each `oidc-claims-*` artifact holds one run's `oidc-claims.json`. Flags from `gh run download --help`; a run without such an artifact prints a note instead of stopping the loop.
+15. **Save every run's log, job list, and OIDC recording into this worktree.** Each log's "Set up job" section shows the effective `GITHUB_TOKEN` permissions, `--json jobs` shows which jobs ran or were skipped, and each `oidc-claims-*` artifact holds one run's `oidc-claims.json`. Flags from `gh run download --help`; a run without such an artifact prints a note instead of stopping the loop. On 2026-12-20 a re-run run listed only its latest attempt's `oidc-claims-*` artifact, so an earlier attempt's claims survive only in that attempt's log, which the script prints.
 
     ```bash
     cd "$WT" && mkdir -p spikes/1/recorded/runs spikes/1/recorded/oidc
@@ -401,8 +401,14 @@ CONSUMER=dt-spike-1-consumer
       gh run list -R "$repo" --limit 100 --json databaseId,workflowName,event,headBranch,headSha,attempt,url \
         > "spikes/1/recorded/runs/${repo#*/}-runs.json"
       for id in $(gh run list -R "$repo" --limit 100 --json databaseId --jq '.[].databaseId'); do
-        gh run view "$id" -R "$repo" --log > "spikes/1/recorded/runs/${repo#*/}-$id.log"
-        gh run view "$id" -R "$repo" --json jobs,event,attempt,url > "spikes/1/recorded/runs/${repo#*/}-$id.json"
+        # Without --attempt, gh shows only the latest attempt, so step 11's re-run would hide
+        # the first attempt of CI A. Save every attempt under its own name.
+        attempts=$(gh run view "$id" -R "$repo" --json attempt --jq .attempt)
+        for attempt in $(seq 1 "$attempts"); do
+          gh run view "$id" -R "$repo" --attempt "$attempt" --log > "spikes/1/recorded/runs/${repo#*/}-$id-attempt-$attempt.log"
+          gh run view "$id" -R "$repo" --attempt "$attempt" --json jobs,event,attempt,url \
+            > "spikes/1/recorded/runs/${repo#*/}-$id-attempt-$attempt.json"
+        done
         gh run download "$id" -R "$repo" -p 'oidc-claims-*' -D "spikes/1/recorded/oidc/${repo#*/}-$id" \
           || echo "run $id: no oidc-claims artifact"
       done

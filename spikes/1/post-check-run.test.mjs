@@ -131,6 +131,30 @@ describe("post-check-run against the stub", () => {
     assert.equal((await readdir(fixturesDir)).length, 1);
   });
 
+  test("records a redirect and stops instead of following it", async () => {
+    const stub = await startStub({
+      "GET /repos/octo/scratch/installation": {
+        status: 307,
+        headers: { location: "https://api.github.com/repositories/2002/installation" },
+        body: { message: "Temporary Redirect" },
+      },
+    });
+    const fixturesDir = join(workDir, "redirected");
+    try {
+      await assert.rejects(
+        run({ env: envFor(stub, fixturesDir), log: () => {}, nowMs: NOW_MS }),
+        /installation returned 307: redirect to https:\/\/api\.github\.com\/repositories\/2002\/installation, not followed/,
+      );
+      assert.equal(stub.requests.length, 1, "the redirect is not followed");
+    } finally {
+      await stub.close();
+    }
+    const [file] = await readdir(fixturesDir);
+    const fixture = JSON.parse(await readFile(join(fixturesDir, file), "utf8"));
+    assert.equal(fixture.response.status, 307);
+    assert.equal(fixture.response.headers.location, "https://api.github.com/repositories/2002/installation");
+  });
+
   test("reports a 422 for an unknown commit SHA", async () => {
     const routes = successRoutes();
     routes["POST /repos/octo/scratch/check-runs"] = { status: 422, body: { message: "No commit found for SHA: " + SHA } };
