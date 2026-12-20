@@ -211,7 +211,7 @@ jq -r '.claims.workflow_ref | sub("/probe\\.yml@"; "/anthropic-probe.yml@")' \
   "$(find "spikes/1/recorded/oidc/$SCRATCH-$DISPATCH" -name oidc-claims.json)"
 
 # From the log (step 15 saves it as spikes/1/recorded/runs/<repo>-<run id>-attempt-<n>.log):
-grep -E ' (sub|workflow_ref|repository_id|repository_owner_id) = ' "spikes/1/recorded/runs/$SCRATCH-$DISPATCH.log"
+grep -E ' (sub|workflow_ref|repository_id|repository_owner_id) = ' "spikes/1/recorded/runs/$SCRATCH-$DISPATCH-attempt-1.log"
 ```
 
 Before pasting, check four things in that output: the outcome is `succeeded`, the `sub` format is `immutable`, `repository_id` has the type `string` (if it is `number`, the IDs move from `claims` to the `condition`), and the `sub`'s two IDs equal the ones saved in step 14. If any check fails, stop and record it here, because the rule template in the setup ADR (architecture decision record) depends on all four.
