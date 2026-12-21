@@ -30,6 +30,9 @@ export function createHttpClient({
   fetch: typeof globalThis.fetch;
 }) {
   const base = new URL(allowed);
+  if (base.protocol !== "https:") {
+    throw new Error(`${base.origin} must use https, because requests carry a token`);
+  }
   const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
 
   async function send(url: URL, headers: Record<string, string>) {

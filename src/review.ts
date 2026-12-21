@@ -91,9 +91,13 @@ export async function review({
   } catch (error) {
     fail("The run failed", messageOf(error));
   }
-  log(summary.join("\n"));
-  writeSummary(env, summary.join("\n\n"));
   setOutputs(env, outputs);
+  log(summary.join("\n"));
+  try {
+    writeSummary(env, summary.join("\n\n"));
+  } catch (error) {
+    fail("The job summary could not be written", messageOf(error));
+  }
   return exitCode;
 }
 

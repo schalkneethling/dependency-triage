@@ -120,27 +120,34 @@ describe("superseded workflow runs", () => {
     expect(dropSuperseded(checkRuns, [workflowRun(2), workflowRun(1)])).toEqual([checkRuns[1]]);
   });
 
+  // Each list also holds a passed check of the newer run, so only the named reason keeps the check.
   test.each([
     [
       "only another workflow ran later",
-      [check("cancelled", 10)],
+      check("cancelled", 10),
       [workflowRun(1), workflowRun(2, 2)],
     ],
     [
       "it ran later for another event",
-      [check("cancelled", 10)],
+      check("cancelled", 10),
       [workflowRun(1), workflowRun(2, 1, "push")],
     ],
-    [
-      "the cancelled run is the newest one",
-      [check("cancelled", 20)],
-      [workflowRun(1), workflowRun(2)],
-    ],
-    ["the check is from another app", [check("cancelled", 99)], [workflowRun(1), workflowRun(2)]],
-    ["the older run failed", [check("failure", 10)], [workflowRun(1), workflowRun(2)]],
-    ["the workflow runs are unknown", [check("cancelled", 10)], []],
-  ])("a check stays when %s", (_case, checkRuns, workflowRuns) => {
+    ["the check is from another app", check("cancelled", 99), [workflowRun(1), workflowRun(2)]],
+    ["the older run failed", check("failure", 10), [workflowRun(1), workflowRun(2)]],
+    ["the workflow runs are unknown", check("cancelled", 10), []],
+  ])("a check stays when %s", (_case, older, workflowRuns) => {
+    const checkRuns = [older, check("success", 20)];
     expect(dropSuperseded(checkRuns, workflowRuns)).toEqual(checkRuns);
+  });
+
+  test("a cancelled check of the newest run stays", () => {
+    const checkRuns = [check("success", 10), check("cancelled", 20)];
+    expect(dropSuperseded(checkRuns, [workflowRun(1), workflowRun(2)])).toEqual(checkRuns);
+  });
+
+  test("a cancelled check stays until the newer run has a check of its own", () => {
+    const checkRuns = [check("cancelled", 10)];
+    expect(dropSuperseded(checkRuns, [workflowRun(1), workflowRun(2)])).toEqual(checkRuns);
   });
 });
 

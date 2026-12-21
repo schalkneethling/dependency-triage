@@ -107,10 +107,12 @@ function statusBucket(status) {
 * Leaves out the checks of a cancelled workflow run when the same workflow ran again for the same
 * event on the same commit. That happens when Dependabot opens a pull request and labels it: both
 * events start each workflow, and `cancel-in-progress` cancels the first run. A cancelled check
-* whose workflow did not run again stays, because nothing replaced it.
+* whose workflow did not run again stays, because nothing replaced it. So does one whose newer run
+* has no check in the list yet, because nothing is known about that run.
 */
 function dropSuperseded(checkRuns, workflowRuns) {
-	const superseded = new Set(workflowRuns.filter((run) => workflowRuns.some((other) => other.workflow_id === run.workflow_id && other.event === run.event && other.id > run.id)).map((run) => run.check_suite_id));
+	const suites = new Set(checkRuns.map((run) => run.check_suite?.id));
+	const superseded = new Set(workflowRuns.filter((run) => workflowRuns.some((other) => other.workflow_id === run.workflow_id && other.event === run.event && other.id > run.id && suites.has(other.check_suite_id))).map((run) => run.check_suite_id));
 	return checkRuns.filter((run) => run.conclusion !== "cancelled" || !superseded.has(run.check_suite?.id ?? 0));
 }
 function toChecks(checkRuns, statuses) {
@@ -279,6 +281,7 @@ var HttpError = class extends Error {
 };
 function createHttpClient({ allowed, fetch }) {
 	const base = new URL(allowed);
+	if (base.protocol !== "https:") throw new Error(`${base.origin} must use https, because requests carry a token`);
 	const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
 	async function send(url, headers) {
 		const abort = new AbortController();
@@ -462,9 +465,13 @@ async function review({ env, fetch }) {
 	} catch (error) {
 		fail("The run failed", messageOf(error));
 	}
-	log(summary.join("\n"));
-	writeSummary(env, summary.join("\n\n"));
 	setOutputs(env, outputs);
+	log(summary.join("\n"));
+	try {
+		writeSummary(env, summary.join("\n\n"));
+	} catch (error) {
+		fail("The job summary could not be written", messageOf(error));
+	}
 	return exitCode;
 }
 const skipText = {

@@ -161,6 +161,13 @@ describe("the allowlist", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  test("an API address without encryption is refused, because it would expose the token", () => {
+    const { fetch } = answers(status(200));
+    expect(() => createHttpClient({ allowed: "http://ghe.example/api/v3", fetch })).toThrow(
+      "https",
+    );
+  });
+
   test("a redirect is an error, never followed", async () => {
     const { fetch } = answers(status(302, { location: "https://evil.example/" }));
     const { error } = await settle(createHttpClient({ allowed: API, fetch }).get(`${API}/x`, {}));

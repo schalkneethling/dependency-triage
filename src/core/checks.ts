@@ -64,15 +64,20 @@ export function statusBucket(status: CommitStatus): Bucket {
  * Leaves out the checks of a cancelled workflow run when the same workflow ran again for the same
  * event on the same commit. That happens when Dependabot opens a pull request and labels it: both
  * events start each workflow, and `cancel-in-progress` cancels the first run. A cancelled check
- * whose workflow did not run again stays, because nothing replaced it.
+ * whose workflow did not run again stays, because nothing replaced it. So does one whose newer run
+ * has no check in the list yet, because nothing is known about that run.
  */
 export function dropSuperseded(checkRuns: CheckRun[], workflowRuns: WorkflowRun[]): CheckRun[] {
+  const suites = new Set(checkRuns.map((run) => run.check_suite?.id));
   const superseded = new Set(
     workflowRuns
       .filter((run) =>
         workflowRuns.some(
           (other) =>
-            other.workflow_id === run.workflow_id && other.event === run.event && other.id > run.id,
+            other.workflow_id === run.workflow_id &&
+            other.event === run.event &&
+            other.id > run.id &&
+            suites.has(other.check_suite_id),
         ),
       )
       .map((run) => run.check_suite_id),

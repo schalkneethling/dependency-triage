@@ -48,12 +48,14 @@ export async function runAction({
   event,
   payload = {},
   inputs = {},
+  env: overrides = {},
   config,
   routes,
 }: {
   event: string;
   payload?: unknown;
   inputs?: Record<string, string>;
+  env?: Record<string, string>;
   config?: string;
   routes: Record<string, unknown>;
 }) {
@@ -84,6 +86,8 @@ export async function runAction({
       Object.entries(inputs).map(([name, value]) => [`INPUT_${name.toUpperCase()}`, value]),
     ),
   };
+  const { GITHUB_OUTPUT: outputFile, GITHUB_STEP_SUMMARY: summaryFile } = variables;
+  Object.assign(variables, overrides);
   const variablesRead = new Set<string>();
   const env = new Proxy(variables, {
     get(target, name: string) {
@@ -102,11 +106,12 @@ export async function runAction({
     return {
       exitCode,
       outputs: Object.fromEntries(
-        [...readFileSync(variables.GITHUB_OUTPUT, "utf8").matchAll(/^(.+)<<(.+)\n(.*)\n\2$/gm)].map(
-          (match) => [match[1], match[3]],
-        ),
+        [...readFileSync(outputFile, "utf8").matchAll(/^(.+)<<(.+)\n(.*)\n\2$/gm)].map((match) => [
+          match[1],
+          match[3],
+        ]),
       ),
-      summary: readFileSync(variables.GITHUB_STEP_SUMMARY, "utf8"),
+      summary: readFileSync(summaryFile, "utf8"),
       printed,
       requests,
       variablesRead,

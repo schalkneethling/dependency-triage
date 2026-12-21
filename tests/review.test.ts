@@ -323,6 +323,13 @@ describe("whether every check has finished", () => {
 
     test.each([
       ["was replaced by a newer run of its workflow", { workflow_runs: workflowRuns }, "ready"],
+      [
+        "was replaced by a run that has no checks yet",
+        {
+          workflow_runs: [...workflowRuns.slice(0, 1), { ...workflowRuns[1], check_suite_id: 30 }],
+        },
+        "not ready",
+      ],
       ["was cancelled by a person", { workflow_runs: workflowRuns.slice(0, 1) }, "not ready"],
       ["cannot be explained", new Reply({ status: 403 }), "not ready"],
     ])("that %s", async (_case, runs, value) => {
@@ -423,6 +430,14 @@ describe("what the run reports", () => {
     const result = await runAction({ ...workflowRun(SHA), config, routes: routes() });
     expect(result.exitCode).toBe(0);
     expect(result.summary).toContain("Configuration warning");
+  });
+
+  test("the outputs are set even when the job summary cannot be written", async () => {
+    const env = { GITHUB_STEP_SUMMARY: import.meta.dirname }; // a folder, so appending fails
+    const result = await runAction({ ...workflowRun(SHA), env, routes: routes() });
+    expect(result.outputs).toEqual({ readiness: "ready", reviewed: "true", "skipped-reason": "" });
+    expect(result.exitCode).toBe(1);
+    expect(result.printed.join("\n")).toContain("::error::The job summary could not be written");
   });
 
   test("a failed pull request lookup exits 1 with every output set", async () => {
