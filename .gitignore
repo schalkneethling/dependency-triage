@@ -18,6 +18,9 @@ reports/mutation/
 # Varlock
 # Varlock recommends committing non-local .env.* files.
 # Review broader existing ignore rules before opting into that convention.
+# No .env file may be committed: values come from 1Password through .env.schema.
+.env
+.env.*
 !.env.schema
 .env.local
 .env.*.local

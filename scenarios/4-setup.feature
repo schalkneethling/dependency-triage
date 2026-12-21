@@ -47,7 +47,8 @@ Feature: A repository that builds, checks, and ships the Action as one committed
   Scenario: The bundle imports only Node.js built-ins
     Given the committed dist/index.js
     When it is read
-    Then it is one ES module that imports nothing except "node:" modules
+    Then it is one ES module that imports nothing except Node.js built-in modules
+    And tests/bundle.test.ts fails if it imports anything else
     And package.json has no "dependencies" field
 
   @local

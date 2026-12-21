@@ -20,6 +20,9 @@ export default defineConfig({
     // one from node_modules, is bundled into dist/index.js. Node built-ins stay imports.
     deps: {
       alwaysBundle: [/.*/],
+      // The bundle holds only this repository's code: the build fails if any package from
+      // node_modules would be bundled, because the job holds credentials.
+      onlyBundle: [],
     },
   },
   test: {
