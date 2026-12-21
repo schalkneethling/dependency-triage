@@ -114,7 +114,7 @@ export async function runToolLoop({ client, budget, label, model, effort, system
 
     if (response.stop_reason === "end_turn") {
       const text = response.content.filter((block) => block.type === "text").map((block) => block.text).join("");
-      const validation = validateFindings(text, { itemIds, returnedPaths: tools.returnedPaths });
+      const validation = validateFindings(text, { itemIds, returnedLines: tools.returnedLines });
       await ensureCacheComparison();
       if (!validation.ok) {
         return finish("invalid_findings", { reason: validation.reason, finalText: text });

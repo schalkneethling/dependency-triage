@@ -214,14 +214,14 @@ A proactive refresh during the Sonnet loop followed by the refresh step's full w
 
 - every Messages and Models attempt runs to its 120-second timeout;
 - every allowed retry waits the 60-second maximum;
-- all 3 permitted JWT requests and exchanges run to their 30-second timeouts;
+- all 8 permitted JWT requests and exchanges run to their 30-second timeouts;
 - the refresh step waits its 20-minute maximum before it would skip.
 
-That totals 79 minutes, which the probe prints. `anthropic-probe.yml` sets `timeout-minutes: 90`, leaving room for checkout, setup and upload, and a test fails if any workflow's limit drops below the worst case plus 5 minutes. A typical run should take about 15 minutes.
+That totals 84 minutes, which the probe prints. The cap of 8 comes from `maxExchanges` in `probe.mjs`: the initial exchange, one proactive refresh for each 540 seconds the steps before the refresh step can run (a 600-second token, refreshed 60 seconds early), and the refresh step's own exchange. A smaller cap would let proactive refreshes during slow loops use up the exchange the refresh step needs. Exchanges cost nothing. `anthropic-probe.yml` sets `timeout-minutes: 90`, leaving room for checkout, setup and upload, and a test fails if any workflow's limit drops below the worst case plus 5 minutes. A typical run should take about 15 minutes.
 
 ### A 429 on Messages
 
-A 429 was not forced: forcing one means sending requests until the rate limit trips, which costs money for nothing the stub cannot exercise. The 429 handling is proven against the stub: the probe waits for `retry-after` in seconds or as an HTTP date, falls back to jittered exponential backoff when the header is absent, counts each retry toward the request cap, and gives up after two retries. A real 429 during the owner run is recorded like any other exchange.
+A 429 was not forced: forcing one means sending requests until the rate limit trips, which costs money for nothing the stub cannot exercise. The 429 handling is proven against the stub: the probe waits for `retry-after` in seconds or as an HTTP date, stops retrying when `retry-after` asks for more than 60 seconds rather than retrying early, falls back to jittered exponential backoff when the header is absent, counts each retry toward the request cap, and gives up after two retries. A real 429 during the owner run is recorded like any other exchange.
 
 ### Thinking and effort settings, and plain `fetch` or the SDK
 
@@ -312,7 +312,7 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 
 5. **Dispatch the trusted workflow once, before the rule exists, to read the claims (free).** The exchange is expected to fail: `none` is not a `fdrl_` ID, so the documented answer is a 400 `invalid_request_error`, and the probe stops before any Messages request. The run shows as failed; that is the expected result.
 
-   Define this helper once; steps 8 and 9 reuse it. It avoids picking up an older run, because a dispatched run takes a moment to appear in the list. Before dispatching, it records the newest `workflow_dispatch` run of that workflow (or `none`). After dispatching, it polls every 5 seconds, at most 30 times, until a run with a different ID appears, and stops with an error if none does. Then it watches and downloads that run. Flags are from `gh` 2.106.1's `--help`: `gh run list` (`-R`, `-w`/`--workflow`, `-e`/`--event`, `-L`/`--limit`, `--json`, `-q`/`--jq`), `gh run watch` (`--exit-status`, which is left off), and `gh run download` (`-n`/`--name`, `-D`/`--dir`). Without `--exit-status`, `gh run watch` returns 0 when the run fails, and the download runs either way, so a red run's recordings still arrive. `--workflow` takes the file name, as spike #1's steps do.
+   Define this helper once; steps 8 and 9 reuse it. It avoids picking up an older run, because a dispatched run takes a moment to appear in the list. Before dispatching, it records the newest `workflow_dispatch` run of that workflow (or `none`). After dispatching, it polls every 5 seconds, at most 30 times, until a run with a different ID appears, and stops with an error if none does. Then it watches and downloads that run. Flags are from `gh` 2.106.1's `--help`: `gh run list` (`-R`, `-w`/`--workflow`, `-e`/`--event`, `-L`/`--limit`, `--json`, `-q`/`--jq`), `gh run watch` (`--exit-status`, which is left off), and `gh run download` (`-n`/`--name`, `-D`/`--dir`). Without `--exit-status`, `gh run watch` returns 0 when the run fails, and the download runs either way, so a red run's recordings still arrive. The download goes into a new empty folder first, because `gh run download` refuses to overwrite a file that exists (tested with `gh` 2.106.1: "error extracting … file exists"). Only after it succeeds does that folder replace the old recordings, so a rerun never leaves stale files or a mix of two runs. `--workflow` takes the file name, as spike #1's steps do.
 
    ```bash
    newest_dispatch_run() { # $1 repository, $2 workflow file
@@ -320,7 +320,7 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
        --json databaseId --jq '.[0].databaseId // "none"'
    }
    dispatch_and_fetch() { # $1 repository, $2 workflow file name without .yml, $3 folder name
-     local before run tries
+     local before run tries tmp dest
      before=$(newest_dispatch_run "$1" "$2.yml") || return 1
      gh workflow run "$2.yml" -R "$OWNER/$1" || return 1
      tries=0
@@ -336,7 +336,14 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
      done
      echo "Watching run $run of $2 in $OWNER/$1"
      gh run watch "$run" -R "$OWNER/$1"
-     gh run download "$run" -R "$OWNER/$1" -n "$2-recordings" -D "$WT/tests/fixtures/recorded/anthropic/$3"
+     dest="$WT/tests/fixtures/recorded/anthropic/$3"
+     tmp=$(mktemp -d) || return 1
+     if ! gh run download "$run" -R "$OWNER/$1" -n "$2-recordings" -D "$tmp"; then
+       rm -rf "$tmp"
+       return 1
+     fi
+     rm -rf "$dest"
+     mv "$tmp" "$dest"
    }
    dispatch_and_fetch "$SCRATCH" anthropic-probe before-rule
    jq '.exchange | {status, error, claims, ruleMatch, ruleWarnings}' "$WT/tests/fixtures/recorded/anthropic/before-rule/summary.json"
@@ -405,7 +412,7 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 
 ## Unverified
 
-The live runs settled these earlier unknowns: the exchange and API requests need no `anthropic-beta` values; `&audience=` with an unencoded audience is accepted; real `repository_id` and `repository_owner_id` claims are strings; a placeholder rule ID returns 400 (`federation_rule_id: does not have prefix \`fdrl_\``); a 401 from the exchange carries no `retry-after`; an expired access token is refused within 60 seconds of `expires_in`; `output_config.format`, `strict: true` tools and adaptive thinking are accepted together on both models; and `gh run list --workflow` accepts a file name.
+The live runs settled these earlier unknowns: the exchange and API requests need no `anthropic-beta` values; `&audience=` with an unencoded audience is accepted; real `repository_id` and `repository_owner_id` claims are strings; a placeholder rule ID returns 400 (``federation_rule_id: does not have prefix `fdrl_` ``); a 401 from the exchange carries no `retry-after`; an expired access token is refused within 60 seconds of `expires_in`; `output_config.format`, `strict: true` tools and adaptive thinking are accepted together on both models; and `gh run list --workflow` accepts a file name.
 
 Still open:
 

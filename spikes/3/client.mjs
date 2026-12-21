@@ -166,11 +166,18 @@ export function createClient({
       const retriesUsed = attempts.length - 1;
       if (retryable && retriesUsed < budget.state.caps.maxRetries) {
         const fromHeader = parseRetryAfter(response?.retryAfter ?? null, now());
-        const wait = Math.min(fromHeader ?? backoffMs(retriesUsed + 1, random), MAX_RETRY_WAIT_MS);
-        attempt.waitedMs = wait;
-        attempt.waitSource = fromHeader === null ? "backoff" : "retry-after";
-        await sleep(wait);
-        continue;
+        // A retry before the server's `retry-after` would only spend the
+        // retry allowance, so a longer delay than the probe will wait ends
+        // the retries instead of being shortened.
+        if (fromHeader !== null && fromHeader > MAX_RETRY_WAIT_MS) {
+          attempt.retrySkipped = `retry-after ${Math.round(fromHeader / 1000)} s is above the ${MAX_RETRY_WAIT_MS / 1000} s limit`;
+        } else {
+          const wait = fromHeader ?? Math.min(backoffMs(retriesUsed + 1, random), MAX_RETRY_WAIT_MS);
+          attempt.waitedMs = wait;
+          attempt.waitSource = fromHeader === null ? "backoff" : "retry-after";
+          await sleep(wait);
+          continue;
+        }
       }
 
       if (networkError !== null) {

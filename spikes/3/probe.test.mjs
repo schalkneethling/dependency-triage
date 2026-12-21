@@ -17,7 +17,7 @@ import { ANTHROPIC_VERSION, FORCED_CHOICE_CAPS, LOOP_CAPS, MODELS, PRICES, REFRE
 import { worstCaseCost } from "./cost.mjs";
 import { FINDINGS_FORMAT, validateFindings } from "./findings.mjs";
 import { runToolLoop } from "./loop.mjs";
-import { main, planCost, STEPS, worstCaseDurationMs } from "./probe.mjs";
+import { main, maxExchanges, planCost, STEPS, worstCaseDurationMs } from "./probe.mjs";
 import { createRecorder, REDACTED } from "./recorder.mjs";
 import { buildUserMessage, FILE_LIST, FIXTURE_ROOT, ITEMS, RELEASE_NOTES, SYSTEM_PROMPT } from "./scenario.mjs";
 import {
@@ -260,6 +260,23 @@ describe("tool loop against the stub", () => {
     }
   });
 
+  test("stops retrying when retry-after asks for longer than the wait limit", async () => {
+    const waits = [];
+    const script = fullLoopScript(HAIKU);
+    script.unshift(errorResponse(429, "rate_limit_error", "slow down", { "retry-after": "180" }));
+    const stub = await startStub({ extraTokens: [ACCESS], scripts: { [HAIKU]: script } });
+    try {
+      const { result } = await runLoopAgainst(stub, { clientOptions: { sleep: async (ms) => waits.push(ms) } });
+      assert.equal(result.status, "http_error");
+      assert.equal(result.httpStatus, 429);
+      assert.deepEqual(waits, [], "no retry before the server's delay");
+      assert.equal(result.attempts.length, 1);
+      assert.match(result.attempts[0].retrySkipped, /retry-after 180 s is above the 60 s limit/);
+    } finally {
+      await stub.close();
+    }
+  });
+
   test("falls back to jittered backoff on a 429 without retry-after", async () => {
     const waits = [];
     const script = fullLoopScript(HAIKU);
@@ -362,6 +379,12 @@ describe("retry-after parsing", () => {
 });
 
 describe("findings validation", () => {
+  // Lines 10 to 20 of session-store.js and line 1 of strip-proto.js were returned.
+  const returnedLines = new Map([
+    ["src/session-store.js", new Set([10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])],
+    ["src/workarounds/strip-proto.js", new Set([1])],
+  ]);
+
   test("drops unknown items and unreturned evidence, and downgrades unsupported impacts", () => {
     const text = JSON.stringify({
       findings: [
@@ -370,17 +393,33 @@ describe("findings validation", () => {
         { ...FINDINGS.findings[2], itemId: "i9" },
       ],
     });
-    const result = validateFindings(text, { itemIds: ["i1", "i2", "i3"], returnedPaths: new Set(["src/session-store.js"]) });
+    const result = validateFindings(text, { itemIds: ["i1", "i2", "i3"], returnedLines });
     assert.equal(result.ok, true);
     assert.deepEqual(result.findings.map((finding) => [finding.itemId, finding.impact]), [["i2", "unable-to-determine"]]);
     assert.deepEqual(result.dropped.map((entry) => entry.reason), [
-      "evidence path not returned by a tool: src/cache.js",
+      "cites a line no tool returned: src/cache.js:1",
       "unknown itemId i9",
     ]);
   });
 
+  test("drops a returned path cited at a line no tool returned, in evidence or workaround", () => {
+    const text = JSON.stringify({
+      findings: [
+        { ...FINDINGS.findings[0], evidence: [{ path: "src/session-store.js", line: 999999 }] },
+        { ...FINDINGS.findings[1], workaround: { path: "src/workarounds/strip-proto.js", line: 4, confidence: "high" } },
+        FINDINGS.findings[2],
+      ],
+    });
+    const result = validateFindings(text, { itemIds: ["i1", "i2", "i3"], returnedLines });
+    assert.deepEqual(result.findings.map((finding) => finding.itemId), ["i3"]);
+    assert.deepEqual(result.dropped.map((entry) => entry.reason), [
+      "cites a line no tool returned: src/session-store.js:999999",
+      "cites a line no tool returned: src/workarounds/strip-proto.js:4",
+    ]);
+  });
+
   test("rejects text that is not JSON", () => {
-    assert.equal(validateFindings("not json", { itemIds: [], returnedPaths: new Set() }).ok, false);
+    assert.equal(validateFindings("not json", { itemIds: [], returnedLines: new Map() }).ok, false);
   });
 });
 
@@ -415,10 +454,11 @@ describe("tools", () => {
       const result = await tools.run("read_file", input);
       assert.equal(result.isError, true, JSON.stringify(input));
     }
-    assert.equal(tools.returnedPaths.size, 0);
-    const ok = await tools.run("read_file", { path: "src/cache.js", start_line: 1, end_line: 80 });
+    assert.equal(tools.returnedLines.size, 0);
+    const ok = await tools.run("read_file", { path: "src/cache.js", start_line: 2, end_line: 3 });
     assert.equal(ok.isError, false);
-    assert.deepEqual([...tools.returnedPaths], ["src/cache.js"]);
+    assert.deepEqual([...tools.returnedLines.keys()], ["src/cache.js"]);
+    assert.deepEqual([...(tools.returnedLines.get("src/cache.js") ?? [])], [2, 3]);
   });
 
   test("search_code matches fixed strings only and allows three searches", async () => {
@@ -426,6 +466,8 @@ describe("tools", () => {
     assert.equal((await tools.run("search_code", { text: ".*", paths: ["src/session-store.js", "src/cache.js"], ignore_case: false })).text, "no matches");
     const hit = await tools.run("search_code", { text: "STRINGIFY", paths: ["src/cache.js"], ignore_case: true });
     assert.match(hit.text, /^src\/cache\.js:1: /);
+    const matchedLines = hit.text.split("\n").map((line) => Number(line.split(":")[1]));
+    assert.deepEqual([...(tools.returnedLines.get("src/cache.js") ?? [])], matchedLines, "only the matched lines are returned");
     assert.equal((await tools.run("search_code", { text: "x", paths: ["../outside"], ignore_case: false })).isError, true);
     assert.equal((await tools.run("search_code", { text: "parse", paths: ["src/cache.js"], ignore_case: false })).isError, true, "fourth search");
     assert.equal((await make().run("search_code", { text: "outside", paths: ["src/linked.js"], ignore_case: false })).isError, true, "symbolic link");
@@ -567,6 +609,23 @@ describe("WIF helpers", () => {
     recorder.addSecret("");
     const text = recorder.scrub("a ghs_secret-request-token b eyJhbGciOi.eyJzdWIiOi.c2ln c sk-ant-oat01-abc_DEF-1 d sk-ant-oat01- e");
     assert.equal(text, `a ${REDACTED} b ${REDACTED} c ${REDACTED} d sk-ant-oat01- e`);
+  });
+
+  test("the auth module requests no GitHub JWT past the cap", async () => {
+    const stub = await startStub();
+    const dir = await tempDir();
+    try {
+      const auth = createWifAuth({ env: stub.env, baseUrl: stub.url, recorder: createRecorder({ dir }), log: () => {}, maxExchanges: 1 });
+      assert.equal((await auth.authenticate("initial")).ok, true);
+      const second = await auth.authenticate("refresh");
+      assert.equal(second.ok, false);
+      assert.equal(second.stage, "github-jwt");
+      assert.match(second.error, /GitHub JWT request cap of 1 reached/);
+      assert.deepEqual(auth.counts, { jwtFetches: 1, exchanges: 1 });
+    } finally {
+      await stub.close();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   test("the auth module refreshes with a fresh JWT before the access token expires", async () => {
@@ -853,11 +912,20 @@ describe("probe command", () => {
     }
   });
 
+  test("the exchange cap covers every proactive refresh the loops can need, plus the refresh step", () => {
+    // 1 initial + 6 proactive refreshes + 1 for the refresh step. The steps
+    // before the refresh step can spend 52 minutes on requests, plus a minute
+    // per refresh, and each 600 s token is refreshed after 540 s.
+    assert.equal(maxExchanges(STEPS, "full"), 8);
+    assert.equal(maxExchanges(STEPS.filter((step) => step.name !== "refresh"), "full"), 7);
+    assert.equal(maxExchanges([], "refusal"), 1);
+  });
+
   test("each workflow's timeout-minutes is above the probe's worst-case duration", async () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const fullMinutes = Math.ceil(worstCaseDurationMs(STEPS, "full") / 60_000);
     const refusalMinutes = Math.ceil(worstCaseDurationMs([], "refusal") / 60_000);
-    assert.equal(fullMinutes, 79);
+    assert.equal(fullMinutes, 84);
     for (const [file, minutes] of [
       ["scratch-workflows/anthropic-probe.yml", fullMinutes],
       ["scratch-workflows/anthropic-probe-other.yml", refusalMinutes],

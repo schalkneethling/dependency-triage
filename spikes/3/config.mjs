@@ -60,10 +60,15 @@ export const REFRESH_MARGIN_MS = 60_000;
 // The refresh check is skipped when the access token lives longer than this,
 // so a long `token_lifetime_seconds` cannot hold the runner for hours.
 export const MAX_REFRESH_WAIT_MS = 20 * 60_000;
-// Hard caps on the free calls. Each exchange uses a fresh GitHub JWT, because
-// GitHub JWTs carry a `jti` and Anthropic accepts each `jti` once (reference,
-// "JWT verification"), so a failed exchange is never retried with the same JWT.
-export const MAX_EXCHANGES = { full: 3, refusal: 1 };
+// The access token's lifetime the exchange cap is sized for. The token lives
+// for the lesser of the rule's lifetime and twice the JWT's remaining lifetime
+// (WIF overview, "Token lifetime and refresh"); GitHub JWTs live 300 s, and the
+// live run on 2026-12-21 got `expires_in` 598 and 599. A rule lifetime below
+// 600 s means more proactive refreshes than `maxExchanges` in probe.mjs allows.
+// Each exchange uses a fresh GitHub JWT, because GitHub JWTs carry a `jti` and
+// Anthropic accepts each `jti` once (reference, "JWT verification"), so a
+// failed exchange is never retried with the same JWT.
+export const EXPECTED_TOKEN_LIFETIME_MS = 600_000;
 
 // Source: https://platform.claude.com/docs/en/models/overview ("Claude API ID" row).
 export const MODELS = {

@@ -75,8 +75,18 @@ export const TOOL_DEFINITIONS = [
  */
 export function createTools({ root, fileList, releaseNotes }) {
   const allowed = new Set(fileList);
-  // Paths a tool has shown to the model in this loop. Findings may cite only these.
-  const returnedPaths = new Set();
+  // The lines a tool has shown to the model in this loop, by path. Findings may
+  // cite only these.
+  /** @type {Map<string, Set<number>>} */
+  const returnedLines = new Map();
+  /**
+   * @param {string} file
+   * @param {number} line
+   */
+  const markReturned = (file, line) => {
+    if (!returnedLines.has(file)) returnedLines.set(file, new Set());
+    returnedLines.get(file)?.add(line);
+  };
   let searches = 0;
 
   /** @param {string} candidate */
@@ -113,7 +123,7 @@ export function createTools({ root, fileList, releaseNotes }) {
       }
       const lines = (await readFile(path.join(root, input.path), "utf8")).split("\n");
       const slice = lines.slice(start - 1, end);
-      returnedPaths.add(input.path);
+      slice.forEach((_line, index) => markReturned(input.path, start + index));
       return {
         isError: false,
         text: slice.map((line, index) => `${start + index}: ${line}`).join("\n") || "(no lines in that range)",
@@ -144,7 +154,7 @@ export function createTools({ root, fileList, releaseNotes }) {
           const haystack = input.ignore_case ? line.toLowerCase() : line;
           if (haystack.includes(needle) && matches.length < MAX_MATCHES) {
             matches.push(`${target}:${index + 1}: ${line}`);
-            returnedPaths.add(target);
+            markReturned(target, index + 1);
           }
         });
       }
@@ -163,7 +173,7 @@ export function createTools({ root, fileList, releaseNotes }) {
 
   return {
     definitions: TOOL_DEFINITIONS,
-    returnedPaths,
+    returnedLines,
     /**
      * @param {string} name
      * @param {any} input

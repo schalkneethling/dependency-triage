@@ -34,7 +34,7 @@ import {
   FORCED_CHOICE_CAPS,
   GITHUB_TOKEN_ENV,
   LOOP_CAPS,
-  MAX_EXCHANGES,
+  EXPECTED_TOKEN_LIFETIME_MS,
   MAX_REFRESH_WAIT_MS,
   MAX_RETRY_WAIT_MS,
   MODELS,
@@ -109,16 +109,49 @@ export function planCost(steps) {
  * @param {"full" | "refusal"} mode
  */
 export function worstCaseDurationMs(steps, mode) {
-  let total = MAX_EXCHANGES[mode] * 2 * WIF_REQUEST_TIMEOUT_MS;
+  let total = maxExchanges(steps, mode) * 2 * WIF_REQUEST_TIMEOUT_MS;
   for (const step of steps) {
-    const attempts = step.caps.maxRequests * step.repeat * step.models.length;
-    // Every request counts toward the cap, so at most maxRequests - 1 of them
-    // follow a retry wait.
-    const waits = step.caps.maxRetries > 0 ? (step.caps.maxRequests - 1) * step.repeat * step.models.length : 0;
-    total += attempts * REQUEST_TIMEOUT_MS + waits * MAX_RETRY_WAIT_MS;
+    total += stepRequestsMs(step);
     if (step.name === "refresh") total += MAX_REFRESH_WAIT_MS;
   }
   return total;
+}
+
+/**
+ * The longest one step's requests can take: every attempt runs to its
+ * timeout, and every retry waits the longest allowed.
+ * @param {(typeof STEPS)[number]} step
+ */
+function stepRequestsMs(step) {
+  const attempts = step.caps.maxRequests * step.repeat * step.models.length;
+  // Every request counts toward the cap, so at most maxRequests - 1 of them
+  // follow a retry wait.
+  const waits = step.caps.maxRetries > 0 ? (step.caps.maxRequests - 1) * step.repeat * step.models.length : 0;
+  return attempts * REQUEST_TIMEOUT_MS + waits * MAX_RETRY_WAIT_MS;
+}
+
+/**
+ * The cap on GitHub JWT requests and on exchanges, which are counted the same
+ * way. Refusal mode needs one. A full run needs the initial exchange, one
+ * proactive refresh for every stretch of the token's useful life (its
+ * expected lifetime less the refresh margin) the steps before the refresh
+ * step can run, and the refresh step's own exchange. Each proactive refresh
+ * adds its own worst-case time, so the count grows until it settles.
+ * @param {typeof STEPS} steps
+ * @param {"full" | "refusal"} mode
+ */
+export function maxExchanges(steps, mode) {
+  if (mode === "refusal") return 1;
+  const beforeRefreshMs = steps.filter((step) => step.name !== "refresh").reduce((sum, step) => sum + stepRequestsMs(step), 0);
+  const usefulLifeMs = EXPECTED_TOKEN_LIFETIME_MS - REFRESH_MARGIN_MS;
+  let proactive = 0;
+  for (;;) {
+    const next = Math.floor((beforeRefreshMs + proactive * 2 * WIF_REQUEST_TIMEOUT_MS) / usefulLifeMs);
+    if (next <= proactive) break;
+    proactive = next;
+  }
+  const refreshStep = steps.some((step) => step.name === "refresh") ? 1 : 0;
+  return 1 + proactive + refreshStep;
 }
 
 function firstLoopBody(model) {
@@ -141,7 +174,7 @@ function printPlan(steps, { mode, baseUrl, recordDir, showBody, log }) {
   const { rows, perModel, total } = planCost(steps);
   log(`Issue 3 probe, mode ${mode}. Target: ${baseUrl}. Recordings: ${recordDir}`);
   log(
-    `Authentication: Workload Identity Federation. At most ${MAX_EXCHANGES[mode]} GitHub JWT request(s) and ${MAX_EXCHANGES[mode]} exchange(s), ` +
+    `Authentication: Workload Identity Federation. At most ${maxExchanges(steps, mode)} GitHub JWT request(s) and ${maxExchanges(steps, mode)} exchange(s), ` +
       "both free. No token is printed or recorded; the JWT's claims are, without its signature.",
   );
   log(`Worst-case duration: ${Math.ceil(worstCaseDurationMs(steps, mode) / 60_000)} minutes.`);
@@ -265,7 +298,7 @@ export async function main(argv, { env = process.env, log = console.log, clientO
     baseUrl,
     recorder,
     log: safeLog,
-    maxExchanges: MAX_EXCHANGES[mode],
+    maxExchanges: maxExchanges(steps, mode),
     sdkBetaHeaders: values["sdk-beta-headers"],
     fetchImpl: clientOptions.fetchImpl,
     now,

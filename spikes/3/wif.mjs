@@ -179,6 +179,10 @@ export function createWifAuth({ env, baseUrl, recorder, log, maxExchanges, sdkBe
    * @param {string} purpose  for example `initial` or `refresh`
    */
   async function fetchGitHubJwt(purpose) {
+    // Checked before the request, so a failed fetch counts toward the cap too.
+    if (jwtFetches >= maxExchanges) {
+      return { ok: false, error: `GitHub JWT request cap of ${maxExchanges} reached` };
+    }
     jwtFetches += 1;
     const url = `${requestUrl}&audience=${WIF_AUDIENCE}`;
     const headers = { authorization: `Bearer ${requestToken}` };

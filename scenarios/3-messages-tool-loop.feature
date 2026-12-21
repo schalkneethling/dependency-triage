@@ -53,6 +53,19 @@ Feature: Messages API tool loop and structured findings on Haiku 5.5 and Sonnet 
       | without retry-after     | a jittered exponential backoff |
 
   @stub
+  Scenario: A retry-after longer than the wait limit ends the retries
+    Given the stub answers the first request with a 429 with retry-after "180"
+    When the probe runs the loop
+    Then the probe sends no retry
+    And the loop reports the 429, with the reason the retry was skipped
+
+  @stub
+  Scenario: A finding may cite only lines a tool returned
+    Given the tools returned lines 10 to 20 of src/session-store.js and line 1 of src/workarounds/strip-proto.js
+    When the final answer cites src/session-store.js at line 999999, or a workaround at line 4 of src/workarounds/strip-proto.js
+    Then validation drops that finding and names the unreturned path and line
+
+  @stub
   Scenario: The caps stop the loop before it overspends
     Given the stub always answers with another tool call
     When the probe runs the loop

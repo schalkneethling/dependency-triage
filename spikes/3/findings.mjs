@@ -71,14 +71,17 @@ export const FINDINGS_FORMAT = { type: "json_schema", schema: FINDINGS_SCHEMA };
 
 /**
  * Parses and checks the final answer. Rules from the plan (section 3.5): the
- * itemId must be one that was sent, each evidence path must be one a tool
- * returned in this loop, and an `impacts` verdict with no evidence is
+ * itemId must be one that was sent, each evidence entry and the workaround
+ * must cite a path and line a tool returned in this loop (the system prompt's
+ * "Cite only files and lines that a tool returned"), and an `impacts` verdict with no evidence is
  * downgraded to `unable-to-determine`. A finding that fails is dropped with
  * its reason.
  * @param {string} text  the concatenated text blocks of the final response
- * @param {{ itemIds: string[], returnedPaths: Set<string> }} context
+ * @param {{ itemIds: string[], returnedLines: Map<string, Set<number>> }} context
  */
-export function validateFindings(text, { itemIds, returnedPaths }) {
+export function validateFindings(text, { itemIds, returnedLines }) {
+  /** @param {{ path: string, line: number }} citation */
+  const unreturned = (citation) => !returnedLines.get(citation.path)?.has(citation.line);
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -97,9 +100,10 @@ export function validateFindings(text, { itemIds, returnedPaths }) {
       dropped.push({ finding, reason: problem });
       continue;
     }
-    const unreturned = finding.evidence.filter((entry) => !returnedPaths.has(entry.path));
-    if (unreturned.length > 0) {
-      dropped.push({ finding, reason: `evidence path not returned by a tool: ${unreturned.map((entry) => entry.path).join(", ")}` });
+    const citations = finding.workaround === null ? finding.evidence : [...finding.evidence, finding.workaround];
+    const notReturned = citations.filter(unreturned);
+    if (notReturned.length > 0) {
+      dropped.push({ finding, reason: `cites a line no tool returned: ${notReturned.map((entry) => `${entry.path}:${entry.line}`).join(", ")}` });
       continue;
     }
     if (finding.impact === "impacts" && finding.evidence.length === 0) {
