@@ -1,0 +1,56 @@
+{
+  "label": "exchange",
+  "sequence": 1,
+  "recordedAt": "2026-12-21T17:07:04.803Z",
+  "request": {
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/oauth/token",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "assertion": "[REDACTED: GitHub JWT]",
+      "federation_rule_id": "[REDACTED]",
+      "organization_id": "[REDACTED]",
+      "service_account_id": "[REDACTED]",
+      "workspace_id": "[REDACTED]"
+    }
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "cache-control": "no-store",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "a6d87b2209b523fc-LAX",
+      "connection": "keep-alive",
+      "content-encoding": "br",
+      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+      "content-type": "application/json",
+      "date": "Mon, 21 Dec 2026 17:07:04 GMT",
+      "pragma": "no-cache",
+      "request-id": "req_011CiFEiv386mVK1zGTYPSKT",
+      "server": "cloudflare",
+      "server-timing": "x-originResponse;dur=78",
+      "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+      "transfer-encoding": "chunked",
+      "vary": "Accept-Encoding",
+      "x-robots-tag": "none"
+    },
+    "body": {
+      "type": "error",
+      "error": {
+        "type": "authentication_error",
+        "message": "Authentication failed"
+      },
+      "request_id": "req_011CiFEiv386mVK1zGTYPSKT"
+    }
+  },
+  "meta": {
+    "purpose": "initial",
+    "accessToken": {
+      "present": false
+    },
+    "retryAfterPresent": false
+  }
+}

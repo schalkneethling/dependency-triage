@@ -1,0 +1,59 @@
+{
+  "label": "exchange",
+  "sequence": 1,
+  "recordedAt": "2026-12-21T16:54:46.667Z",
+  "request": {
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/oauth/token",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "assertion": "[REDACTED: GitHub JWT]",
+      "federation_rule_id": "[REDACTED]",
+      "organization_id": "[REDACTED]",
+      "service_account_id": "[REDACTED]",
+      "workspace_id": "[REDACTED]"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "a6d8691c3accc078-SEA",
+      "connection": "keep-alive",
+      "content-encoding": "br",
+      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+      "content-type": "application/json",
+      "date": "Mon, 21 Dec 2026 16:54:46 GMT",
+      "pragma": "no-cache",
+      "request-id": "req_011CiFDnVuYXc11tyCxBo8xx",
+      "server": "cloudflare",
+      "server-timing": "x-originResponse;dur=150",
+      "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+      "transfer-encoding": "chunked",
+      "vary": "Accept-Encoding",
+      "x-robots-tag": "none"
+    },
+    "body": {
+      "access_token": "[REDACTED: access token]",
+      "expires_in": 598,
+      "next_challenge": "",
+      "next_challenge_expires_in": 0,
+      "scope": "workspace:inference",
+      "token_type": "Bearer",
+      "workspace_id": "[REDACTED]"
+    }
+  },
+  "meta": {
+    "purpose": "initial",
+    "accessToken": {
+      "present": true,
+      "startsWithExpectedPrefix": true,
+      "length": 108
+    },
+    "retryAfterPresent": false
+  }
+}

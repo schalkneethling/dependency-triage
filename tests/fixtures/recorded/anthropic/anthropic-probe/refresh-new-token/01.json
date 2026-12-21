@@ -1,0 +1,102 @@
+{
+  "label": "refresh-new-token",
+  "sequence": 1,
+  "recordedAt": "2026-12-21T17:05:46.206Z",
+  "request": {
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages",
+    "headers": {
+      "anthropic-version": "2026-10-21",
+      "content-type": "application/json",
+      "authorization": "[REDACTED]"
+    },
+    "body": {
+      "model": "claude-haiku-5-5",
+      "max_tokens": 16,
+      "messages": [
+        {
+          "role": "user",
+          "content": "ping"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "accept-encoding": "gzip, identity",
+      "anthropic-organization-id": "[REDACTED]",
+      "anthropic-ratelimit-input-tokens-limit": "10000000",
+      "anthropic-ratelimit-input-tokens-remaining": "10000000",
+      "anthropic-ratelimit-input-tokens-reset": "2026-12-21T17:05:46Z",
+      "anthropic-ratelimit-output-tokens-limit": "2000000",
+      "anthropic-ratelimit-output-tokens-remaining": "2000000",
+      "anthropic-ratelimit-output-tokens-reset": "2026-12-21T17:05:46Z",
+      "anthropic-ratelimit-requests-limit": "13000",
+      "anthropic-ratelimit-requests-remaining": "12999",
+      "anthropic-ratelimit-requests-reset": "2026-12-21T17:05:45Z",
+      "anthropic-ratelimit-tokens-limit": "12000000",
+      "anthropic-ratelimit-tokens-remaining": "12000000",
+      "anthropic-ratelimit-tokens-reset": "2026-12-21T17:05:46Z",
+      "anthropic-workspace-id": "[REDACTED]",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "a6d87932ed72e2d9-SEA",
+      "connection": "keep-alive",
+      "content-encoding": "br",
+      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+      "content-type": "application/json",
+      "date": "Mon, 21 Dec 2026 17:05:46 GMT",
+      "request-id": "req_011CiFEd5R1WVpuUJ4AsHejV",
+      "server": "cloudflare",
+      "server-timing": "x-originResponse;dur=716",
+      "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+      "traceresponse": "00-f2c77bbc5f9c11b285758f52f8c25f94-1160f5592ecf8225-01",
+      "transfer-encoding": "chunked",
+      "vary": "Accept-Encoding",
+      "x-robots-tag": "none"
+    },
+    "body": {
+      "model": "claude-haiku-5-5",
+      "id": "msg_011CiFEd66SaSdMX36fcr6hV",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "Pong! How can I help you today?"
+        }
+      ],
+      "container": null,
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        },
+        "output_tokens": 13,
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "diagnostics": null
+    }
+  },
+  "meta": {
+    "retryAfterPresent": false,
+    "budget": {
+      "billable": true,
+      "requests": 1,
+      "inputTokens": 10,
+      "outputTokens": 13,
+      "ceilingExceeded": false
+    }
+  }
+}

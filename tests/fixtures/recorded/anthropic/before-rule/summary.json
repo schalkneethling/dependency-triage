@@ -1,0 +1,81 @@
+{
+  "ranAt": "2026-12-21T12:48:59.044Z",
+  "mode": "full",
+  "baseUrl": "https://api.anthropic.com",
+  "sdkBetaHeaders": false,
+  "steps": {},
+  "exchange": {
+    "ok": false,
+    "stage": "exchange",
+    "status": 400,
+    "accessToken": {
+      "present": false
+    },
+    "expiresIn": null,
+    "tokenType": null,
+    "scope": null,
+    "error": {
+      "error": {
+        "message": "Request validation failed",
+        "reason": "federation_rule_id: does not have prefix `fdrl_`",
+        "type": "invalid_request_error"
+      },
+      "request_id": "req_011CiEu3TYs2Za4zteghG2wu",
+      "type": "error"
+    },
+    "retryAfterPresent": false,
+    "retryAfter": null,
+    "requestId": "req_011CiEu3TYs2Za4zteghG2wu",
+    "claims": {
+      "actor": "schalkneethling",
+      "actor_id": "10350960",
+      "aud": "https://api.anthropic.com",
+      "base_ref": "",
+      "check_run_id": "156785551470",
+      "event_name": "workflow_dispatch",
+      "exp": 1797857639,
+      "head_ref": "",
+      "iat": 1797857339,
+      "iss": "https://token.actions.githubusercontent.com",
+      "job_workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/anthropic-probe.yml@refs/heads/main",
+      "job_workflow_sha": "16ef5df3a0caef4f77e39375c74618120f4b9c8e",
+      "jti": "198c1584-0f17-47d8-a409-cb7bbe082851",
+      "nbf": 1797857039,
+      "ref": "refs/heads/main",
+      "ref_protected": "false",
+      "ref_type": "branch",
+      "repository": "schalkneethling/dt-spike-1",
+      "repository_id": "1504708485",
+      "repository_owner": "schalkneethling",
+      "repository_owner_id": "10350960",
+      "repository_visibility": "public",
+      "run_attempt": "1",
+      "run_id": "50804161575",
+      "run_number": "1",
+      "runner_environment": "github-hosted",
+      "sha": "16ef5df3a0caef4f77e39375c74618120f4b9c8e",
+      "sub": "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main",
+      "workflow": "Anthropic probe",
+      "workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/anthropic-probe.yml@refs/heads/main",
+      "workflow_sha": "16ef5df3a0caef4f77e39375c74618120f4b9c8e"
+    },
+    "ruleMatch": {
+      "subject_prefix": "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main",
+      "audience": "https://api.anthropic.com",
+      "claims": {
+        "repository_id": "1504708485",
+        "repository_owner_id": "10350960",
+        "workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/anthropic-probe.yml@refs/heads/main",
+        "ref": "refs/heads/main",
+        "runner_environment": "github-hosted"
+      },
+      "condition": "claims.event_name in [\"workflow_dispatch\"]"
+    },
+    "ruleWarnings": []
+  },
+  "stoppedEarly": "authentication failed at the exchange stage; no Messages request was sent",
+  "authCounts": {
+    "jwtFetches": 1,
+    "exchanges": 1
+  }
+}
