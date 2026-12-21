@@ -93,6 +93,18 @@ Feature: Review a Dependabot pull request once per state, and only when every ch
     And the reason names the check that has not finished
 
   @test
+  Scenario Outline: Checks that cannot be read stop a run that an event started
+    Given GitHub refuses the request for the <list>
+    When a workflow_run or check_run event arrives
+    Then the run exits 1, "reviewed" is "false", and the job summary gives the cause
+    But when a workflow_dispatch run starts, it reviews with "readiness" "unknown"
+
+    Examples:
+      | list            |
+      | check runs      |
+      | commit statuses |
+
+  @test
   Scenario: The same state is reviewed once
     Given a comment by github-actions[bot] holds the head commit and the digest of its check states
     When another event for the head commit arrives

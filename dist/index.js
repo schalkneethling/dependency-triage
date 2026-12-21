@@ -452,7 +452,10 @@ async function review({ env, fetch }) {
 		for (const error of errors) fail("Configuration error", error);
 		for (const warning of warnings) summary.push(`Configuration warning: ${codeSpan(warning)}`);
 		const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
-		if (checks === null) summary.push(`The checks could not be read: ${codeSpan(messageOf(error))}`);
+		if (checks === null) {
+			if (trigger.kind !== "manual") throw new Error(`the checks could not be read: ${messageOf(error)}`);
+			summary.push(`The checks could not be read: ${codeSpan(messageOf(error))}`);
+		}
 		if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) return skip("checks-pending");
 		if (isAlreadyReviewed(await github.comments(number), head.sha, checks)) return skip("already-reviewed");
 		const result = readiness(checks);

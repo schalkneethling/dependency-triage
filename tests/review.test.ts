@@ -345,19 +345,33 @@ describe("whether every check has finished", () => {
     });
   });
 
-  test.each(["checkRuns", "statuses"])("%s that cannot be read make it unknown", async (list) => {
-    const result = await runAction({
-      ...workflowRun(SHA),
+  describe.each(["checkRuns", "statuses"])("%s that cannot be read", (list) => {
+    const unreadable = {
       config: '{"requiredChecks":["build"]}',
       routes: routes({ [list]: new Reply({ status: 403 }) }),
+    };
+
+    test("fail a run that an event started, because a check could still be running", async () => {
+      for (const trigger of [workflowRun(SHA), checkRunEvent(SHA)]) {
+        const result = await runAction({ ...trigger, ...unreadable });
+        expect(result.exitCode).toBe(1);
+        expect(result.outputs).toEqual({ readiness: "", reviewed: "false", "skipped-reason": "" });
+        expect(result.summary).toContain("checks could not be read");
+        expect(result.summary).toContain("answered 403");
+      }
     });
-    expect(result.outputs).toEqual({
-      readiness: "unknown",
-      reviewed: "true",
-      "skipped-reason": "",
+
+    test("make a manual run review with readiness unknown", async () => {
+      const result = await runAction({ ...manual, ...unreadable });
+      expect(result.exitCode).toBe(0);
+      expect(result.outputs).toEqual({
+        readiness: "unknown",
+        reviewed: "true",
+        "skipped-reason": "",
+      });
+      expect(result.summary).toContain("checks could not be read");
+      expect(result.summary).toContain("answered 403");
     });
-    expect(result.summary).toContain("checks could not be read");
-    expect(result.summary).toContain("answered 403");
   });
 });
 

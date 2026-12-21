@@ -98,6 +98,8 @@ A cancelled check does not count when the same workflow ran again for the same e
 
 The mixed case is `not ready` because a failure is already a fact and a check that is still running cannot undo it, as the owner decided on 2026-12-15. Because the Action waits for every check, the mixed case appears only on a manual run. A name in `requiredChecks` that has not reported counts as pending.
 
+When the check list cannot be read, a run started by an event fails and does not review, as the owner decided on 2026-12-21, because a check could still be running. A missing permission then shows as a failed run. The cost is that a GitHub outage also fails the run, and the pull request waits for its next event or a manual run. Only a manual run reviews with `unknown` in this case, because it does not wait for the checks.
+
 ## Decision 5: Providers sit behind two adapter interfaces
 
 SubQ and Anthropic each sit behind an interface, so another model or provider can be added later without touching the review logic.

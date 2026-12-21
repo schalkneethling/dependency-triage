@@ -70,6 +70,10 @@ export async function review({
 
     const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
     if (checks === null) {
+      // An event starts a review only when every check has finished, and nothing shows that here.
+      if (trigger.kind !== "manual") {
+        throw new Error(`the checks could not be read: ${messageOf(error)}`);
+      }
       summary.push(`The checks could not be read: ${codeSpan(messageOf(error))}`);
     }
     if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) {
