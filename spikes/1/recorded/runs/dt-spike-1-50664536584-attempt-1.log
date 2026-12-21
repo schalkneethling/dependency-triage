@@ -1,0 +1,335 @@
+oidc-claims	UNKNOWN STEP	﻿2026-12-20T18:40:24.9092757Z Current runner version: '2.338.2'
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9132531Z ##[group]Runner Image Provisioner
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9134142Z Hosted Compute Agent
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9134898Z Version: 20261207.648
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9135582Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9136691Z Build Date: 2026-12-07T12:11:09Z
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9138115Z Worker ID: {2c1a8434-53f3-4dd9-910d-8ee38ef41f57}
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9138930Z Region: centralus
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9139508Z Cloud: Azure
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9140444Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9143618Z ##[group]Operating System
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9144690Z Ubuntu
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9145686Z 26.04.1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9146311Z LTS
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9146842Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9147669Z ##[group]Runner Image
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9148753Z Image: ubuntu-26.04
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9150080Z Version: 20261214.36.1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9152111Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9154164Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9155383Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9157189Z ##[group]GITHUB_TOKEN Permissions
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9161052Z Contents: read
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9161913Z Metadata: read
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9162482Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9166082Z Secret source: Actions
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9167131Z Cache mode: write
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9168291Z Prepare workflow directory
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9690016Z Prepare all required actions
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:24.9805121Z Getting action download info
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.3275960Z Download action repository 'actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8' (SHA:08c6903cd8c0fde910a37f88322edcfb5dd907a8)
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.4599423Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.6104569Z Complete job name: oidc-claims
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7029368Z ##[group]Run actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7031444Z with:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7032359Z   persist-credentials: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7033571Z   repository: schalkneethling/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7039526Z   token: ***
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7040207Z   ssh-strict: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7041095Z   ssh-user: git
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7041698Z   clean: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7042337Z   sparse-checkout-cone-mode: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7043011Z   fetch-depth: 1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7043599Z   fetch-tags: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7044229Z   show-progress: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7044828Z   lfs: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7045437Z   submodules: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7046123Z   set-safe-directory: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.7047255Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8240958Z Syncing repository: schalkneethling/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8244216Z ##[group]Getting Git version info
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8245910Z Working directory is '/home/runner/work/dt-spike-1/dt-spike-1'
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8247903Z [command]/usr/bin/git version
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8248970Z git version 2.56.1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8255959Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8269360Z Temporarily overriding HOME='/home/runner/work/_temp/5a1bfeba-40d5-4364-a4cf-680c78dd6034' before making global git config changes
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8273352Z Adding repository directory to the temporary git global config as a safe directory
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8276456Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8337956Z Deleting the contents of '/home/runner/work/dt-spike-1/dt-spike-1'
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8341176Z ##[group]Initializing the repository
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.8346753Z [command]/usr/bin/git init /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9124927Z hint: Using 'master' as the name for the initial branch. This default branch name
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9128422Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9131130Z hint: to use in all of your new repositories, which will suppress this warning,
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9132970Z hint: call:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9133847Z hint:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9135176Z hint: 	git config --global init.defaultBranch <name>
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9136501Z hint:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9137636Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9139636Z hint: 'development'. The just-created branch can be renamed via this command:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9141309Z hint:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9142590Z hint: 	git branch -m <name>
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9143763Z hint:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9145064Z hint: Disable this message with "git config set advice.defaultBranchName false"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9147288Z Initialized empty Git repository in /home/runner/work/dt-spike-1/dt-spike-1/.git/
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9154569Z [command]/usr/bin/git remote add origin https://github.com/schalkneethling/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9215485Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9217089Z ##[group]Disabling automatic garbage collection
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9218452Z [command]/usr/bin/git config --local gc.auto 0
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9253865Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9254952Z ##[group]Setting up auth
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9262914Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9296492Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9659391Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9691825Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9914662Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9951928Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9953628Z ##[group]Fetching the repository
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:25.9962908Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +38a14f5e8d91d75c21caa9eccf93874f789d11cc:refs/remotes/origin/main
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.2922241Z From https://github.com/schalkneethling/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.2923785Z  * [new ref]         38a14f5e8d91d75c21caa9eccf93874f789d11cc -> origin/main
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.2927005Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.2927923Z ##[group]Determining the checkout info
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.2929605Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.2937201Z [command]/usr/bin/git sparse-checkout disable
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.2989448Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3018301Z ##[group]Checking out the ref
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3023211Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3085381Z Switched to a new branch 'main'
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3089444Z branch 'main' set up to track 'origin/main'.
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3095015Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3167757Z [command]/usr/bin/git log -1 --format=%H
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3188730Z 38a14f5e8d91d75c21caa9eccf93874f789d11cc
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3200459Z ##[group]Removing auth
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3202238Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3229776Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3456935Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3476190Z http.https://github.com/.extraheader
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3483291Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3513514Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3729363Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3933340Z ##[group]Run node .github/scripts/oidc-claims.mjs --out oidc-claims.json || {
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3934698Z ^[[36;1mnode .github/scripts/oidc-claims.mjs --out oidc-claims.json || {^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3935648Z ^[[36;1m  code=$?^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3936363Z ^[[36;1m  echo "oidc-claims.mjs exited with code ${code}"^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3937168Z ^[[36;1m  exit "$code"^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3937720Z ^[[36;1m}^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3966029Z shell: /usr/bin/bash -e {0}
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.3966822Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8951495Z OIDC token for audience https://api.anthropic.com: succeeded
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8954162Z request host: run-actions-2-azure-eastus.actions.githubusercontent.com, HTTP 200
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8956779Z sub format: immutable (repo:OWNER@OWNER-ID/REPO@REPO-ID:CONTEXT)
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8958316Z rule inputs (JSON type in brackets):
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8960274Z   sub = "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8962501Z   aud = "https://api.anthropic.com" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8963896Z   ref = "refs/heads/main" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8965102Z   event_name = "push" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8967108Z   workflow_ref = "schalkneethling/dt-spike-1/.github/workflows/ci-a.yml@refs/heads/main" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8969207Z   repository_id = "1504708485" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8970470Z   repository_owner_id = "10350960" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8972114Z   runner_environment = "github-hosted" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8973614Z claims (signature dropped, token not printed):
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8974995Z {
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8975913Z   "actor": "schalkneethling",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8977073Z   "actor_id": "10350960",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8978285Z   "aud": "https://api.anthropic.com",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8979665Z   "base_ref": "",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8981126Z   "check_run_id": "156334591939",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8982637Z   "event_name": "push",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8984079Z   "exp": 1797792326,
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8985464Z   "head_ref": "",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8986761Z   "iat": 1797792026,
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8988344Z   "iss": "https://token.actions.githubusercontent.com",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8991217Z   "job_workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/ci-a.yml@refs/heads/main",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8993947Z   "job_workflow_sha": "38a14f5e8d91d75c21caa9eccf93874f789d11cc",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8995966Z   "jti": "523303e6-9672-4224-878b-3182eb0f5940",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8997846Z   "nbf": 1797791726,
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.8999193Z   "ref": "refs/heads/main",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9001022Z   "ref_protected": "false",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9002477Z   "ref_type": "branch",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9004657Z   "repository": "schalkneethling/dt-spike-1",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9006753Z   "repository_id": "1504708485",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9009055Z   "repository_owner": "schalkneethling",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9011388Z   "repository_owner_id": "10350960",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9013077Z   "repository_visibility": "public",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9014969Z   "run_attempt": "1",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9016357Z   "run_id": "50664536584",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9017714Z   "run_number": "1",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9019267Z   "runner_environment": "github-hosted",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9021497Z   "sha": "38a14f5e8d91d75c21caa9eccf93874f789d11cc",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9024261Z   "sub": "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9026799Z   "workflow": "CI A",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9028915Z   "workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/ci-a.yml@refs/heads/main",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9033554Z   "workflow_sha": "38a14f5e8d91d75c21caa9eccf93874f789d11cc"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9035249Z }
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9427052Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9428799Z with:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9429847Z   name: oidc-claims-ci-a-push-attempt-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9431313Z   path: oidc-claims.json
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9432379Z   if-no-files-found: warn
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9433493Z   compression-level: 6
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9434529Z   overwrite: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9435957Z   include-hidden-files: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9437126Z   archive: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:26.9438037Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.0842742Z With the provided path, there will be 1 file uploaded
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.0873099Z Artifact name is valid!
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.0875549Z Root directory input is valid!
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.3527955Z Uploading artifact: oidc-claims-ci-a-push-attempt-1.zip
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.3567999Z Beginning upload of artifact content to blob storage
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.5169502Z Uploaded bytes 982
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.5547289Z Finished uploading artifact content to blob storage!
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.5549945Z SHA256 digest of uploaded artifact is 2ec05cdfeeae1b74ff5eb7af3629a7eb09e71c74f3e8bd9893e91535cf0a6a3e
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.5553315Z Finalizing artifact upload
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.9575210Z Artifact oidc-claims-ci-a-push-attempt-1 successfully finalized. Artifact ID 17381986218
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.9580270Z Artifact oidc-claims-ci-a-push-attempt-1 has been successfully uploaded! Final size is 982 bytes. Artifact ID is 17381986218
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:27.9585742Z Artifact download URL: https://github.com/schalkneethling/dt-spike-1/actions/runs/50664536584/artifacts/17381986218
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.0490604Z Post job cleanup.
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.2495021Z [command]/usr/bin/git version
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.2532032Z git version 2.56.1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.2574781Z Temporarily overriding HOME='/home/runner/work/_temp/27b62e6c-7ff5-4c1e-9b63-b2381c713a3b' before making global git config changes
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.2578371Z Adding repository directory to the temporary git global config as a safe directory
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.2582252Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.2621276Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.2656603Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.2930376Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.2967194Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:40:28.3439267Z Cleaning up orphan processes
+check	UNKNOWN STEP	﻿2026-12-20T18:40:25.1777550Z Current runner version: '2.338.2'
+check	UNKNOWN STEP	2026-12-20T18:40:25.1802008Z ##[group]Runner Image Provisioner
+check	UNKNOWN STEP	2026-12-20T18:40:25.1802866Z Hosted Compute Agent
+check	UNKNOWN STEP	2026-12-20T18:40:25.1803550Z Version: 20261207.648
+check	UNKNOWN STEP	2026-12-20T18:40:25.1804232Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+check	UNKNOWN STEP	2026-12-20T18:40:25.1805004Z Build Date: 2026-12-07T12:11:09Z
+check	UNKNOWN STEP	2026-12-20T18:40:25.1805770Z Worker ID: {e712bede-f2b8-4d08-b8f5-0642e5ced49f}
+check	UNKNOWN STEP	2026-12-20T18:40:25.1806494Z Region: centralus
+check	UNKNOWN STEP	2026-12-20T18:40:25.1807107Z Cloud: Azure
+check	UNKNOWN STEP	2026-12-20T18:40:25.1807685Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:25.1809583Z ##[group]Operating System
+check	UNKNOWN STEP	2026-12-20T18:40:25.1810304Z Ubuntu
+check	UNKNOWN STEP	2026-12-20T18:40:25.1810830Z 26.04.1
+check	UNKNOWN STEP	2026-12-20T18:40:25.1811394Z LTS
+check	UNKNOWN STEP	2026-12-20T18:40:25.1811910Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:25.1812449Z ##[group]Runner Image
+check	UNKNOWN STEP	2026-12-20T18:40:25.1813192Z Image: ubuntu-26.04
+check	UNKNOWN STEP	2026-12-20T18:40:25.1813761Z Version: 20261214.36.1
+check	UNKNOWN STEP	2026-12-20T18:40:25.1815138Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+check	UNKNOWN STEP	2026-12-20T18:40:25.1817148Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+check	UNKNOWN STEP	2026-12-20T18:40:25.1818513Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:25.1819759Z ##[group]GITHUB_TOKEN Permissions
+check	UNKNOWN STEP	2026-12-20T18:40:25.1821945Z Contents: read
+check	UNKNOWN STEP	2026-12-20T18:40:25.1822553Z Metadata: read
+check	UNKNOWN STEP	2026-12-20T18:40:25.1823233Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:25.1825304Z Secret source: Actions
+check	UNKNOWN STEP	2026-12-20T18:40:25.1826308Z Cache mode: write
+check	UNKNOWN STEP	2026-12-20T18:40:25.1827382Z Prepare workflow directory
+check	UNKNOWN STEP	2026-12-20T18:40:25.2165096Z Prepare all required actions
+check	UNKNOWN STEP	2026-12-20T18:40:25.2239925Z Getting action download info
+check	UNKNOWN STEP	2026-12-20T18:40:25.5261794Z Download action repository 'actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8' (SHA:08c6903cd8c0fde910a37f88322edcfb5dd907a8)
+check	UNKNOWN STEP	2026-12-20T18:40:25.7527327Z Complete job name: check
+check	UNKNOWN STEP	2026-12-20T18:40:25.8509849Z ##[group]Run actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+check	UNKNOWN STEP	2026-12-20T18:40:25.8510938Z with:
+check	UNKNOWN STEP	2026-12-20T18:40:25.8511427Z   persist-credentials: false
+check	UNKNOWN STEP	2026-12-20T18:40:25.8512019Z   repository: schalkneethling/dt-spike-1
+check	UNKNOWN STEP	2026-12-20T18:40:25.8516060Z   token: ***
+check	UNKNOWN STEP	2026-12-20T18:40:25.8516507Z   ssh-strict: true
+check	UNKNOWN STEP	2026-12-20T18:40:25.8516960Z   ssh-user: git
+check	UNKNOWN STEP	2026-12-20T18:40:25.8517394Z   clean: true
+check	UNKNOWN STEP	2026-12-20T18:40:25.8517850Z   sparse-checkout-cone-mode: true
+check	UNKNOWN STEP	2026-12-20T18:40:25.8518548Z   fetch-depth: 1
+check	UNKNOWN STEP	2026-12-20T18:40:25.8519095Z   fetch-tags: false
+check	UNKNOWN STEP	2026-12-20T18:40:25.8519644Z   show-progress: true
+check	UNKNOWN STEP	2026-12-20T18:40:25.8520111Z   lfs: false
+check	UNKNOWN STEP	2026-12-20T18:40:25.8520541Z   submodules: false
+check	UNKNOWN STEP	2026-12-20T18:40:25.8521002Z   set-safe-directory: true
+check	UNKNOWN STEP	2026-12-20T18:40:25.8521775Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:25.9566565Z Syncing repository: schalkneethling/dt-spike-1
+check	UNKNOWN STEP	2026-12-20T18:40:25.9569460Z ##[group]Getting Git version info
+check	UNKNOWN STEP	2026-12-20T18:40:25.9570743Z Working directory is '/home/runner/work/dt-spike-1/dt-spike-1'
+check	UNKNOWN STEP	2026-12-20T18:40:25.9572560Z [command]/usr/bin/git version
+check	UNKNOWN STEP	2026-12-20T18:40:25.9573498Z git version 2.56.1
+check	UNKNOWN STEP	2026-12-20T18:40:25.9579816Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:25.9589775Z Temporarily overriding HOME='/home/runner/work/_temp/c5c751f7-3ce6-44ed-9e0b-461cad7a74cc' before making global git config changes
+check	UNKNOWN STEP	2026-12-20T18:40:25.9592295Z Adding repository directory to the temporary git global config as a safe directory
+check	UNKNOWN STEP	2026-12-20T18:40:25.9595817Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+check	UNKNOWN STEP	2026-12-20T18:40:25.9658385Z Deleting the contents of '/home/runner/work/dt-spike-1/dt-spike-1'
+check	UNKNOWN STEP	2026-12-20T18:40:25.9663574Z ##[group]Initializing the repository
+check	UNKNOWN STEP	2026-12-20T18:40:25.9669049Z [command]/usr/bin/git init /home/runner/work/dt-spike-1/dt-spike-1
+check	UNKNOWN STEP	2026-12-20T18:40:25.9786272Z hint: Using 'master' as the name for the initial branch. This default branch name
+check	UNKNOWN STEP	2026-12-20T18:40:25.9788405Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+check	UNKNOWN STEP	2026-12-20T18:40:25.9790414Z hint: to use in all of your new repositories, which will suppress this warning,
+check	UNKNOWN STEP	2026-12-20T18:40:25.9792383Z hint: call:
+check	UNKNOWN STEP	2026-12-20T18:40:25.9793282Z hint:
+check	UNKNOWN STEP	2026-12-20T18:40:25.9794309Z hint: 	git config --global init.defaultBranch <name>
+check	UNKNOWN STEP	2026-12-20T18:40:25.9795536Z hint:
+check	UNKNOWN STEP	2026-12-20T18:40:25.9796767Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+check	UNKNOWN STEP	2026-12-20T18:40:25.9798738Z hint: 'development'. The just-created branch can be renamed via this command:
+check	UNKNOWN STEP	2026-12-20T18:40:25.9800209Z hint:
+check	UNKNOWN STEP	2026-12-20T18:40:25.9801127Z hint: 	git branch -m <name>
+check	UNKNOWN STEP	2026-12-20T18:40:25.9803191Z hint:
+check	UNKNOWN STEP	2026-12-20T18:40:25.9804454Z hint: Disable this message with "git config set advice.defaultBranchName false"
+check	UNKNOWN STEP	2026-12-20T18:40:25.9806464Z Initialized empty Git repository in /home/runner/work/dt-spike-1/dt-spike-1/.git/
+check	UNKNOWN STEP	2026-12-20T18:40:25.9810217Z [command]/usr/bin/git remote add origin https://github.com/schalkneethling/dt-spike-1
+check	UNKNOWN STEP	2026-12-20T18:40:25.9862632Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:25.9864035Z ##[group]Disabling automatic garbage collection
+check	UNKNOWN STEP	2026-12-20T18:40:25.9877350Z [command]/usr/bin/git config --local gc.auto 0
+check	UNKNOWN STEP	2026-12-20T18:40:25.9909808Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:25.9911221Z ##[group]Setting up auth
+check	UNKNOWN STEP	2026-12-20T18:40:25.9917537Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+check	UNKNOWN STEP	2026-12-20T18:40:25.9975234Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+check	UNKNOWN STEP	2026-12-20T18:40:26.0435866Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+check	UNKNOWN STEP	2026-12-20T18:40:26.0474650Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+check	UNKNOWN STEP	2026-12-20T18:40:26.0758316Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+check	UNKNOWN STEP	2026-12-20T18:40:26.0799135Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:26.0800614Z ##[group]Fetching the repository
+check	UNKNOWN STEP	2026-12-20T18:40:26.0810564Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +38a14f5e8d91d75c21caa9eccf93874f789d11cc:refs/remotes/origin/main
+check	UNKNOWN STEP	2026-12-20T18:40:26.3689279Z From https://github.com/schalkneethling/dt-spike-1
+check	UNKNOWN STEP	2026-12-20T18:40:26.3690839Z  * [new ref]         38a14f5e8d91d75c21caa9eccf93874f789d11cc -> origin/main
+check	UNKNOWN STEP	2026-12-20T18:40:26.3695832Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:26.3696919Z ##[group]Determining the checkout info
+check	UNKNOWN STEP	2026-12-20T18:40:26.3698897Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:26.3704689Z [command]/usr/bin/git sparse-checkout disable
+check	UNKNOWN STEP	2026-12-20T18:40:26.3760984Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+check	UNKNOWN STEP	2026-12-20T18:40:26.3793497Z ##[group]Checking out the ref
+check	UNKNOWN STEP	2026-12-20T18:40:26.3797323Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+check	UNKNOWN STEP	2026-12-20T18:40:26.3873445Z Switched to a new branch 'main'
+check	UNKNOWN STEP	2026-12-20T18:40:26.3878609Z branch 'main' set up to track 'origin/main'.
+check	UNKNOWN STEP	2026-12-20T18:40:26.3884384Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:26.3931890Z [command]/usr/bin/git log -1 --format=%H
+check	UNKNOWN STEP	2026-12-20T18:40:26.3983868Z 38a14f5e8d91d75c21caa9eccf93874f789d11cc
+check	UNKNOWN STEP	2026-12-20T18:40:26.3993118Z ##[group]Removing auth
+check	UNKNOWN STEP	2026-12-20T18:40:26.3997556Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+check	UNKNOWN STEP	2026-12-20T18:40:26.4029998Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+check	UNKNOWN STEP	2026-12-20T18:40:26.4304199Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+check	UNKNOWN STEP	2026-12-20T18:40:26.4327275Z http.https://github.com/.extraheader
+check	UNKNOWN STEP	2026-12-20T18:40:26.4336207Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+check	UNKNOWN STEP	2026-12-20T18:40:26.4369926Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+check	UNKNOWN STEP	2026-12-20T18:40:26.4635917Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:26.4855812Z ##[group]Run case "${PROBE:-}" in
+check	UNKNOWN STEP	2026-12-20T18:40:26.4856504Z ^[[36;1mcase "${PROBE:-}" in^[[0m
+check	UNKNOWN STEP	2026-12-20T18:40:26.4857079Z ^[[36;1m  actions*) store="actions" ;;^[[0m
+check	UNKNOWN STEP	2026-12-20T18:40:26.4857720Z ^[[36;1m  dependabot*) store="dependabot" ;;^[[0m
+check	UNKNOWN STEP	2026-12-20T18:40:26.4858690Z ^[[36;1m  environment*) store="environment" ;;^[[0m
+check	UNKNOWN STEP	2026-12-20T18:40:26.4859334Z ^[[36;1m  "") store="none (empty value)" ;;^[[0m
+check	UNKNOWN STEP	2026-12-20T18:40:26.4859956Z ^[[36;1m  *) store="unrecognized prefix" ;;^[[0m
+check	UNKNOWN STEP	2026-12-20T18:40:26.4860525Z ^[[36;1mesac^[[0m
+check	UNKNOWN STEP	2026-12-20T18:40:26.4861128Z ^[[36;1mecho "event=${EVENT_NAME} actor=${ACTOR} PROBE store=${store}"^[[0m
+check	UNKNOWN STEP	2026-12-20T18:40:26.4901818Z shell: /usr/bin/bash -e {0}
+check	UNKNOWN STEP	2026-12-20T18:40:26.4902357Z env:
+check	UNKNOWN STEP	2026-12-20T18:40:26.4902861Z   PROBE: ***
+check	UNKNOWN STEP	2026-12-20T18:40:26.4903307Z   EVENT_NAME: push
+check	UNKNOWN STEP	2026-12-20T18:40:26.4903797Z   ACTOR: schalkneethling
+check	UNKNOWN STEP	2026-12-20T18:40:26.4904272Z ##[endgroup]
+check	UNKNOWN STEP	2026-12-20T18:40:26.4982621Z event=push actor=schalkneethling PROBE store=actions
+check	UNKNOWN STEP	2026-12-20T18:40:26.5124313Z Post job cleanup.
+check	UNKNOWN STEP	2026-12-20T18:40:26.5999014Z [command]/usr/bin/git version
+check	UNKNOWN STEP	2026-12-20T18:40:26.6044477Z git version 2.56.1
+check	UNKNOWN STEP	2026-12-20T18:40:26.6086167Z Temporarily overriding HOME='/home/runner/work/_temp/fc5769cb-d9e8-40f9-b24e-5d2ed39a07c7' before making global git config changes
+check	UNKNOWN STEP	2026-12-20T18:40:26.6089394Z Adding repository directory to the temporary git global config as a safe directory
+check	UNKNOWN STEP	2026-12-20T18:40:26.6092161Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+check	UNKNOWN STEP	2026-12-20T18:40:26.6135888Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+check	UNKNOWN STEP	2026-12-20T18:40:26.6173846Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+check	UNKNOWN STEP	2026-12-20T18:40:26.6573726Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+check	UNKNOWN STEP	2026-12-20T18:40:26.6592069Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+check	UNKNOWN STEP	2026-12-20T18:40:26.7084394Z Cleaning up orphan processes

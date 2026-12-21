@@ -1,0 +1,1249 @@
+dependabot-gate	UNKNOWN STEP	﻿2026-12-20T18:48:29.7398347Z Current runner version: '2.338.2'
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7420043Z ##[group]Runner Image Provisioner
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7420906Z Hosted Compute Agent
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7421571Z Version: 20261207.648
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7422097Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7422682Z Build Date: 2026-12-07T12:11:09Z
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7423307Z Worker ID: {1717cdb6-63fe-4d56-bcdc-8e6d28ccfc7c}
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7423909Z Region: westus2
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7424386Z Cloud: Azure
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7424838Z ##[endgroup]
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7425931Z ##[group]Operating System
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7426493Z Ubuntu
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7426948Z 26.04.1
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7427351Z LTS
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7427840Z ##[endgroup]
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7428512Z ##[group]Runner Image
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7429079Z Image: ubuntu-26.04
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7429570Z Version: 20261214.36.1
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7430611Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7431949Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7432779Z ##[endgroup]
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7433602Z ##[group]GITHUB_TOKEN Permissions
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7435398Z Metadata: read
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7435889Z ##[endgroup]
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7437530Z Secret source: Actions
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7438380Z Cache mode: read
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7438968Z Prepare workflow directory
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7743349Z Prepare all required actions
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.7804802Z Complete job name: dependabot-gate
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.8644552Z ##[group]Run echo "selected workflow=${WORKFLOW} head_branch=${HEAD_BRANCH} event=${TRIGGER_EVENT} run_attempt=${RUN_ATTEMPT}"
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:29.8645890Z ^[[36;1mecho "selected workflow=${WORKFLOW} head_branch=${HEAD_BRANCH} event=${TRIGGER_EVENT} run_attempt=${RUN_ATTEMPT}"^[[0m
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.0934381Z shell: /usr/bin/bash -e {0}
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.0935129Z env:
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.0937815Z   PROBE_CALL_FUNCTION: call() {
+dependabot-gate	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+dependabot-gate	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+dependabot-gate	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+dependabot-gate	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+dependabot-gate	UNKNOWN STEP	  local status
+dependabot-gate	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+dependabot-gate	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+dependabot-gate	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+dependabot-gate	UNKNOWN STEP	}
+dependabot-gate	UNKNOWN STEP	
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.0944262Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+dependabot-gate	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+dependabot-gate	UNKNOWN STEP	  if [ -z "$pr" ]; then
+dependabot-gate	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+dependabot-gate	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+dependabot-gate	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+dependabot-gate	UNKNOWN STEP	  fi
+dependabot-gate	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+dependabot-gate	UNKNOWN STEP	  echo "pull request #${pr}"
+dependabot-gate	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+dependabot-gate	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+dependabot-gate	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+dependabot-gate	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+dependabot-gate	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+dependabot-gate	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+dependabot-gate	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+dependabot-gate	UNKNOWN STEP	}
+dependabot-gate	UNKNOWN STEP	
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.0948703Z   WORKFLOW: CI B
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.0949179Z   HEAD_BRANCH: dependabot/github_actions/actions/checkout-7.0.1
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.0949745Z   TRIGGER_EVENT: pull_request
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.0950156Z   RUN_ATTEMPT: 1
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.0950761Z ##[endgroup]
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.1108717Z selected workflow=CI B head_branch=dependabot/github_actions/actions/checkout-7.0.1 event=pull_request run_attempt=1
+dependabot-gate	UNKNOWN STEP	2026-12-20T18:48:30.1237113Z Cleaning up orphan processes
+observe	UNKNOWN STEP	﻿2026-12-20T18:48:31.0016207Z Current runner version: '2.338.2'
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0040478Z ##[group]Runner Image Provisioner
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0041428Z Hosted Compute Agent
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0042112Z Version: 20261207.648
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0042769Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0043569Z Build Date: 2026-12-07T12:11:09Z
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0044244Z Worker ID: {81494d23-1af0-442a-8951-1608af3af5b0}
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0044946Z Region: westus2
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0045532Z Cloud: Azure
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0046098Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0048002Z ##[group]Operating System
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0048628Z Ubuntu
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0049167Z 26.04.1
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0049722Z LTS
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0050238Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0050807Z ##[group]Runner Image
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0051454Z Image: ubuntu-26.04
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0052024Z Version: 20261214.36.1
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0053316Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0054786Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0055711Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0057271Z ##[group]GITHUB_TOKEN Permissions
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0059376Z Contents: read
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0059966Z Metadata: read
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0060588Z Packages: read
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0061117Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0063196Z Secret source: Actions
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0064102Z Cache mode: read
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0064819Z Prepare workflow directory
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0448828Z Prepare all required actions
+observe	UNKNOWN STEP	2026-12-20T18:48:31.0535252Z Complete job name: observe
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1514365Z ##[group]Run echo "event_name=${EVENT_NAME} actor=${ACTOR} triggering_actor=${TRIGGERING_ACTOR} ref=${REF} sha=${SHA}"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1515964Z ^[[36;1mecho "event_name=${EVENT_NAME} actor=${ACTOR} triggering_actor=${TRIGGERING_ACTOR} ref=${REF} sha=${SHA}"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1517613Z ^[[36;1mcase "$EVENT_NAME" in^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1518411Z ^[[36;1m  workflow_run)^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1519392Z ^[[36;1m    jq '.workflow_run | {id, name, event, status, conclusion, run_attempt, head_branch, head_sha,^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1520537Z ^[[36;1m      actor: .actor.login, triggering_actor: .triggering_actor.login,^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1521756Z ^[[36;1m      pull_requests: [.pull_requests[] | {number, head_ref: .head.ref, head_sha: .head.sha, base_ref: .base.ref}],^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1522841Z ^[[36;1m      html_url}' "$GITHUB_EVENT_PATH"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1523510Z ^[[36;1m    ;;^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1524064Z ^[[36;1m  status)^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1525167Z ^[[36;1m    jq '{sha, state, context, description, target_url, branches: [.branches[].name], sender: .sender.login}' "$GITHUB_EVENT_PATH"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1526314Z ^[[36;1m    ;;^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1527080Z ^[[36;1m  check_run)^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1527863Z ^[[36;1m    jq '.check_run | {name, status, conclusion, head_sha, app: .app.slug,^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1529014Z ^[[36;1m      check_suite_app: .check_suite.app.slug, check_suite_head_branch: .check_suite.head_branch,^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1530197Z ^[[36;1m      pull_requests: [.pull_requests[] | .number]}' "$GITHUB_EVENT_PATH"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1531033Z ^[[36;1m    ;;^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1531591Z ^[[36;1m  *)^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1532223Z ^[[36;1m    echo "No event-specific fields for ${EVENT_NAME}."^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1532981Z ^[[36;1m    ;;^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.1533503Z ^[[36;1mesac^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2007402Z shell: /usr/bin/bash -e {0}
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2008508Z env:
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2012586Z   PROBE_CALL_FUNCTION: call() {
+observe	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+observe	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	UNKNOWN STEP	  local status
+observe	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+observe	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2021602Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then
+observe	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	UNKNOWN STEP	  fi
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	UNKNOWN STEP	  echo "pull request #${pr}"
+observe	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+observe	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2028012Z   EVENT_NAME: workflow_run
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2028617Z   ACTOR: dependabot[bot]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2029228Z   TRIGGERING_ACTOR: dependabot[bot]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2029887Z   REF: refs/heads/main
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2030523Z   SHA: ad7b671347ae1aca864be3ff3796f20b9fbc8b35
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2031348Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2233388Z event_name=workflow_run actor=dependabot[bot] triggering_actor=dependabot[bot] ref=refs/heads/main sha=ad7b671347ae1aca864be3ff3796f20b9fbc8b35
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2241095Z {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2242113Z   "id": 50665241024,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2242951Z   "name": "CI B",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2243744Z   "event": "pull_request",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2244621Z   "status": "completed",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2245482Z   "conclusion": "success",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2246363Z   "run_attempt": 1,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2247625Z   "head_branch": "dependabot/github_actions/actions/checkout-7.0.1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2248976Z   "head_sha": "1ff656fc224b05355077ace787015251f0c4443e",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2250082Z   "actor": "dependabot[bot]",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2250986Z   "triggering_actor": "dependabot[bot]",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2251945Z   "pull_requests": [
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2252820Z     {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2253647Z       "number": 1,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2254716Z       "head_ref": "dependabot/github_actions/actions/checkout-7.0.1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2255892Z       "head_sha": "1ff656fc224b05355077ace787015251f0c4443e",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2257201Z       "base_ref": "main"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2258154Z     }
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2258826Z   ],
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2259635Z   "html_url": "https://github.com/schalkneethling/dt-spike-1/actions/runs/50665241024"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2260526Z }
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2387462Z ##[group]Run echo "::group::event payload"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2388291Z ^[[36;1mecho "::group::event payload"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2389028Z ^[[36;1mjq . "$GITHUB_EVENT_PATH"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2389654Z ^[[36;1mecho "::endgroup::"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2413202Z shell: /usr/bin/bash -e {0}
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2413923Z env:
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2417544Z   PROBE_CALL_FUNCTION: call() {
+observe	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+observe	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	UNKNOWN STEP	  local status
+observe	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+observe	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2426182Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then
+observe	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	UNKNOWN STEP	  fi
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	UNKNOWN STEP	  echo "pull request #${pr}"
+observe	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+observe	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2432465Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2496880Z ##[group]event payload
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2519133Z {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2520057Z   "action": "completed",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2520928Z   "repository": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2521741Z     "allow_forking": true,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2523178Z     "archive_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/{archive_format}{/ref}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2524503Z     "archived": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2525395Z     "assignees_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/assignees{/user}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2527174Z     "blobs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/blobs{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2528959Z     "branches_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/branches{/branch}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2531158Z     "clone_url": "https://github.com/schalkneethling/dt-spike-1.git",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2532334Z     "collaborators_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/collaborators{/collaborator}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2533653Z     "comments_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/comments{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2534803Z     "commits_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/commits{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2535984Z     "compare_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/compare/{base}...{head}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2537556Z     "contents_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/contents/{+path}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2538746Z     "contributors_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/contributors",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2539695Z     "created_at": "2026-12-20T18:39:43Z",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2540347Z     "default_branch": "main",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2541476Z     "deployments_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/deployments",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2542532Z     "description": "Throwaway: dependency-triage spike #1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2543250Z     "disabled": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2544065Z     "downloads_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/downloads",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2545148Z     "events_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/events",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2545982Z     "fork": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2546656Z     "forks": 0,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2547381Z     "forks_count": 0,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2548126Z     "forks_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/forks",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2549251Z     "full_name": "schalkneethling/dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2550194Z     "git_commits_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/commits{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2551397Z     "git_refs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/refs{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2552697Z     "git_tags_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/tags{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2553711Z     "git_url": "git://github.com/schalkneethling/dt-spike-1.git",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2554451Z     "has_discussions": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2555015Z     "has_downloads": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2555653Z     "has_issues": true,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2556183Z     "has_pages": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2556917Z     "has_projects": true,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2557478Z     "has_pull_requests": true,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2558023Z     "has_wiki": true,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2558570Z     "homepage": null,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2559349Z     "hooks_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/hooks",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2560273Z     "html_url": "https://github.com/schalkneethling/dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2560975Z     "id": 1504708485,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2561482Z     "is_template": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2562418Z     "issue_comment_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues/comments{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2563716Z     "issue_events_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues/events{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2564888Z     "issues_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2565951Z     "keys_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/keys{/key_id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2567230Z     "labels_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/labels{/name}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2568261Z     "language": "TypeScript",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2569096Z     "languages_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/languages",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2569939Z     "license": null,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2570651Z     "merges_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/merges",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2571720Z     "milestones_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/milestones{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2572680Z     "mirror_url": null,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2573247Z     "name": "dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2573802Z     "node_id": "R_kgDOWbAHhQ",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2574793Z     "notifications_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/notifications{?since,all,participating}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2575846Z     "open_issues": 1,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2576770Z     "open_issues_count": 1,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2577367Z     "owner": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2578102Z       "avatar_url": "https://avatars.githubusercontent.com/u/10350960?v=4",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2579095Z       "events_url": "https://api.github.com/users/schalkneethling/events{/privacy}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2580104Z       "followers_url": "https://api.github.com/users/schalkneethling/followers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2581214Z       "following_url": "https://api.github.com/users/schalkneethling/following{/other_user}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2582270Z       "gists_url": "https://api.github.com/users/schalkneethling/gists{/gist_id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2583251Z       "gravatar_id": "",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2583977Z       "html_url": "https://github.com/schalkneethling",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2584675Z       "id": 10350960,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2585271Z       "login": "schalkneethling",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2585894Z       "node_id": "MDQ6VXNlcjEwMzUwOTYw",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2586986Z       "organizations_url": "https://api.github.com/users/schalkneethling/orgs",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2588127Z       "received_events_url": "https://api.github.com/users/schalkneethling/received_events",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2589153Z       "repos_url": "https://api.github.com/users/schalkneethling/repos",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2589951Z       "site_admin": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2590745Z       "starred_url": "https://api.github.com/users/schalkneethling/starred{/owner}{/repo}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2591833Z       "subscriptions_url": "https://api.github.com/users/schalkneethling/subscriptions",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2592824Z       "type": "User",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2593924Z       "url": "https://api.github.com/users/schalkneethling",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2594926Z       "user_view_type": "public"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2595539Z     },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2596042Z     "private": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2596841Z     "pull_request_creation_policy": "all",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2597770Z     "pulls_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/pulls{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2598665Z     "pushed_at": "2026-12-20T18:46:51Z",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2599510Z     "releases_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/releases{/id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2600366Z     "size": 0,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2600997Z     "ssh_url": "git@github.com:schalkneethling/dt-spike-1.git",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2601774Z     "stargazers_count": 0,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2602617Z     "stargazers_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/stargazers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2603745Z     "statuses_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/statuses/{sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2605267Z     "subscribers_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/subscribers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2606727Z     "subscription_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/subscription",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2607766Z     "svn_url": "https://github.com/schalkneethling/dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2608673Z     "tags_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/tags",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2609636Z     "teams_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/teams",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2610419Z     "topics": [],
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2611187Z     "trees_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/trees{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2612070Z     "updated_at": "2026-12-20T18:40:14Z",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2612829Z     "url": "https://api.github.com/repos/schalkneethling/dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2613571Z     "visibility": "public",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2614124Z     "watchers": 0,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2614671Z     "watchers_count": 0,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2615230Z     "web_commit_signoff_required": false
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2615878Z   },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2616338Z   "sender": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2617140Z     "avatar_url": "https://avatars.githubusercontent.com/in/29110?v=4",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2618159Z     "events_url": "https://api.github.com/users/dependabot%5Bbot%5D/events{/privacy}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2619242Z     "followers_url": "https://api.github.com/users/dependabot%5Bbot%5D/followers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2620478Z     "following_url": "https://api.github.com/users/dependabot%5Bbot%5D/following{/other_user}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2621670Z     "gists_url": "https://api.github.com/users/dependabot%5Bbot%5D/gists{/gist_id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2622523Z     "gravatar_id": "",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2623185Z     "html_url": "https://github.com/apps/dependabot",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2623878Z     "id": 49699333,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2624452Z     "login": "dependabot[bot]",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2625289Z     "node_id": "MDM6Qm90NDk2OTkzMzM=",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2626165Z     "organizations_url": "https://api.github.com/users/dependabot%5Bbot%5D/orgs",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2627697Z     "received_events_url": "https://api.github.com/users/dependabot%5Bbot%5D/received_events",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2628760Z     "repos_url": "https://api.github.com/users/dependabot%5Bbot%5D/repos",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2629609Z     "site_admin": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2630562Z     "starred_url": "https://api.github.com/users/dependabot%5Bbot%5D/starred{/owner}{/repo}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2631902Z     "subscriptions_url": "https://api.github.com/users/dependabot%5Bbot%5D/subscriptions",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2632886Z     "type": "Bot",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2633918Z     "url": "https://api.github.com/users/dependabot%5Bbot%5D",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2634773Z     "user_view_type": "public"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2635368Z   },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2635952Z   "workflow": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2637047Z     "badge_url": "https://github.com/schalkneethling/dt-spike-1/workflows/CI%20B/badge.svg",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2637957Z     "created_at": "2026-12-20T18:40:11.000Z",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2639137Z     "html_url": "https://github.com/schalkneethling/dt-spike-1/blob/main/.github/workflows/ci-b.yml",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2640146Z     "id": 461653097,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2640760Z     "name": "CI B",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2641303Z     "node_id": "W_kwDOWbAHhc4bhERp",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2641924Z     "path": ".github/workflows/ci-b.yml",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2642574Z     "state": "active",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2643135Z     "updated_at": "2026-12-20T18:40:11.000Z",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2644069Z     "url": "https://api.github.com/repos/schalkneethling/dt-spike-1/actions/workflows/461653097"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2645003Z   },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2645461Z   "workflow_run": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2646010Z     "actor": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2646995Z       "avatar_url": "https://avatars.githubusercontent.com/in/29110?v=4",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2648158Z       "events_url": "https://api.github.com/users/dependabot%5Bbot%5D/events{/privacy}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2649541Z       "followers_url": "https://api.github.com/users/dependabot%5Bbot%5D/followers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2650801Z       "following_url": "https://api.github.com/users/dependabot%5Bbot%5D/following{/other_user}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2651918Z       "gists_url": "https://api.github.com/users/dependabot%5Bbot%5D/gists{/gist_id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2652764Z       "gravatar_id": "",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2653531Z       "html_url": "https://github.com/apps/dependabot",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2654216Z       "id": 49699333,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2654812Z       "login": "dependabot[bot]",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2655429Z       "node_id": "MDM6Qm90NDk2OTkzMzM=",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2656656Z       "organizations_url": "https://api.github.com/users/dependabot%5Bbot%5D/orgs",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2657844Z       "received_events_url": "https://api.github.com/users/dependabot%5Bbot%5D/received_events",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2658889Z       "repos_url": "https://api.github.com/users/dependabot%5Bbot%5D/repos",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2659714Z       "site_admin": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2660553Z       "starred_url": "https://api.github.com/users/dependabot%5Bbot%5D/starred{/owner}{/repo}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2661729Z       "subscriptions_url": "https://api.github.com/users/dependabot%5Bbot%5D/subscriptions",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2662597Z       "type": "Bot",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2663233Z       "url": "https://api.github.com/users/dependabot%5Bbot%5D",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2663954Z       "user_view_type": "public"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2664661Z     },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2665596Z     "artifacts_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/actions/runs/50665241024/artifacts",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2667251Z     "cancel_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/actions/runs/50665241024/cancel",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2668262Z     "check_suite_id": 136904293821,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2669184Z     "check_suite_node_id": "CS_kwDOWbAHhc8AAAAf4CG9vQ",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2670311Z     "check_suite_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/check-suites/136904293821",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2671309Z     "conclusion": "success",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2671924Z     "created_at": "2026-12-20T18:46:57Z",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2672652Z     "display_title": "Bump actions/checkout from 5.0.0 to 7.0.1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2673400Z     "event": "pull_request",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2674155Z     "head_branch": "dependabot/github_actions/actions/checkout-7.0.1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2674919Z     "head_commit": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2675521Z       "author": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2676160Z         "email": "49699333+dependabot[bot]@users.noreply.github.com",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2677304Z         "name": "dependabot[bot]"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2677919Z       },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2678388Z       "committer": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2678968Z         "email": "noreply@github.com",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2679689Z         "name": "GitHub"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2680258Z       },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2680796Z       "id": "1ff656fc224b05355077ace787015251f0c4443e",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2684542Z       "message": "Bump actions/checkout from 5.0.0 to 7.0.1\n\nBumps [actions/checkout](https://github.com/actions/checkout) from 5.0.0 to 7.0.1.\n- [Release notes](https://github.com/actions/checkout/releases)\n- [Changelog](https://github.com/actions/checkout/blob/main/CHANGELOG.md)\n- [Commits](https://github.com/actions/checkout/compare/v5...3d3c42e5aac5ba805825da76410c181273ba90b1)\n\n---\nupdated-dependencies:\n- dependency-name: actions/checkout\n  dependency-version: 7.0.1\n  dependency-type: direct:production\n  update-type: version-update:semver-major\n...\n\nSigned-off-by: dependabot[bot] <support@github.com>",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2688455Z       "timestamp": "2026-12-20T18:46:51Z",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2689137Z       "tree_id": "4c62042ba08247adcedceb9634893df21cdfaa3c"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2689847Z     },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2690530Z     "head_repository": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2691562Z       "archive_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/{archive_format}{/ref}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2692967Z       "assignees_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/assignees{/user}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2694571Z       "blobs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/blobs{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2695765Z       "branches_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/branches{/branch}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2697211Z       "collaborators_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/collaborators{/collaborator}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2698470Z       "comments_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/comments{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2700118Z       "commits_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/commits{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2701364Z       "compare_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/compare/{base}...{head}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2702685Z       "contents_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/contents/{+path}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2703908Z       "contributors_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/contributors",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2705075Z       "deployments_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/deployments",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2706074Z       "description": "Throwaway: dependency-triage spike #1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2707244Z       "downloads_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/downloads",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2708348Z       "events_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/events",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2709177Z       "fork": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2709893Z       "forks_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/forks",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2710778Z       "full_name": "schalkneethling/dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2711878Z       "git_commits_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/commits{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2713081Z       "git_refs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/refs{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2714196Z       "git_tags_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/tags{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2715256Z       "hooks_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/hooks",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2716206Z       "html_url": "https://github.com/schalkneethling/dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2717304Z       "id": 1504708485,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2718251Z       "issue_comment_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues/comments{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2719553Z       "issue_events_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues/events{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2720766Z       "issues_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2721992Z       "keys_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/keys{/key_id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2723107Z       "labels_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/labels{/name}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2724240Z       "languages_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/languages",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2725309Z       "merges_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/merges",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2726574Z       "milestones_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/milestones{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2727647Z       "name": "dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2728214Z       "node_id": "R_kgDOWbAHhQ",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2729274Z       "notifications_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/notifications{?since,all,participating}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2730339Z       "owner": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2731030Z         "avatar_url": "https://avatars.githubusercontent.com/u/10350960?v=4",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2732075Z         "events_url": "https://api.github.com/users/schalkneethling/events{/privacy}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2733102Z         "followers_url": "https://api.github.com/users/schalkneethling/followers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2734196Z         "following_url": "https://api.github.com/users/schalkneethling/following{/other_user}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2735359Z         "gists_url": "https://api.github.com/users/schalkneethling/gists{/gist_id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2736196Z         "gravatar_id": "",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2737045Z         "html_url": "https://github.com/schalkneethling",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2737760Z         "id": 10350960,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2738345Z         "login": "schalkneethling",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2739022Z         "node_id": "MDQ6VXNlcjEwMzUwOTYw",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2739872Z         "organizations_url": "https://api.github.com/users/schalkneethling/orgs",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2741082Z         "received_events_url": "https://api.github.com/users/schalkneethling/received_events",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2742141Z         "repos_url": "https://api.github.com/users/schalkneethling/repos",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2742947Z         "site_admin": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2743748Z         "starred_url": "https://api.github.com/users/schalkneethling/starred{/owner}{/repo}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2744838Z         "subscriptions_url": "https://api.github.com/users/schalkneethling/subscriptions",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2745735Z         "type": "User",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2746366Z         "url": "https://api.github.com/users/schalkneethling",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2747404Z         "user_view_type": "public"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2747990Z       },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2748483Z       "private": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2749316Z       "pulls_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/pulls{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2750428Z       "releases_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/releases{/id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2751728Z       "stargazers_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/stargazers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2752870Z       "statuses_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/statuses/{sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2754031Z       "subscribers_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/subscribers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2755200Z       "subscription_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/subscription",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2756286Z       "tags_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/tags",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2757596Z       "teams_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/teams",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2758675Z       "trees_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/trees{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2759699Z       "url": "https://api.github.com/repos/schalkneethling/dt-spike-1"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2760455Z     },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2761017Z     "head_sha": "1ff656fc224b05355077ace787015251f0c4443e",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2762075Z     "html_url": "https://github.com/schalkneethling/dt-spike-1/actions/runs/50665241024",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2762957Z     "id": 50665241024,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2763814Z     "jobs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/actions/runs/50665241024/jobs",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2765079Z     "logs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/actions/runs/50665241024/logs",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2766007Z     "name": "CI B",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2766851Z     "node_id": "WFR_kwLOWbAHhc8AAAALy-I5wA",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2767580Z     "path": ".github/workflows/ci-b.yml",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2768227Z     "previous_attempt_url": null,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2768847Z     "pull_requests": [
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2769377Z       {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2769864Z         "base": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2770436Z           "ref": "main",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2770969Z           "repo": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2771502Z             "id": 1504708485,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2772066Z             "name": "dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2772788Z             "url": "https://api.github.com/repos/schalkneethling/dt-spike-1"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2773645Z           },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2774247Z           "sha": "ad7b671347ae1aca864be3ff3796f20b9fbc8b35"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2774909Z         },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2775374Z         "head": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2775991Z           "ref": "dependabot/github_actions/actions/checkout-7.0.1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2776807Z           "repo": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2777299Z             "id": 1504708485,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2777923Z             "name": "dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2778631Z             "url": "https://api.github.com/repos/schalkneethling/dt-spike-1"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2779731Z           },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2780311Z           "sha": "1ff656fc224b05355077ace787015251f0c4443e"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2780934Z         },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2781443Z         "id": 5939366700,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2782011Z         "number": 1,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2782703Z         "url": "https://api.github.com/repos/schalkneethling/dt-spike-1/pulls/1"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2783486Z       }
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2783927Z     ],
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2784434Z     "referenced_workflows": [],
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2784989Z     "repository": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2785863Z       "archive_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/{archive_format}{/ref}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2787325Z       "assignees_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/assignees{/user}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2788423Z       "blobs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/blobs{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2789569Z       "branches_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/branches{/branch}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2790813Z       "collaborators_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/collaborators{/collaborator}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2792119Z       "comments_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/comments{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2793326Z       "commits_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/commits{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2794458Z       "compare_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/compare/{base}...{head}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2795639Z       "contents_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/contents/{+path}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2797047Z       "contributors_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/contributors",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2798242Z       "deployments_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/deployments",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2799205Z       "description": "Throwaway: dependency-triage spike #1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2800106Z       "downloads_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/downloads",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2801281Z       "events_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/events",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2802230Z       "fork": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2802941Z       "forks_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/forks",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2803773Z       "full_name": "schalkneethling/dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2804675Z       "git_commits_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/commits{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2805827Z       "git_refs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/refs{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2807173Z       "git_tags_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/tags{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2808226Z       "hooks_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/hooks",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2809223Z       "html_url": "https://github.com/schalkneethling/dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2810195Z       "id": 1504708485,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2811098Z       "issue_comment_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues/comments{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2812421Z       "issue_events_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues/events{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2813611Z       "issues_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2814670Z       "keys_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/keys{/key_id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2815804Z       "labels_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/labels{/name}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2817218Z       "languages_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/languages",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2818559Z       "merges_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/merges",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2819720Z       "milestones_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/milestones{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2820802Z       "name": "dt-spike-1",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2821572Z       "node_id": "R_kgDOWbAHhQ",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2822676Z       "notifications_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/notifications{?since,all,participating}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2823811Z       "owner": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2824516Z         "avatar_url": "https://avatars.githubusercontent.com/u/10350960?v=4",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2825511Z         "events_url": "https://api.github.com/users/schalkneethling/events{/privacy}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2826861Z         "followers_url": "https://api.github.com/users/schalkneethling/followers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2828002Z         "following_url": "https://api.github.com/users/schalkneethling/following{/other_user}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2829133Z         "gists_url": "https://api.github.com/users/schalkneethling/gists{/gist_id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2829970Z         "gravatar_id": "",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2830598Z         "html_url": "https://github.com/schalkneethling",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2831258Z         "id": 10350960,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2831834Z         "login": "schalkneethling",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2832494Z         "node_id": "MDQ6VXNlcjEwMzUwOTYw",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2833464Z         "organizations_url": "https://api.github.com/users/schalkneethling/orgs",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2834522Z         "received_events_url": "https://api.github.com/users/schalkneethling/received_events",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2835516Z         "repos_url": "https://api.github.com/users/schalkneethling/repos",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2836347Z         "site_admin": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2837422Z         "starred_url": "https://api.github.com/users/schalkneethling/starred{/owner}{/repo}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2838637Z         "subscriptions_url": "https://api.github.com/users/schalkneethling/subscriptions",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2839503Z         "type": "User",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2840111Z         "url": "https://api.github.com/users/schalkneethling",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2840878Z         "user_view_type": "public"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2841449Z       },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2841991Z       "private": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2842860Z       "pulls_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/pulls{/number}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2843953Z       "releases_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/releases{/id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2845135Z       "stargazers_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/stargazers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2846257Z       "statuses_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/statuses/{sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2847683Z       "subscribers_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/subscribers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2848839Z       "subscription_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/subscription",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2849890Z       "tags_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/tags",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2851009Z       "teams_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/teams",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2852049Z       "trees_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/trees{/sha}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2853080Z       "url": "https://api.github.com/repos/schalkneethling/dt-spike-1"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2853791Z     },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2854589Z     "rerun_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/actions/runs/50665241024/rerun",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2855534Z     "run_attempt": 1,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2856046Z     "run_number": 5,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2856855Z     "run_started_at": "2026-12-20T18:46:57Z",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2857590Z     "status": "completed",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2858159Z     "triggering_actor": {
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2858897Z       "avatar_url": "https://avatars.githubusercontent.com/in/29110?v=4",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2859893Z       "events_url": "https://api.github.com/users/dependabot%5Bbot%5D/events{/privacy}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2860935Z       "followers_url": "https://api.github.com/users/dependabot%5Bbot%5D/followers",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2862077Z       "following_url": "https://api.github.com/users/dependabot%5Bbot%5D/following{/other_user}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2863179Z       "gists_url": "https://api.github.com/users/dependabot%5Bbot%5D/gists{/gist_id}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2864040Z       "gravatar_id": "",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2864658Z       "html_url": "https://github.com/apps/dependabot",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2865332Z       "id": 49699333,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2865927Z       "login": "dependabot[bot]",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2866680Z       "node_id": "MDM6Qm90NDk2OTkzMzM=",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2867631Z       "organizations_url": "https://api.github.com/users/dependabot%5Bbot%5D/orgs",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2868750Z       "received_events_url": "https://api.github.com/users/dependabot%5Bbot%5D/received_events",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2869820Z       "repos_url": "https://api.github.com/users/dependabot%5Bbot%5D/repos",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2870640Z       "site_admin": false,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2871521Z       "starred_url": "https://api.github.com/users/dependabot%5Bbot%5D/starred{/owner}{/repo}",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2872824Z       "subscriptions_url": "https://api.github.com/users/dependabot%5Bbot%5D/subscriptions",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2873734Z       "type": "Bot",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2874378Z       "url": "https://api.github.com/users/dependabot%5Bbot%5D",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2875350Z       "user_view_type": "public"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2876024Z     },
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2876804Z     "updated_at": "2026-12-20T18:48:19Z",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2877831Z     "url": "https://api.github.com/repos/schalkneethling/dt-spike-1/actions/runs/50665241024",
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2878761Z     "workflow_id": 461653097,
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2879860Z     "workflow_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/actions/workflows/461653097"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2880842Z   }
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2881378Z }
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2882696Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2960133Z ##[group]Run echo "prefilter selected=${SELECTED} workflow=${WORKFLOW} head_branch=${HEAD_BRANCH} event=${TRIGGER_EVENT}"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2961837Z ^[[36;1mecho "prefilter selected=${SELECTED} workflow=${WORKFLOW} head_branch=${HEAD_BRANCH} event=${TRIGGER_EVENT}"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2987802Z shell: /usr/bin/bash -e {0}
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2988730Z env:
+observe	UNKNOWN STEP	2026-12-20T18:48:31.2992143Z   PROBE_CALL_FUNCTION: call() {
+observe	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+observe	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	UNKNOWN STEP	  local status
+observe	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+observe	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3000908Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then
+observe	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	UNKNOWN STEP	  fi
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	UNKNOWN STEP	  echo "pull request #${pr}"
+observe	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+observe	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3007528Z   SELECTED: true
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3008057Z   WORKFLOW: CI B
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3008693Z   HEAD_BRANCH: dependabot/github_actions/actions/checkout-7.0.1
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3009544Z   TRIGGER_EVENT: pull_request
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3010274Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3061517Z prefilter selected=true workflow=CI B head_branch=dependabot/github_actions/actions/checkout-7.0.1 event=pull_request
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3117946Z ##[group]Run case "${PROBE:-}" in
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3118579Z ^[[36;1mcase "${PROBE:-}" in^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3119284Z ^[[36;1m  actions*) store="actions" ;;^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3119962Z ^[[36;1m  dependabot*) store="dependabot" ;;^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3120688Z ^[[36;1m  environment*) store="environment" ;;^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3121377Z ^[[36;1m  "") store="none (empty value)" ;;^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3122026Z ^[[36;1m  *) store="unrecognized prefix" ;;^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3122740Z ^[[36;1mesac^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3123320Z ^[[36;1mecho "event=${EVENT_NAME} PROBE store=${store}"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3145404Z shell: /usr/bin/bash -e {0}
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3146121Z env:
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3149828Z   PROBE_CALL_FUNCTION: call() {
+observe	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+observe	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	UNKNOWN STEP	  local status
+observe	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+observe	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3158710Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then
+observe	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	UNKNOWN STEP	  fi
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	UNKNOWN STEP	  echo "pull request #${pr}"
+observe	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+observe	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3164840Z   PROBE: ***
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3165377Z   EVENT_NAME: workflow_run
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3165921Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3213758Z event=workflow_run PROBE store=actions
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3291498Z ##[group]Run eval "$PROBE_CALL_FUNCTION"
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3292650Z ^[[36;1meval "$PROBE_CALL_FUNCTION"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3293369Z ^[[36;1mecho "head commit: ${HEAD_SHA}"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3294289Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/${REPO}/commits/${HEAD_SHA}/check-runs?per_page=100"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3295826Z ^[[36;1mjq -r '"total_count=\(.total_count)", (.check_runs[]? | "check run: \(.name) status=\(.status) conclusion=\(.conclusion) app=\(.app.slug)")' body.json || cat body.json^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3297529Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/${REPO}/commits/${HEAD_SHA}/status"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3298886Z ^[[36;1mjq -r '"combined state=\(.state) total_count=\(.total_count)", (.statuses[]? | "status: \(.context) state=\(.state)")' body.json || cat body.json^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3300289Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/${REPO}/commits/${HEAD_SHA}/pulls"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3301522Z ^[[36;1mjq -r '.[]? | "pull request #\(.number) head=\(.head.ref) state=\(.state)"' body.json || cat body.json^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3322644Z shell: /usr/bin/bash -e {0}
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3323255Z env:
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3326597Z   PROBE_CALL_FUNCTION: call() {
+observe	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+observe	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	UNKNOWN STEP	  local status
+observe	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+observe	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3334630Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then
+observe	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	UNKNOWN STEP	  fi
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	UNKNOWN STEP	  echo "pull request #${pr}"
+observe	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+observe	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3360894Z   GH_TOKEN: ***
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3361466Z   REPO: schalkneethling/dt-spike-1
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3362357Z   HEAD_SHA: 1ff656fc224b05355077ace787015251f0c4443e
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3362996Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:31.3411553Z head commit: 1ff656fc224b05355077ace787015251f0c4443e
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7565345Z GET /repos/schalkneethling/dt-spike-1/commits/1ff656fc224b05355077ace787015251f0c4443e/check-runs?per_page=100 -> 200
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7577683Z x-accepted-github-permissions: checks=read
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7578609Z x-ratelimit-limit: 5000
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7579323Z x-ratelimit-resource: core
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7610212Z total_count=8
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7611641Z check run: CodeQL status=completed conclusion=success app=github-advanced-security
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7613495Z check run: CodeRabbit status=completed conclusion=skipped app=coderabbitai
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7615746Z check run: Socket Security: Pull Request Alerts status=completed conclusion=success app=socket-security
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7617686Z check run: check status=completed conclusion=success app=github-actions
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7618837Z check run: analyze status=completed conclusion=success app=github-actions
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7619999Z check run: oidc-claims status=completed conclusion=success app=github-actions
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7621169Z check run: slow-check status=completed conclusion=success app=github-actions
+observe	UNKNOWN STEP	2026-12-20T18:48:31.7622464Z check run: Socket Security: Project Report status=completed conclusion=success app=socket-security
+observe	UNKNOWN STEP	2026-12-20T18:48:31.9715292Z GET /repos/schalkneethling/dt-spike-1/commits/1ff656fc224b05355077ace787015251f0c4443e/status -> 200
+observe	UNKNOWN STEP	2026-12-20T18:48:31.9734713Z x-accepted-github-permissions: statuses=read
+observe	UNKNOWN STEP	2026-12-20T18:48:31.9737215Z x-ratelimit-limit: 5000
+observe	UNKNOWN STEP	2026-12-20T18:48:31.9738821Z x-ratelimit-resource: core
+observe	UNKNOWN STEP	2026-12-20T18:48:31.9758119Z combined state=pending total_count=0
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3075464Z GET /repos/schalkneethling/dt-spike-1/commits/1ff656fc224b05355077ace787015251f0c4443e/pulls -> 200
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3090060Z x-accepted-github-permissions: pull_requests=read
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3092076Z x-ratelimit-limit: 5000
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3093389Z x-ratelimit-resource: core
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3120528Z pull request #1 head=dependabot/github_actions/actions/checkout-7.0.1 state=open
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3249821Z ##[group]Run eval "$PROBE_CALL_FUNCTION"
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3251460Z ^[[36;1meval "$PROBE_CALL_FUNCTION"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3253395Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3255605Z ^[[36;1mjq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json^[[0m
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3283746Z shell: /usr/bin/bash -e {0}
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3285134Z env:
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3293719Z   PROBE_CALL_FUNCTION: call() {
+observe	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+observe	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	UNKNOWN STEP	  local status
+observe	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+observe	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3315562Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then
+observe	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	UNKNOWN STEP	  fi
+observe	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	UNKNOWN STEP	  echo "pull request #${pr}"
+observe	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+observe	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	UNKNOWN STEP	}
+observe	UNKNOWN STEP	
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3340641Z   GH_TOKEN: ***
+observe	UNKNOWN STEP	2026-12-20T18:48:32.3341767Z ##[endgroup]
+observe	UNKNOWN STEP	2026-12-20T18:48:32.5905055Z GET /repos/tauri-apps/tauri/releases?per_page=3 -> 200
+observe	UNKNOWN STEP	2026-12-20T18:48:32.5921133Z link: <https://api.github.com/repositories/196701619/releases?per_page=3&page=2>; rel="next", <https://api.github.com/repositories/196701619/releases?per_page=3&page=615>; rel="last"
+observe	UNKNOWN STEP	2026-12-20T18:48:32.5924737Z x-accepted-github-permissions: contents=read
+observe	UNKNOWN STEP	2026-12-20T18:48:32.5926354Z x-ratelimit-limit: 5000
+observe	UNKNOWN STEP	2026-12-20T18:48:32.5927920Z x-ratelimit-resource: core
+observe	UNKNOWN STEP	2026-12-20T18:48:32.5944743Z release: tauri-v3.0.0-alpha.7
+observe	UNKNOWN STEP	2026-12-20T18:48:32.5946184Z release: tauri-utils-v3.0.0-alpha.5
+observe	UNKNOWN STEP	2026-12-20T18:48:32.5948443Z release: tauri-runtime-wry-v3.0.0-alpha.7
+observe	UNKNOWN STEP	2026-12-20T18:48:32.6067964Z Cleaning up orphan processes
+oidc-claims	UNKNOWN STEP	﻿2026-12-20T18:48:43.8083013Z Current runner version: '2.338.2'
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8100423Z ##[group]Runner Image Provisioner
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8101089Z Hosted Compute Agent
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8101556Z Version: 20261207.648
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8102045Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8102585Z Build Date: 2026-12-07T12:11:09Z
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8103096Z Worker ID: {be40cbb6-9b75-43b0-b80a-b824fca4347d}
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8103705Z Region: us-west-2
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8104102Z Cloud: AWS
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8104500Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8105466Z ##[group]Operating System
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8105914Z Ubuntu
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8106288Z 26.04.1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8106640Z LTS
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8107044Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8107433Z ##[group]Runner Image
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8107903Z Image: ubuntu-26.04
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8108300Z Version: 20261214.36.1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8109212Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8110727Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8111492Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8112282Z ##[group]GITHUB_TOKEN Permissions
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8113879Z Contents: read
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8114283Z Metadata: read
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8114660Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8116137Z Secret source: Actions
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8116770Z Cache mode: read
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8117296Z Prepare workflow directory
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8380387Z Prepare all required actions
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:43.8430782Z Getting action download info
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:44.2796583Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.1535921Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.3730914Z Complete job name: oidc-claims
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4491092Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4493034Z with:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4493833Z   persist-credentials: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4494802Z   repository: schalkneethling/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4502215Z   token: ***
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4502987Z   ssh-strict: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4503840Z   ssh-user: git
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4504583Z   clean: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4505393Z   sparse-checkout-cone-mode: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4506332Z   fetch-depth: 1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4507159Z   fetch-tags: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4508230Z   show-progress: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4509294Z   lfs: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4510502Z   submodules: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4511588Z   set-safe-directory: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4512767Z   allow-unsafe-pr-checkout: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4514521Z env:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4520504Z   PROBE_CALL_FUNCTION: call() {
+oidc-claims	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+oidc-claims	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+oidc-claims	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+oidc-claims	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+oidc-claims	UNKNOWN STEP	  local status
+oidc-claims	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+oidc-claims	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+oidc-claims	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+oidc-claims	UNKNOWN STEP	}
+oidc-claims	UNKNOWN STEP	
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4536067Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+oidc-claims	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+oidc-claims	UNKNOWN STEP	  if [ -z "$pr" ]; then
+oidc-claims	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+oidc-claims	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+oidc-claims	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+oidc-claims	UNKNOWN STEP	  fi
+oidc-claims	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+oidc-claims	UNKNOWN STEP	  echo "pull request #${pr}"
+oidc-claims	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+oidc-claims	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+oidc-claims	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+oidc-claims	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+oidc-claims	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+oidc-claims	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+oidc-claims	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+oidc-claims	UNKNOWN STEP	}
+oidc-claims	UNKNOWN STEP	
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.4548134Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5538593Z Syncing repository: schalkneethling/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5541393Z ##[group]Getting Git version info
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5542673Z Working directory is '/home/runner/work/dt-spike-1/dt-spike-1'
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5544457Z [command]/usr/bin/git version
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5545360Z git version 2.56.1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5548204Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5553565Z Temporarily overriding HOME='/home/runner/work/_temp/929dd863-054d-4aab-8ee5-d16dd1cb1307' before making global git config changes
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5555895Z Adding repository directory to the temporary git global config as a safe directory
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5557795Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5560938Z Deleting the contents of '/home/runner/work/dt-spike-1/dt-spike-1'
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5563221Z ##[group]Determining repository object format
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5564840Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5566640Z ##[group]Initializing the repository
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.5567978Z [command]/usr/bin/git init /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6576125Z hint: Using 'master' as the name for the initial branch. This default branch name
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6578188Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6580432Z hint: to use in all of your new repositories, which will suppress this warning,
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6581756Z hint: call:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6582490Z hint:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6583411Z hint: 	git config --global init.defaultBranch <name>
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6584738Z hint:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6585896Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6587959Z hint: 'development'. The just-created branch can be renamed via this command:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6589470Z hint:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6590637Z hint: 	git branch -m <name>
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6591785Z hint:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6593179Z hint: Disable this message with "git config set advice.defaultBranchName false"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6595462Z Initialized empty Git repository in /home/runner/work/dt-spike-1/dt-spike-1/.git/
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6599284Z [command]/usr/bin/git remote add origin https://github.com/schalkneethling/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6643242Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6645950Z ##[group]Disabling automatic garbage collection
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6647823Z [command]/usr/bin/git config --local gc.auto 0
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6674938Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6676225Z ##[group]Setting up auth
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6677144Z Removing SSH command configuration
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6679688Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.6705319Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9071944Z Removing HTTP extra header
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9078137Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9106391Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9295914Z Removing includeIf entries pointing to credentials config files
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9298569Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9320981Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9495600Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9520013Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path /home/runner/work/_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9539387Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9560618Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9580213Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9596953Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9600774Z ##[group]Fetching the repository
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:45.9602944Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +ad7b671347ae1aca864be3ff3796f20b9fbc8b35:refs/remotes/origin/main
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3469903Z From https://github.com/schalkneethling/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3470692Z  * [new ref]         ad7b671347ae1aca864be3ff3796f20b9fbc8b35 -> origin/main
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3478843Z [command]/usr/bin/git branch --list --remote origin/main
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3499100Z   origin/main
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3504707Z [command]/usr/bin/git rev-parse refs/remotes/origin/main
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3520794Z ad7b671347ae1aca864be3ff3796f20b9fbc8b35
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3523152Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3523914Z ##[group]Determining the checkout info
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3524622Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3527562Z [command]/usr/bin/git sparse-checkout disable
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3564562Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3584179Z ##[group]Checking out the ref
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3586922Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3642797Z Switched to a new branch 'main'
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3647725Z branch 'main' set up to track 'origin/main'.
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3651797Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3683795Z [command]/usr/bin/git log -1 --format=%H
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3700785Z ad7b671347ae1aca864be3ff3796f20b9fbc8b35
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3710300Z ##[group]Removing auth
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3710692Z Removing SSH command configuration
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3711123Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3733009Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3911830Z Removing HTTP extra header
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3913809Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.3969028Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4141292Z Removing includeIf entries pointing to credentials config files
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4142919Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4158615Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4160078Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4160891Z includeif.gitdir:/github/workspace/.git.path
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4161632Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4164943Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4180490Z /home/runner/work/_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4187300Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-41c0a11b\-ee0d\-47fe\-b87a\-e9c7f4fe811d\.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4209213Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4224174Z /home/runner/work/_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4230418Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-41c0a11b\-ee0d\-47fe\-b87a\-e9c7f4fe811d\.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4252219Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4267779Z /github/runner_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4272634Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-41c0a11b\-ee0d\-47fe\-b87a\-e9c7f4fe811d\.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4293408Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4308499Z /github/runner_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4313466Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-41c0a11b\-ee0d\-47fe\-b87a\-e9c7f4fe811d\.config
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4334878Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4502949Z Removing credentials config '/home/runner/work/_temp/git-credentials-41c0a11b-ee0d-47fe-b87a-e9c7f4fe811d.config'
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4510726Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4655924Z ##[group]Run node .github/scripts/oidc-claims.mjs --out oidc-claims.json || {
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4656549Z ^[[36;1mnode .github/scripts/oidc-claims.mjs --out oidc-claims.json || {^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4657163Z ^[[36;1m  code=$?^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4657506Z ^[[36;1m  echo "oidc-claims.mjs exited with code ${code}"^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4657866Z ^[[36;1m  exit "$code"^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.4658217Z ^[[36;1m}^[[0m
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.8538794Z shell: /usr/bin/bash -e {0}
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.8539343Z env:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.8542473Z   PROBE_CALL_FUNCTION: call() {
+oidc-claims	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+oidc-claims	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+oidc-claims	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+oidc-claims	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+oidc-claims	UNKNOWN STEP	  local status
+oidc-claims	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+oidc-claims	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+oidc-claims	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+oidc-claims	UNKNOWN STEP	}
+oidc-claims	UNKNOWN STEP	
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.8546309Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+oidc-claims	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+oidc-claims	UNKNOWN STEP	  if [ -z "$pr" ]; then
+oidc-claims	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+oidc-claims	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+oidc-claims	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+oidc-claims	UNKNOWN STEP	  fi
+oidc-claims	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+oidc-claims	UNKNOWN STEP	  echo "pull request #${pr}"
+oidc-claims	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+oidc-claims	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+oidc-claims	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+oidc-claims	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+oidc-claims	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+oidc-claims	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+oidc-claims	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+oidc-claims	UNKNOWN STEP	}
+oidc-claims	UNKNOWN STEP	
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:46.8549254Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3384272Z OIDC token for audience https://api.anthropic.com: succeeded
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3386006Z request host: run-actions-3-azure-eastus.actions.githubusercontent.com, HTTP 200
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3386679Z sub format: immutable (repo:OWNER@OWNER-ID/REPO@REPO-ID:CONTEXT)
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3387195Z rule inputs (JSON type in brackets):
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3387767Z   sub = "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3388375Z   aud = "https://api.anthropic.com" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3388753Z   ref = "refs/heads/main" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3389157Z   event_name = "workflow_run" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3389980Z   workflow_ref = "schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3390583Z   repository_id = "1504708485" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3390994Z   repository_owner_id = "10350960" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3391425Z   runner_environment = "github-hosted" [string]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3391898Z claims (signature dropped, token not printed):
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3392301Z {
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3392644Z   "actor": "dependabot[bot]",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3393063Z   "actor_id": "49699333",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3393394Z   "aud": "https://api.anthropic.com",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3393768Z   "base_ref": "",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3394069Z   "check_run_id": "156337280491",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3394403Z   "event_name": "workflow_run",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3394798Z   "exp": 1797792828,
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3395147Z   "head_ref": "",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3395459Z   "iat": 1797792528,
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3395837Z   "iss": "https://token.actions.githubusercontent.com",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3396840Z   "job_workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3397554Z   "job_workflow_sha": "ad7b671347ae1aca864be3ff3796f20b9fbc8b35",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3397974Z   "jti": "7f5ec3d7-e2a2-4b1a-9fe1-102f55f29ce5",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3398313Z   "nbf": 1797792228,
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3398642Z   "ref": "refs/heads/main",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3399035Z   "ref_protected": "false",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3399471Z   "ref_type": "branch",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3399962Z   "repository": "schalkneethling/dt-spike-1",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3400320Z   "repository_id": "1504708485",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3400671Z   "repository_owner": "schalkneethling",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3401007Z   "repository_owner_id": "10350960",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3401399Z   "repository_visibility": "public",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3401719Z   "run_attempt": "1",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3401987Z   "run_id": "50665389231",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3402351Z   "run_number": "30",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3402683Z   "runner_environment": "github-hosted",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3403112Z   "sha": "ad7b671347ae1aca864be3ff3796f20b9fbc8b35",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3403620Z   "sub": "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3404060Z   "workflow": "Probe",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3404557Z   "workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main",
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3405186Z   "workflow_sha": "ad7b671347ae1aca864be3ff3796f20b9fbc8b35"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3405509Z }
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3526669Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3527072Z with:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3527344Z   name: oidc-claims-probe-workflow_run-attempt-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3527640Z   path: oidc-claims.json
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3527898Z   if-no-files-found: warn
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3528161Z   compression-level: 6
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3528416Z   overwrite: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3528668Z   include-hidden-files: false
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3528919Z   archive: true
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3529154Z env:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3531162Z   PROBE_CALL_FUNCTION: call() {
+oidc-claims	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+oidc-claims	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+oidc-claims	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+oidc-claims	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+oidc-claims	UNKNOWN STEP	  local status
+oidc-claims	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+oidc-claims	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+oidc-claims	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+oidc-claims	UNKNOWN STEP	}
+oidc-claims	UNKNOWN STEP	
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3534712Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+oidc-claims	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+oidc-claims	UNKNOWN STEP	  if [ -z "$pr" ]; then
+oidc-claims	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+oidc-claims	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+oidc-claims	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+oidc-claims	UNKNOWN STEP	  fi
+oidc-claims	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+oidc-claims	UNKNOWN STEP	  echo "pull request #${pr}"
+oidc-claims	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+oidc-claims	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+oidc-claims	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+oidc-claims	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+oidc-claims	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+oidc-claims	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+oidc-claims	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+oidc-claims	UNKNOWN STEP	}
+oidc-claims	UNKNOWN STEP	
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.3537371Z ##[endgroup]
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.4636903Z With the provided path, there will be 1 file uploaded
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.4650969Z Artifact name is valid!
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.4652667Z Root directory input is valid!
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.8927145Z Uploading artifact: oidc-claims-probe-workflow_run-attempt-1.zip
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:48.8954422Z Beginning upload of artifact content to blob storage
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.2512135Z Uploaded bytes 1002
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.3404060Z Finished uploading artifact content to blob storage!
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.3404962Z SHA256 digest of uploaded artifact is cede64a982cd3409758d2ca344c175cc1c4828d328f3cf5c72161fc2f005d7cc
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.3405754Z Finalizing artifact upload
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.8776137Z Artifact oidc-claims-probe-workflow_run-attempt-1 successfully finalized. Artifact ID 17381128738
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.8777491Z Artifact oidc-claims-probe-workflow_run-attempt-1 has been successfully uploaded! Final size is 1002 bytes. Artifact ID is 17381128738
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.8800973Z Artifact download URL: https://github.com/schalkneethling/dt-spike-1/actions/runs/50665389231/artifacts/17381128738
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.8933474Z Post job cleanup.
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9562910Z [command]/usr/bin/git version
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9593303Z git version 2.56.1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9622222Z Temporarily overriding HOME='/home/runner/work/_temp/60f960e7-3c0a-45ef-acbb-dd72a8dd97d6' before making global git config changes
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9622924Z Adding repository directory to the temporary git global config as a safe directory
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9626629Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9653061Z Removing SSH command configuration
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9658085Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9681968Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9863937Z Removing HTTP extra header
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9867920Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:49.9892877Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:50.0095087Z Removing includeIf entries pointing to credentials config files
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:50.0099421Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:50.0122522Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+oidc-claims	UNKNOWN STEP	2026-12-20T18:48:50.0422603Z Cleaning up orphan processes
+cross-repo-read	UNKNOWN STEP	﻿2026-12-20T18:48:30.4843741Z Current runner version: '2.338.2'
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4865939Z ##[group]Runner Image Provisioner
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4867029Z Hosted Compute Agent
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4867516Z Version: 20261207.648
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4868116Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4868709Z Build Date: 2026-12-07T12:11:09Z
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4869247Z Worker ID: {02b6e79d-5a39-42a4-a739-03f51038c046}
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4869864Z Region: westus2
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4870314Z Cloud: Azure
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4870805Z ##[endgroup]
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4871981Z ##[group]Operating System
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4872489Z Ubuntu
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4873015Z 26.04.1
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4873466Z LTS
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4873947Z ##[endgroup]
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4874409Z ##[group]Runner Image
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4874917Z Image: ubuntu-26.04
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4875435Z Version: 20261214.36.1
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4876501Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4877978Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4878738Z ##[endgroup]
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4879631Z ##[group]GITHUB_TOKEN Permissions
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4881252Z Metadata: read
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4881802Z ##[endgroup]
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4883566Z Secret source: Actions
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4884411Z Cache mode: read
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.4885009Z Prepare workflow directory
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.5208182Z Prepare all required actions
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.5278093Z Complete job name: cross-repo-read
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.6184100Z ##[group]Run eval "$PROBE_CALL_FUNCTION"
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.6184809Z ^[[36;1meval "$PROBE_CALL_FUNCTION"^[[0m
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.6185529Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"^[[0m
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.6186485Z ^[[36;1mjq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json^[[0m
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.7139924Z shell: /usr/bin/bash -e {0}
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.7140660Z env:
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.7143348Z   PROBE_CALL_FUNCTION: call() {
+cross-repo-read	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+cross-repo-read	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+cross-repo-read	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+cross-repo-read	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+cross-repo-read	UNKNOWN STEP	  local status
+cross-repo-read	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+cross-repo-read	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+cross-repo-read	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+cross-repo-read	UNKNOWN STEP	}
+cross-repo-read	UNKNOWN STEP	
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.7149934Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+cross-repo-read	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+cross-repo-read	UNKNOWN STEP	  if [ -z "$pr" ]; then
+cross-repo-read	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+cross-repo-read	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+cross-repo-read	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+cross-repo-read	UNKNOWN STEP	  fi
+cross-repo-read	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+cross-repo-read	UNKNOWN STEP	  echo "pull request #${pr}"
+cross-repo-read	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+cross-repo-read	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+cross-repo-read	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+cross-repo-read	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+cross-repo-read	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+cross-repo-read	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+cross-repo-read	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+cross-repo-read	UNKNOWN STEP	}
+cross-repo-read	UNKNOWN STEP	
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.7157498Z   GH_TOKEN: ***
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:30.7157878Z ##[endgroup]
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0468454Z GET /repos/tauri-apps/tauri/releases?per_page=3 -> 200
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0470774Z link: <https://api.github.com/repositories/196701619/releases?per_page=3&page=2>; rel="next", <https://api.github.com/repositories/196701619/releases?per_page=3&page=615>; rel="last"
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0473267Z x-accepted-github-permissions: contents=read
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0474196Z x-ratelimit-limit: 5000
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0474932Z x-ratelimit-resource: core
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0491177Z release: tauri-v3.0.0-alpha.7
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0492007Z release: tauri-utils-v3.0.0-alpha.5
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0492858Z release: tauri-runtime-wry-v3.0.0-alpha.7
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0601812Z ##[group]Run eval "$PROBE_CALL_FUNCTION"
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0602422Z ^[[36;1meval "$PROBE_CALL_FUNCTION"^[[0m
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0603106Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"^[[0m
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0603913Z ^[[36;1mjq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json^[[0m
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0638708Z shell: /usr/bin/bash -e {0}
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0639200Z env:
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0641994Z   PROBE_CALL_FUNCTION: call() {
+cross-repo-read	UNKNOWN STEP	  local method="$1" url="$2" data="${3:-}"
+cross-repo-read	UNKNOWN STEP	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+cross-repo-read	UNKNOWN STEP	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+cross-repo-read	UNKNOWN STEP	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+cross-repo-read	UNKNOWN STEP	  local status
+cross-repo-read	UNKNOWN STEP	  status=$(curl "${args[@]}" "$url")
+cross-repo-read	UNKNOWN STEP	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+cross-repo-read	UNKNOWN STEP	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+cross-repo-read	UNKNOWN STEP	}
+cross-repo-read	UNKNOWN STEP	
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0649001Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+cross-repo-read	UNKNOWN STEP	  local pr="${PAYLOAD_PR}" body id
+cross-repo-read	UNKNOWN STEP	  if [ -z "$pr" ]; then
+cross-repo-read	UNKNOWN STEP	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+cross-repo-read	UNKNOWN STEP	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+cross-repo-read	UNKNOWN STEP	    pr=$(jq -r '.[0].number // empty' body.json)
+cross-repo-read	UNKNOWN STEP	  fi
+cross-repo-read	UNKNOWN STEP	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+cross-repo-read	UNKNOWN STEP	  echo "pull request #${pr}"
+cross-repo-read	UNKNOWN STEP	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+cross-repo-read	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+cross-repo-read	UNKNOWN STEP	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+cross-repo-read	UNKNOWN STEP	  id=$(jq -r '.id // empty' body.json)
+cross-repo-read	UNKNOWN STEP	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+cross-repo-read	UNKNOWN STEP	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+cross-repo-read	UNKNOWN STEP	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+cross-repo-read	UNKNOWN STEP	}
+cross-repo-read	UNKNOWN STEP	
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.0654093Z ##[endgroup]
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.2565412Z GET /repos/tauri-apps/tauri/releases?per_page=3 -> 200
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.2580562Z link: <https://api.github.com/repositories/196701619/releases?per_page=3&page=2>; rel="next", <https://api.github.com/repositories/196701619/releases?per_page=3&page=615>; rel="last"
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.2581870Z x-ratelimit-limit: 60
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.2582395Z x-ratelimit-resource: core
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.2604645Z release: tauri-v3.0.0-alpha.7
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.2605450Z release: tauri-utils-v3.0.0-alpha.5
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.2606326Z release: tauri-runtime-wry-v3.0.0-alpha.7
+cross-repo-read	UNKNOWN STEP	2026-12-20T18:48:31.2686863Z Cleaning up orphan processes

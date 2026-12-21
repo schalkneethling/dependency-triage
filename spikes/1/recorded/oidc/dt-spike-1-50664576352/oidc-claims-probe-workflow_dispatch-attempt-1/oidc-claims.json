@@ -1,0 +1,87 @@
+{
+  "recorded_by": "spikes/1/oidc-claims.mjs",
+  "audience": "https://api.anthropic.com",
+  "request_variables_present": {
+    "ACTIONS_ID_TOKEN_REQUEST_URL": true,
+    "ACTIONS_ID_TOKEN_REQUEST_TOKEN": true
+  },
+  "request_host": "run-actions-3-azure-eastus.actions.githubusercontent.com",
+  "http_status": 200,
+  "claims": {
+    "actor": "schalkneethling",
+    "actor_id": "10350960",
+    "aud": "https://api.anthropic.com",
+    "base_ref": "",
+    "check_run_id": "156334715993",
+    "event_name": "workflow_dispatch",
+    "exp": 1797792357,
+    "head_ref": "",
+    "iat": 1797792057,
+    "iss": "https://token.actions.githubusercontent.com",
+    "job_workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main",
+    "job_workflow_sha": "38a14f5e8d91d75c21caa9eccf93874f789d11cc",
+    "jti": "6d9f92fb-c4ea-47f3-9799-40fb47ca43cf",
+    "nbf": 1797791757,
+    "ref": "refs/heads/main",
+    "ref_protected": "false",
+    "ref_type": "branch",
+    "repository": "schalkneethling/dt-spike-1",
+    "repository_id": "1504708485",
+    "repository_owner": "schalkneethling",
+    "repository_owner_id": "10350960",
+    "repository_visibility": "public",
+    "run_attempt": "1",
+    "run_id": "50664576352",
+    "run_number": "3",
+    "runner_environment": "github-hosted",
+    "sha": "38a14f5e8d91d75c21caa9eccf93874f789d11cc",
+    "sub": "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main",
+    "workflow": "Probe",
+    "workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main",
+    "workflow_sha": "38a14f5e8d91d75c21caa9eccf93874f789d11cc"
+  },
+  "outcome": "succeeded",
+  "subject": {
+    "format": "immutable",
+    "pattern": "repo:OWNER@OWNER-ID/REPO@REPO-ID:CONTEXT",
+    "owner": "schalkneethling",
+    "ownerId": "10350960",
+    "repo": "dt-spike-1",
+    "repoId": "1504708485",
+    "context": "ref:refs/heads/main"
+  },
+  "rule_inputs": {
+    "sub": {
+      "value": "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main",
+      "type": "string"
+    },
+    "aud": {
+      "value": "https://api.anthropic.com",
+      "type": "string"
+    },
+    "ref": {
+      "value": "refs/heads/main",
+      "type": "string"
+    },
+    "event_name": {
+      "value": "workflow_dispatch",
+      "type": "string"
+    },
+    "workflow_ref": {
+      "value": "schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main",
+      "type": "string"
+    },
+    "repository_id": {
+      "value": "1504708485",
+      "type": "string"
+    },
+    "repository_owner_id": {
+      "value": "10350960",
+      "type": "string"
+    },
+    "runner_environment": {
+      "value": "github-hosted",
+      "type": "string"
+    }
+  }
+}

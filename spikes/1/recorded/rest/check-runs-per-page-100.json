@@ -1,0 +1,49 @@
+{
+  "recorded_at": "2026-12-15",
+  "token": "the owner's gh CLI token on the owner's machine (read-only GET); not GITHUB_TOKEN",
+  "request": "GET https://api.github.com/repos/facebook/react/commits/65d2a639bf531f6416436f084ffe7c3670a31674/check-runs?per_page=100",
+  "response_status_and_headers": [
+    "HTTP/2.0 200 OK",
+    "Content-Type: application/json; charset=utf-8",
+    "Link: <https://api.github.com/repositories/10270250/commits/65d2a639bf531f6416436f084ffe7c3670a31674/check-runs?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repositories/10270250/commits/65d2a639bf531f6416436f084ffe7c3670a31674/check-runs?per_page=100&page=3>; rel=\"last\"",
+    "X-Github-Api-Version-Selected: 2022-11-28"
+  ],
+  "total_count": 275,
+  "check_runs_on_this_page": 100,
+  "status_conclusion_counts": {
+    "completed/success": 98,
+    "completed/skipped": 2
+  },
+  "app_slug_counts": {
+    "github-actions": 100
+  },
+  "first_three_check_runs": [
+    {
+      "name": "Comment with size changes",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "65d2a639bf531f6416436f084ffe7c3670a31674",
+      "started_at": "2026-12-15T20:38:03Z",
+      "completed_at": "2026-12-15T20:38:13Z",
+      "app": "github-actions"
+    },
+    {
+      "name": "Comment with size changes",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "65d2a639bf531f6416436f084ffe7c3670a31674",
+      "started_at": "2026-12-15T20:34:08Z",
+      "completed_at": "2026-12-15T20:34:17Z",
+      "app": "github-actions"
+    },
+    {
+      "name": "Comment with size changes",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "65d2a639bf531f6416436f084ffe7c3670a31674",
+      "started_at": "2026-12-15T20:30:35Z",
+      "completed_at": "2026-12-15T20:30:47Z",
+      "app": "github-actions"
+    }
+  ]
+}

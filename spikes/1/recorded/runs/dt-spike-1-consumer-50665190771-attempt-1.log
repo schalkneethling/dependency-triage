@@ -1,0 +1,38 @@
+remote-action	UNKNOWN STEP	﻿2026-12-20T18:46:36.0351437Z Current runner version: '2.338.2'
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0372877Z ##[group]Runner Image Provisioner
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0373585Z Hosted Compute Agent
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0374130Z Version: 20261207.648
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0374729Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0375314Z Build Date: 2026-12-07T12:11:09Z
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0376223Z Worker ID: {98f6e9a5-2436-4c85-ac00-dd2859cbbba7}
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0376798Z Region: westus2
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0377275Z Cloud: Azure
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0377760Z ##[endgroup]
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0378909Z ##[group]Operating System
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0379469Z Ubuntu
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0379901Z 26.04.1
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0380316Z LTS
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0380852Z ##[endgroup]
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0381302Z ##[group]Runner Image
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0381825Z Image: ubuntu-26.04
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0382295Z Version: 20261214.36.1
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0383355Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0384587Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0385392Z ##[endgroup]
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0386366Z ##[group]GITHUB_TOKEN Permissions
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0388019Z Metadata: read
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0388541Z ##[endgroup]
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0390212Z Secret source: Actions
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0391071Z Cache mode: write
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0391668Z Prepare workflow directory
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0669252Z Prepare all required actions
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.0731060Z Getting action download info
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.4753994Z Download action repository 'schalkneethling/dt-spike-1@ad7b671347ae1aca864be3ff3796f20b9fbc8b35' (SHA:ad7b671347ae1aca864be3ff3796f20b9fbc8b35)
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.8786648Z Complete job name: remote-action
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.9540586Z ##[group]Run schalkneethling/dt-spike-1@ad7b671347ae1aca864be3ff3796f20b9fbc8b35
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.9541568Z ##[endgroup]
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.9852491Z dependency-triage runtime probe: core/probe.ts loaded
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.9853165Z node=v24.22.1
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.9853851Z action root=/home/runner/work/_actions/schalkneethling/dt-spike-1/ad7b671347ae1aca864be3ff3796f20b9fbc8b35
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.9854610Z node_modules next to the action=false
+remote-action	UNKNOWN STEP	2026-12-20T18:46:36.9995328Z Cleaning up orphan processes

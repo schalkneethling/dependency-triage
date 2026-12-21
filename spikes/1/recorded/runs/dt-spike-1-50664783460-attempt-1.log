@@ -1,0 +1,1077 @@
+observe	Set up job	﻿2026-12-20T18:42:43.3971043Z Current runner version: '2.338.2'
+observe	Set up job	2026-12-20T18:42:43.3990484Z ##[group]Runner Image Provisioner
+observe	Set up job	2026-12-20T18:42:43.3991064Z Hosted Compute Agent
+observe	Set up job	2026-12-20T18:42:43.3991528Z Version: 20261207.648
+observe	Set up job	2026-12-20T18:42:43.3991933Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+observe	Set up job	2026-12-20T18:42:43.3992391Z Build Date: 2026-12-07T12:11:09Z
+observe	Set up job	2026-12-20T18:42:43.3992807Z Worker ID: {f4417bbe-4853-4152-b36e-f9ae5bf9eaad}
+observe	Set up job	2026-12-20T18:42:43.3993299Z Region: centralus
+observe	Set up job	2026-12-20T18:42:43.3993833Z Cloud: Azure
+observe	Set up job	2026-12-20T18:42:43.3994170Z ##[endgroup]
+observe	Set up job	2026-12-20T18:42:43.3995030Z ##[group]Operating System
+observe	Set up job	2026-12-20T18:42:43.3995406Z Ubuntu
+observe	Set up job	2026-12-20T18:42:43.3995729Z 26.04.1
+observe	Set up job	2026-12-20T18:42:43.3996110Z LTS
+observe	Set up job	2026-12-20T18:42:43.3996428Z ##[endgroup]
+observe	Set up job	2026-12-20T18:42:43.3996750Z ##[group]Runner Image
+observe	Set up job	2026-12-20T18:42:43.3997198Z Image: ubuntu-26.04
+observe	Set up job	2026-12-20T18:42:43.3997592Z Version: 20261214.36.1
+observe	Set up job	2026-12-20T18:42:43.3998254Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+observe	Set up job	2026-12-20T18:42:43.3999292Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+observe	Set up job	2026-12-20T18:42:43.3999857Z ##[endgroup]
+observe	Set up job	2026-12-20T18:42:43.4000636Z ##[group]GITHUB_TOKEN Permissions
+observe	Set up job	2026-12-20T18:42:43.4001877Z Contents: read
+observe	Set up job	2026-12-20T18:42:43.4002232Z Metadata: read
+observe	Set up job	2026-12-20T18:42:43.4002625Z Packages: read
+observe	Set up job	2026-12-20T18:42:43.4003025Z ##[endgroup]
+observe	Set up job	2026-12-20T18:42:43.4004688Z Secret source: Actions
+observe	Set up job	2026-12-20T18:42:43.4005238Z Cache mode: read
+observe	Set up job	2026-12-20T18:42:43.4005736Z Prepare workflow directory
+observe	Set up job	2026-12-20T18:42:43.4272154Z Prepare all required actions
+observe	Set up job	2026-12-20T18:42:43.4349554Z Complete job name: observe
+observe	Event fields	﻿2026-12-20T18:42:43.5420674Z ##[group]Run echo "event_name=${EVENT_NAME} actor=${ACTOR} triggering_actor=${TRIGGERING_ACTOR} ref=${REF} sha=${SHA}"
+observe	Event fields	2026-12-20T18:42:43.5421611Z ^[[36;1mecho "event_name=${EVENT_NAME} actor=${ACTOR} triggering_actor=${TRIGGERING_ACTOR} ref=${REF} sha=${SHA}"^[[0m
+observe	Event fields	2026-12-20T18:42:43.5422249Z ^[[36;1mcase "$EVENT_NAME" in^[[0m
+observe	Event fields	2026-12-20T18:42:43.5422599Z ^[[36;1m  workflow_run)^[[0m
+observe	Event fields	2026-12-20T18:42:43.5423105Z ^[[36;1m    jq '.workflow_run | {id, name, event, status, conclusion, run_attempt, head_branch, head_sha,^[[0m
+observe	Event fields	2026-12-20T18:42:43.5423957Z ^[[36;1m      actor: .actor.login, triggering_actor: .triggering_actor.login,^[[0m
+observe	Event fields	2026-12-20T18:42:43.5424613Z ^[[36;1m      pull_requests: [.pull_requests[] | {number, head_ref: .head.ref, head_sha: .head.sha, base_ref: .base.ref}],^[[0m
+observe	Event fields	2026-12-20T18:42:43.5425215Z ^[[36;1m      html_url}' "$GITHUB_EVENT_PATH"^[[0m
+observe	Event fields	2026-12-20T18:42:43.5425577Z ^[[36;1m    ;;^[[0m
+observe	Event fields	2026-12-20T18:42:43.5425855Z ^[[36;1m  status)^[[0m
+observe	Event fields	2026-12-20T18:42:43.5426417Z ^[[36;1m    jq '{sha, state, context, description, target_url, branches: [.branches[].name], sender: .sender.login}' "$GITHUB_EVENT_PATH"^[[0m
+observe	Event fields	2026-12-20T18:42:43.5427056Z ^[[36;1m    ;;^[[0m
+observe	Event fields	2026-12-20T18:42:43.5427318Z ^[[36;1m  check_run)^[[0m
+observe	Event fields	2026-12-20T18:42:43.5427714Z ^[[36;1m    jq '.check_run | {name, status, conclusion, head_sha, app: .app.slug,^[[0m
+observe	Event fields	2026-12-20T18:42:43.5428366Z ^[[36;1m      check_suite_app: .check_suite.app.slug, check_suite_head_branch: .check_suite.head_branch,^[[0m
+observe	Event fields	2026-12-20T18:42:43.5428988Z ^[[36;1m      pull_requests: [.pull_requests[] | .number]}' "$GITHUB_EVENT_PATH"^[[0m
+observe	Event fields	2026-12-20T18:42:43.5429418Z ^[[36;1m    ;;^[[0m
+observe	Event fields	2026-12-20T18:42:43.5429669Z ^[[36;1m  *)^[[0m
+observe	Event fields	2026-12-20T18:42:43.5430001Z ^[[36;1m    echo "No event-specific fields for ${EVENT_NAME}."^[[0m
+observe	Event fields	2026-12-20T18:42:43.5430397Z ^[[36;1m    ;;^[[0m
+observe	Event fields	2026-12-20T18:42:43.5430662Z ^[[36;1mesac^[[0m
+observe	Event fields	2026-12-20T18:42:43.5850210Z shell: /usr/bin/bash -e {0}
+observe	Event fields	2026-12-20T18:42:43.5851178Z env:
+observe	Event fields	2026-12-20T18:42:43.5854532Z   PROBE_CALL_FUNCTION: call() {
+observe	Event fields	  local method="$1" url="$2" data="${3:-}"
+observe	Event fields	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	Event fields	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	Event fields	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	Event fields	  local status
+observe	Event fields	  status=$(curl "${args[@]}" "$url")
+observe	Event fields	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	Event fields	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	Event fields	}
+observe	Event fields	
+observe	Event fields	2026-12-20T18:42:43.5862547Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	Event fields	  local pr="${PAYLOAD_PR}" body id
+observe	Event fields	  if [ -z "$pr" ]; then
+observe	Event fields	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	Event fields	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	Event fields	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	Event fields	  fi
+observe	Event fields	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	Event fields	  echo "pull request #${pr}"
+observe	Event fields	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	Event fields	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	Event fields	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	Event fields	  id=$(jq -r '.id // empty' body.json)
+observe	Event fields	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	Event fields	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	Event fields	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	Event fields	}
+observe	Event fields	
+observe	Event fields	2026-12-20T18:42:43.5868563Z   EVENT_NAME: check_run
+observe	Event fields	2026-12-20T18:42:43.5869029Z   ACTOR: dependabot[bot]
+observe	Event fields	2026-12-20T18:42:43.5869476Z   TRIGGERING_ACTOR: dependabot[bot]
+observe	Event fields	2026-12-20T18:42:43.5869962Z   REF: refs/heads/main
+observe	Event fields	2026-12-20T18:42:43.5870412Z   SHA: dc275b37e422b0137c822dbb9b78a49d068a0f53
+observe	Event fields	2026-12-20T18:42:43.5870939Z ##[endgroup]
+observe	Event fields	2026-12-20T18:42:43.6089175Z event_name=check_run actor=dependabot[bot] triggering_actor=dependabot[bot] ref=refs/heads/main sha=dc275b37e422b0137c822dbb9b78a49d068a0f53
+observe	Event fields	2026-12-20T18:42:43.6090482Z {
+observe	Event fields	2026-12-20T18:42:43.6090857Z   "name": "CodeQL",
+observe	Event fields	2026-12-20T18:42:43.6091276Z   "status": "completed",
+observe	Event fields	2026-12-20T18:42:43.6091733Z   "conclusion": "success",
+observe	Event fields	2026-12-20T18:42:43.6092224Z   "head_sha": "342c5e54c9a21be5d54459087dc42fd93e80e640",
+observe	Event fields	2026-12-20T18:42:43.6092811Z   "app": "github-advanced-security",
+observe	Event fields	2026-12-20T18:42:43.6093340Z   "check_suite_app": "github-advanced-security",
+observe	Event fields	2026-12-20T18:42:43.6094199Z   "check_suite_head_branch": "dependabot/github_actions/actions/checkout-7.0.1",
+observe	Event fields	2026-12-20T18:42:43.6094889Z   "pull_requests": [
+observe	Event fields	2026-12-20T18:42:43.6095343Z     1
+observe	Event fields	2026-12-20T18:42:43.6095684Z   ]
+observe	Event fields	2026-12-20T18:42:43.6096030Z }
+observe	Full event payload	﻿2026-12-20T18:42:43.6184119Z ##[group]Run echo "::group::event payload"
+observe	Full event payload	2026-12-20T18:42:43.6184539Z ^[[36;1mecho "::group::event payload"^[[0m
+observe	Full event payload	2026-12-20T18:42:43.6184859Z ^[[36;1mjq . "$GITHUB_EVENT_PATH"^[[0m
+observe	Full event payload	2026-12-20T18:42:43.6185170Z ^[[36;1mecho "::endgroup::"^[[0m
+observe	Full event payload	2026-12-20T18:42:43.6216364Z shell: /usr/bin/bash -e {0}
+observe	Full event payload	2026-12-20T18:42:43.6216657Z env:
+observe	Full event payload	2026-12-20T18:42:43.6218531Z   PROBE_CALL_FUNCTION: call() {
+observe	Full event payload	  local method="$1" url="$2" data="${3:-}"
+observe	Full event payload	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	Full event payload	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	Full event payload	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	Full event payload	  local status
+observe	Full event payload	  status=$(curl "${args[@]}" "$url")
+observe	Full event payload	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	Full event payload	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	Full event payload	}
+observe	Full event payload	
+observe	Full event payload	2026-12-20T18:42:43.6223490Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	Full event payload	  local pr="${PAYLOAD_PR}" body id
+observe	Full event payload	  if [ -z "$pr" ]; then
+observe	Full event payload	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	Full event payload	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	Full event payload	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	Full event payload	  fi
+observe	Full event payload	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	Full event payload	  echo "pull request #${pr}"
+observe	Full event payload	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	Full event payload	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	Full event payload	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	Full event payload	  id=$(jq -r '.id // empty' body.json)
+observe	Full event payload	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	Full event payload	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	Full event payload	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	Full event payload	}
+observe	Full event payload	
+observe	Full event payload	2026-12-20T18:42:43.6227740Z ##[endgroup]
+observe	Full event payload	2026-12-20T18:42:43.6309098Z ##[group]event payload
+observe	Full event payload	2026-12-20T18:42:43.6327297Z {
+observe	Full event payload	2026-12-20T18:42:43.6327693Z   "action": "completed",
+observe	Full event payload	2026-12-20T18:42:43.6328112Z   "check_run": {
+observe	Full event payload	2026-12-20T18:42:43.6328489Z     "app": {
+observe	Full event payload	2026-12-20T18:42:43.6328876Z       "client_id": "Iv1.4643383dd86f00de",
+observe	Full event payload	2026-12-20T18:42:43.6329381Z       "created_at": "2020-03-17T21:25:09Z",
+observe	Full event payload	2026-12-20T18:42:43.6329890Z       "description": "",
+observe	Full event payload	2026-12-20T18:42:43.6330339Z       "events": [],
+observe	Full event payload	2026-12-20T18:42:43.6330856Z       "external_url": "https://github.com/features/security",
+observe	Full event payload	2026-12-20T18:42:43.6331598Z       "html_url": "https://github.com/apps/github-advanced-security",
+observe	Full event payload	2026-12-20T18:42:43.6332057Z       "id": 57789,
+observe	Full event payload	2026-12-20T18:42:43.6332326Z       "name": "GitHub Advanced Security",
+observe	Full event payload	2026-12-20T18:42:43.6332648Z       "node_id": "MDM6QXBwNTc3ODk=",
+observe	Full event payload	2026-12-20T18:42:43.6332963Z       "owner": {
+observe	Full event payload	2026-12-20T18:42:43.6333323Z         "avatar_url": "https://avatars.githubusercontent.com/u/9919?v=4",
+observe	Full event payload	2026-12-20T18:42:43.6333971Z         "events_url": "https://api.github.com/users/github/events{/privacy}",
+observe	Full event payload	2026-12-20T18:42:43.6334456Z         "followers_url": "https://api.github.com/users/github/followers",
+observe	Full event payload	2026-12-20T18:42:43.6334970Z         "following_url": "https://api.github.com/users/github/following{/other_user}",
+observe	Full event payload	2026-12-20T18:42:43.6335488Z         "gists_url": "https://api.github.com/users/github/gists{/gist_id}",
+observe	Full event payload	2026-12-20T18:42:43.6335894Z         "gravatar_id": "",
+observe	Full event payload	2026-12-20T18:42:43.6336195Z         "html_url": "https://github.com/github",
+observe	Full event payload	2026-12-20T18:42:43.6336520Z         "id": 9919,
+observe	Full event payload	2026-12-20T18:42:43.6336777Z         "login": "github",
+observe	Full event payload	2026-12-20T18:42:43.6337091Z         "node_id": "MDEyOk9yZ2FuaXphdGlvbjk5MTk=",
+observe	Full event payload	2026-12-20T18:42:43.6337508Z         "organizations_url": "https://api.github.com/users/github/orgs",
+observe	Full event payload	2026-12-20T18:42:43.6338017Z         "received_events_url": "https://api.github.com/users/github/received_events",
+observe	Full event payload	2026-12-20T18:42:43.6339305Z         "repos_url": "https://api.github.com/users/github/repos",
+observe	Full event payload	2026-12-20T18:42:43.6339683Z         "site_admin": false,
+observe	Full event payload	2026-12-20T18:42:43.6340084Z         "starred_url": "https://api.github.com/users/github/starred{/owner}{/repo}",
+observe	Full event payload	2026-12-20T18:42:43.6340621Z         "subscriptions_url": "https://api.github.com/users/github/subscriptions",
+observe	Full event payload	2026-12-20T18:42:43.6341046Z         "type": "Organization",
+observe	Full event payload	2026-12-20T18:42:43.6341373Z         "url": "https://api.github.com/users/github",
+observe	Full event payload	2026-12-20T18:42:43.6341720Z         "user_view_type": "public"
+observe	Full event payload	2026-12-20T18:42:43.6342007Z       },
+observe	Full event payload	2026-12-20T18:42:43.6342244Z       "permissions": {
+observe	Full event payload	2026-12-20T18:42:43.6342514Z         "actions": "read",
+observe	Full event payload	2026-12-20T18:42:43.6342791Z         "checks": "write",
+observe	Full event payload	2026-12-20T18:42:43.6343079Z         "contents": "read",
+observe	Full event payload	2026-12-20T18:42:43.6343363Z         "copilot_requests": "write",
+observe	Full event payload	2026-12-20T18:42:43.6343812Z         "metadata": "read",
+observe	Full event payload	2026-12-20T18:42:43.6344156Z         "pull_requests": "read"
+observe	Full event payload	2026-12-20T18:42:43.6344448Z       },
+observe	Full event payload	2026-12-20T18:42:43.6344704Z       "slug": "github-advanced-security",
+observe	Full event payload	2026-12-20T18:42:43.6345038Z       "updated_at": "2026-09-14T08:13:48Z"
+observe	Full event payload	2026-12-20T18:42:43.6345340Z     },
+observe	Full event payload	2026-12-20T18:42:43.6345571Z     "check_suite": {
+observe	Full event payload	2026-12-20T18:42:43.6345874Z       "after": "342c5e54c9a21be5d54459087dc42fd93e80e640",
+observe	Full event payload	2026-12-20T18:42:43.6346212Z       "app": {
+observe	Full event payload	2026-12-20T18:42:43.6346595Z         "client_id": "Iv1.4643383dd86f00de",
+observe	Full event payload	2026-12-20T18:42:43.6346922Z         "created_at": "2020-03-17T21:25:09Z",
+observe	Full event payload	2026-12-20T18:42:43.6347244Z         "description": "",
+observe	Full event payload	2026-12-20T18:42:43.6347517Z         "events": [],
+observe	Full event payload	2026-12-20T18:42:43.6347833Z         "external_url": "https://github.com/features/security",
+observe	Full event payload	2026-12-20T18:42:43.6348273Z         "html_url": "https://github.com/apps/github-advanced-security",
+observe	Full event payload	2026-12-20T18:42:43.6348671Z         "id": 57789,
+observe	Full event payload	2026-12-20T18:42:43.6348942Z         "name": "GitHub Advanced Security",
+observe	Full event payload	2026-12-20T18:42:43.6349270Z         "node_id": "MDM6QXBwNTc3ODk=",
+observe	Full event payload	2026-12-20T18:42:43.6349583Z         "owner": {
+observe	Full event payload	2026-12-20T18:42:43.6350045Z           "avatar_url": "https://avatars.githubusercontent.com/u/9919?v=4",
+observe	Full event payload	2026-12-20T18:42:43.6350537Z           "events_url": "https://api.github.com/users/github/events{/privacy}",
+observe	Full event payload	2026-12-20T18:42:43.6351020Z           "followers_url": "https://api.github.com/users/github/followers",
+observe	Full event payload	2026-12-20T18:42:43.6351532Z           "following_url": "https://api.github.com/users/github/following{/other_user}",
+observe	Full event payload	2026-12-20T18:42:43.6352066Z           "gists_url": "https://api.github.com/users/github/gists{/gist_id}",
+observe	Full event payload	2026-12-20T18:42:43.6352472Z           "gravatar_id": "",
+observe	Full event payload	2026-12-20T18:42:43.6352789Z           "html_url": "https://github.com/github",
+observe	Full event payload	2026-12-20T18:42:43.6353119Z           "id": 9919,
+observe	Full event payload	2026-12-20T18:42:43.6353378Z           "login": "github",
+observe	Full event payload	2026-12-20T18:42:43.6357072Z           "node_id": "MDEyOk9yZ2FuaXphdGlvbjk5MTk=",
+observe	Full event payload	2026-12-20T18:42:43.6357733Z           "organizations_url": "https://api.github.com/users/github/orgs",
+observe	Full event payload	2026-12-20T18:42:43.6358525Z           "received_events_url": "https://api.github.com/users/github/received_events",
+observe	Full event payload	2026-12-20T18:42:43.6359212Z           "repos_url": "https://api.github.com/users/github/repos",
+observe	Full event payload	2026-12-20T18:42:43.6359589Z           "site_admin": false,
+observe	Full event payload	2026-12-20T18:42:43.6359982Z           "starred_url": "https://api.github.com/users/github/starred{/owner}{/repo}",
+observe	Full event payload	2026-12-20T18:42:43.6360562Z           "subscriptions_url": "https://api.github.com/users/github/subscriptions",
+observe	Full event payload	2026-12-20T18:42:43.6361184Z           "type": "Organization",
+observe	Full event payload	2026-12-20T18:42:43.6361693Z           "url": "https://api.github.com/users/github",
+observe	Full event payload	2026-12-20T18:42:43.6362038Z           "user_view_type": "public"
+observe	Full event payload	2026-12-20T18:42:43.6362326Z         },
+observe	Full event payload	2026-12-20T18:42:43.6362569Z         "permissions": {
+observe	Full event payload	2026-12-20T18:42:43.6362845Z           "actions": "read",
+observe	Full event payload	2026-12-20T18:42:43.6363123Z           "checks": "write",
+observe	Full event payload	2026-12-20T18:42:43.6363400Z           "contents": "read",
+observe	Full event payload	2026-12-20T18:42:43.6364055Z           "copilot_requests": "write",
+observe	Full event payload	2026-12-20T18:42:43.6364384Z           "metadata": "read",
+observe	Full event payload	2026-12-20T18:42:43.6364718Z           "pull_requests": "read"
+observe	Full event payload	2026-12-20T18:42:43.6365068Z         },
+observe	Full event payload	2026-12-20T18:42:43.6365398Z         "slug": "github-advanced-security",
+observe	Full event payload	2026-12-20T18:42:43.6365829Z         "updated_at": "2026-09-14T08:13:48Z"
+observe	Full event payload	2026-12-20T18:42:43.6366218Z       },
+observe	Full event payload	2026-12-20T18:42:43.6366551Z       "before": "0000000000000000000000000000000000000000",
+observe	Full event payload	2026-12-20T18:42:43.6366992Z       "conclusion": "success",
+observe	Full event payload	2026-12-20T18:42:43.6367368Z       "created_at": "2026-12-20T18:42:32Z",
+observe	Full event payload	2026-12-20T18:42:43.6367874Z       "head_branch": "dependabot/github_actions/actions/checkout-7.0.1",
+observe	Full event payload	2026-12-20T18:42:43.6368425Z       "head_sha": "342c5e54c9a21be5d54459087dc42fd93e80e640",
+observe	Full event payload	2026-12-20T18:42:43.6368885Z       "id": 136903084191,
+observe	Full event payload	2026-12-20T18:42:43.6369250Z       "node_id": "CS_kwDOWbAHhc8AAAAf4A9Inw",
+observe	Full event payload	2026-12-20T18:42:43.6369651Z       "pull_requests": [
+observe	Full event payload	2026-12-20T18:42:43.6369995Z         {
+observe	Full event payload	2026-12-20T18:42:43.6370274Z           "base": {
+observe	Full event payload	2026-12-20T18:42:43.6370604Z             "ref": "main",
+observe	Full event payload	2026-12-20T18:42:43.6370945Z             "repo": {
+observe	Full event payload	2026-12-20T18:42:43.6371280Z               "id": 1504708485,
+observe	Full event payload	2026-12-20T18:42:43.6371660Z               "name": "dt-spike-1",
+observe	Full event payload	2026-12-20T18:42:43.6372163Z               "url": "https://api.github.com/repos/schalkneethling/dt-spike-1"
+observe	Full event payload	2026-12-20T18:42:43.6372798Z             },
+observe	Full event payload	2026-12-20T18:42:43.6373160Z             "sha": "dc275b37e422b0137c822dbb9b78a49d068a0f53"
+observe	Full event payload	2026-12-20T18:42:43.6373738Z           },
+observe	Full event payload	2026-12-20T18:42:43.6374074Z           "head": {
+observe	Full event payload	2026-12-20T18:42:43.6374474Z             "ref": "dependabot/github_actions/actions/checkout-7.0.1",
+observe	Full event payload	2026-12-20T18:42:43.6374944Z             "repo": {
+observe	Full event payload	2026-12-20T18:42:43.6375244Z               "id": 1504708485,
+observe	Full event payload	2026-12-20T18:42:43.6375532Z               "name": "dt-spike-1",
+observe	Full event payload	2026-12-20T18:42:43.6375917Z               "url": "https://api.github.com/repos/schalkneethling/dt-spike-1"
+observe	Full event payload	2026-12-20T18:42:43.6376302Z             },
+observe	Full event payload	2026-12-20T18:42:43.6376585Z             "sha": "342c5e54c9a21be5d54459087dc42fd93e80e640"
+observe	Full event payload	2026-12-20T18:42:43.6376917Z           },
+observe	Full event payload	2026-12-20T18:42:43.6377160Z           "id": 5939366700,
+observe	Full event payload	2026-12-20T18:42:43.6377432Z           "number": 1,
+observe	Full event payload	2026-12-20T18:42:43.6377794Z           "url": "https://api.github.com/repos/schalkneethling/dt-spike-1/pulls/1"
+observe	Full event payload	2026-12-20T18:42:43.6378196Z         }
+observe	Full event payload	2026-12-20T18:42:43.6378417Z       ],
+observe	Full event payload	2026-12-20T18:42:43.6378653Z       "status": "completed",
+observe	Full event payload	2026-12-20T18:42:43.6378940Z       "updated_at": "2026-12-20T18:42:34Z",
+observe	Full event payload	2026-12-20T18:42:43.6379663Z       "url": "https://api.github.com/repos/schalkneethling/dt-spike-1/check-suites/136903084191"
+observe	Full event payload	2026-12-20T18:42:43.6380118Z     },
+observe	Full event payload	2026-12-20T18:42:43.6380359Z     "completed_at": "2026-12-20T18:42:34Z",
+observe	Full event payload	2026-12-20T18:42:43.6380672Z     "conclusion": "success",
+observe	Full event payload	2026-12-20T18:42:43.6381068Z     "details_url": "https://github.com/schalkneethling/dt-spike-1/runs/156335336344",
+observe	Full event payload	2026-12-20T18:42:43.6381504Z     "external_id": "",
+observe	Full event payload	2026-12-20T18:42:43.6381815Z     "head_sha": "342c5e54c9a21be5d54459087dc42fd93e80e640",
+observe	Full event payload	2026-12-20T18:42:43.6382270Z     "html_url": "https://github.com/schalkneethling/dt-spike-1/runs/156335336344",
+observe	Full event payload	2026-12-20T18:42:43.6382683Z     "id": 156335336344,
+observe	Full event payload	2026-12-20T18:42:43.6382939Z     "name": "CodeQL",
+observe	Full event payload	2026-12-20T18:42:43.6383235Z     "node_id": "CR_kwDOWbAHhc8AAAAkZk_rmA",
+observe	Full event payload	2026-12-20T18:42:43.6383557Z     "output": {
+observe	Full event payload	2026-12-20T18:42:43.6384206Z       "annotations_count": 0,
+observe	Full event payload	2026-12-20T18:42:43.6384726Z       "annotations_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/check-runs/156335336344/annotations",
+observe	Full event payload	2026-12-20T18:42:43.6385539Z       "summary": "[View all branch alerts](/schalkneethling/dt-spike-1/security/code-scanning?query=pr%3A1+tool%3ACodeQL+is%3Aopen).",
+observe	Full event payload	2026-12-20T18:42:43.6386124Z       "text": null,
+observe	Full event payload	2026-12-20T18:42:43.6386443Z       "title": "No new alerts in code changed by this pull request"
+observe	Full event payload	2026-12-20T18:42:43.6386913Z     },
+observe	Full event payload	2026-12-20T18:42:43.6387141Z     "pull_requests": [
+observe	Full event payload	2026-12-20T18:42:43.6387410Z       {
+observe	Full event payload	2026-12-20T18:42:43.6387635Z         "base": {
+observe	Full event payload	2026-12-20T18:42:43.6387888Z           "ref": "main",
+observe	Full event payload	2026-12-20T18:42:43.6388147Z           "repo": {
+observe	Full event payload	2026-12-20T18:42:43.6388397Z             "id": 1504708485,
+observe	Full event payload	2026-12-20T18:42:43.6388681Z             "name": "dt-spike-1",
+observe	Full event payload	2026-12-20T18:42:43.6389054Z             "url": "https://api.github.com/repos/schalkneethling/dt-spike-1"
+observe	Full event payload	2026-12-20T18:42:43.6389435Z           },
+observe	Full event payload	2026-12-20T18:42:43.6389711Z           "sha": "dc275b37e422b0137c822dbb9b78a49d068a0f53"
+observe	Full event payload	2026-12-20T18:42:43.6390052Z         },
+observe	Full event payload	2026-12-20T18:42:43.6390281Z         "head": {
+observe	Full event payload	2026-12-20T18:42:43.6390587Z           "ref": "dependabot/github_actions/actions/checkout-7.0.1",
+observe	Full event payload	2026-12-20T18:42:43.6390951Z           "repo": {
+observe	Full event payload	2026-12-20T18:42:43.6391200Z             "id": 1504708485,
+observe	Full event payload	2026-12-20T18:42:43.6391479Z             "name": "dt-spike-1",
+observe	Full event payload	2026-12-20T18:42:43.6391856Z             "url": "https://api.github.com/repos/schalkneethling/dt-spike-1"
+observe	Full event payload	2026-12-20T18:42:43.6392237Z           },
+observe	Full event payload	2026-12-20T18:42:43.6392512Z           "sha": "342c5e54c9a21be5d54459087dc42fd93e80e640"
+observe	Full event payload	2026-12-20T18:42:43.6392838Z         },
+observe	Full event payload	2026-12-20T18:42:43.6393073Z         "id": 5939366700,
+observe	Full event payload	2026-12-20T18:42:43.6393333Z         "number": 1,
+observe	Full event payload	2026-12-20T18:42:43.6393815Z         "url": "https://api.github.com/repos/schalkneethling/dt-spike-1/pulls/1"
+observe	Full event payload	2026-12-20T18:42:43.6394307Z       }
+observe	Full event payload	2026-12-20T18:42:43.6394526Z     ],
+observe	Full event payload	2026-12-20T18:42:43.6394764Z     "started_at": "2026-12-20T18:42:32Z",
+observe	Full event payload	2026-12-20T18:42:43.6395069Z     "status": "completed",
+observe	Full event payload	2026-12-20T18:42:43.6395481Z     "url": "https://api.github.com/repos/schalkneethling/dt-spike-1/check-runs/156335336344"
+observe	Full event payload	2026-12-20T18:42:43.6395922Z   },
+observe	Full event payload	2026-12-20T18:42:43.6396152Z   "repository": {
+observe	Full event payload	2026-12-20T18:42:43.6396402Z     "allow_forking": true,
+observe	Full event payload	2026-12-20T18:42:43.6396846Z     "archive_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/{archive_format}{/ref}",
+observe	Full event payload	2026-12-20T18:42:43.6397324Z     "archived": false,
+observe	Full event payload	2026-12-20T18:42:43.6397741Z     "assignees_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/assignees{/user}",
+observe	Full event payload	2026-12-20T18:42:43.6398339Z     "blobs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/blobs{/sha}",
+observe	Full event payload	2026-12-20T18:42:43.6398945Z     "branches_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/branches{/branch}",
+observe	Full event payload	2026-12-20T18:42:43.6399501Z     "clone_url": "https://github.com/schalkneethling/dt-spike-1.git",
+observe	Full event payload	2026-12-20T18:42:43.6400096Z     "collaborators_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/collaborators{/collaborator}",
+observe	Full event payload	2026-12-20T18:42:43.6400775Z     "comments_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/comments{/number}",
+observe	Full event payload	2026-12-20T18:42:43.6401379Z     "commits_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/commits{/sha}",
+observe	Full event payload	2026-12-20T18:42:43.6402006Z     "compare_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/compare/{base}...{head}",
+observe	Full event payload	2026-12-20T18:42:43.6402644Z     "contents_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/contents/{+path}",
+observe	Full event payload	2026-12-20T18:42:43.6403257Z     "contributors_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/contributors",
+observe	Full event payload	2026-12-20T18:42:43.6403849Z     "created_at": "2026-12-20T18:39:43Z",
+observe	Full event payload	2026-12-20T18:42:43.6404160Z     "default_branch": "main",
+observe	Full event payload	2026-12-20T18:42:43.6404599Z     "deployments_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/deployments",
+observe	Full event payload	2026-12-20T18:42:43.6405111Z     "description": "Throwaway: dependency-triage spike #1",
+observe	Full event payload	2026-12-20T18:42:43.6405470Z     "disabled": false,
+observe	Full event payload	2026-12-20T18:42:43.6405861Z     "downloads_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/downloads",
+observe	Full event payload	2026-12-20T18:42:43.6406415Z     "events_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/events",
+observe	Full event payload	2026-12-20T18:42:43.6406830Z     "fork": false,
+observe	Full event payload	2026-12-20T18:42:43.6407086Z     "forks": 0,
+observe	Full event payload	2026-12-20T18:42:43.6407329Z     "forks_count": 0,
+observe	Full event payload	2026-12-20T18:42:43.6407797Z     "forks_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/forks",
+observe	Full event payload	2026-12-20T18:42:43.6408240Z     "full_name": "schalkneethling/dt-spike-1",
+observe	Full event payload	2026-12-20T18:42:43.6408731Z     "git_commits_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/commits{/sha}",
+observe	Full event payload	2026-12-20T18:42:43.6409345Z     "git_refs_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/refs{/sha}",
+observe	Full event payload	2026-12-20T18:42:43.6409935Z     "git_tags_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/tags{/sha}",
+observe	Full event payload	2026-12-20T18:42:43.6410443Z     "git_url": "git://github.com/schalkneethling/dt-spike-1.git",
+observe	Full event payload	2026-12-20T18:42:43.6410825Z     "has_discussions": false,
+observe	Full event payload	2026-12-20T18:42:43.6411106Z     "has_downloads": false,
+observe	Full event payload	2026-12-20T18:42:43.6411378Z     "has_issues": true,
+observe	Full event payload	2026-12-20T18:42:43.6411638Z     "has_pages": false,
+observe	Full event payload	2026-12-20T18:42:43.6411921Z     "has_projects": true,
+observe	Full event payload	2026-12-20T18:42:43.6412193Z     "has_pull_requests": true,
+observe	Full event payload	2026-12-20T18:42:43.6412483Z     "has_wiki": true,
+observe	Full event payload	2026-12-20T18:42:43.6412736Z     "homepage": null,
+observe	Full event payload	2026-12-20T18:42:43.6413101Z     "hooks_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/hooks",
+observe	Full event payload	2026-12-20T18:42:43.6413682Z     "html_url": "https://github.com/schalkneethling/dt-spike-1",
+observe	Full event payload	2026-12-20T18:42:43.6414197Z     "id": 1504708485,
+observe	Full event payload	2026-12-20T18:42:43.6414455Z     "is_template": false,
+observe	Full event payload	2026-12-20T18:42:43.6414919Z     "issue_comment_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues/comments{/number}",
+observe	Full event payload	2026-12-20T18:42:43.6415704Z     "issue_events_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues/events{/number}",
+observe	Full event payload	2026-12-20T18:42:43.6416335Z     "issues_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/issues{/number}",
+observe	Full event payload	2026-12-20T18:42:43.6416904Z     "keys_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/keys{/key_id}",
+observe	Full event payload	2026-12-20T18:42:43.6417470Z     "labels_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/labels{/name}",
+observe	Full event payload	2026-12-20T18:42:43.6417923Z     "language": "TypeScript",
+observe	Full event payload	2026-12-20T18:42:43.6418335Z     "languages_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/languages",
+observe	Full event payload	2026-12-20T18:42:43.6418773Z     "license": null,
+observe	Full event payload	2026-12-20T18:42:43.6419146Z     "merges_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/merges",
+observe	Full event payload	2026-12-20T18:42:43.6419738Z     "milestones_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/milestones{/number}",
+observe	Full event payload	2026-12-20T18:42:43.6420223Z     "mirror_url": null,
+observe	Full event payload	2026-12-20T18:42:43.6420494Z     "name": "dt-spike-1",
+observe	Full event payload	2026-12-20T18:42:43.6420769Z     "node_id": "R_kgDOWbAHhQ",
+observe	Full event payload	2026-12-20T18:42:43.6421304Z     "notifications_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/notifications{?since,all,participating}",
+observe	Full event payload	2026-12-20T18:42:43.6421863Z     "open_issues": 1,
+observe	Full event payload	2026-12-20T18:42:43.6422142Z     "open_issues_count": 1,
+observe	Full event payload	2026-12-20T18:42:43.6422411Z     "owner": {
+observe	Full event payload	2026-12-20T18:42:43.6422752Z       "avatar_url": "https://avatars.githubusercontent.com/u/10350960?v=4",
+observe	Full event payload	2026-12-20T18:42:43.6423273Z       "events_url": "https://api.github.com/users/schalkneethling/events{/privacy}",
+observe	Full event payload	2026-12-20T18:42:43.6423994Z       "followers_url": "https://api.github.com/users/schalkneethling/followers",
+observe	Full event payload	2026-12-20T18:42:43.6424543Z       "following_url": "https://api.github.com/users/schalkneethling/following{/other_user}",
+observe	Full event payload	2026-12-20T18:42:43.6425092Z       "gists_url": "https://api.github.com/users/schalkneethling/gists{/gist_id}",
+observe	Full event payload	2026-12-20T18:42:43.6425506Z       "gravatar_id": "",
+observe	Full event payload	2026-12-20T18:42:43.6425816Z       "html_url": "https://github.com/schalkneethling",
+observe	Full event payload	2026-12-20T18:42:43.6426155Z       "id": 10350960,
+observe	Full event payload	2026-12-20T18:42:43.6426419Z       "login": "schalkneethling",
+observe	Full event payload	2026-12-20T18:42:43.6426722Z       "node_id": "MDQ6VXNlcjEwMzUwOTYw",
+observe	Full event payload	2026-12-20T18:42:43.6427132Z       "organizations_url": "https://api.github.com/users/schalkneethling/orgs",
+observe	Full event payload	2026-12-20T18:42:43.6427684Z       "received_events_url": "https://api.github.com/users/schalkneethling/received_events",
+observe	Full event payload	2026-12-20T18:42:43.6428315Z       "repos_url": "https://api.github.com/users/schalkneethling/repos",
+observe	Full event payload	2026-12-20T18:42:43.6428702Z       "site_admin": false,
+observe	Full event payload	2026-12-20T18:42:43.6429107Z       "starred_url": "https://api.github.com/users/schalkneethling/starred{/owner}{/repo}",
+observe	Full event payload	2026-12-20T18:42:43.6429680Z       "subscriptions_url": "https://api.github.com/users/schalkneethling/subscriptions",
+observe	Full event payload	2026-12-20T18:42:43.6430113Z       "type": "User",
+observe	Full event payload	2026-12-20T18:42:43.6430420Z       "url": "https://api.github.com/users/schalkneethling",
+observe	Full event payload	2026-12-20T18:42:43.6430784Z       "user_view_type": "public"
+observe	Full event payload	2026-12-20T18:42:43.6431082Z     },
+observe	Full event payload	2026-12-20T18:42:43.6431306Z     "private": false,
+observe	Full event payload	2026-12-20T18:42:43.6431578Z     "pull_request_creation_policy": "all",
+observe	Full event payload	2026-12-20T18:42:43.6432019Z     "pulls_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/pulls{/number}",
+observe	Full event payload	2026-12-20T18:42:43.6432464Z     "pushed_at": "2026-12-20T18:42:00Z",
+observe	Full event payload	2026-12-20T18:42:43.6432909Z     "releases_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/releases{/id}",
+observe	Full event payload	2026-12-20T18:42:43.6433357Z     "size": 0,
+observe	Full event payload	2026-12-20T18:42:43.6433852Z     "ssh_url": "git@github.com:schalkneethling/dt-spike-1.git",
+observe	Full event payload	2026-12-20T18:42:43.6434221Z     "stargazers_count": 0,
+observe	Full event payload	2026-12-20T18:42:43.6434637Z     "stargazers_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/stargazers",
+observe	Full event payload	2026-12-20T18:42:43.6435229Z     "statuses_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/statuses/{sha}",
+observe	Full event payload	2026-12-20T18:42:43.6435922Z     "subscribers_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/subscribers",
+observe	Full event payload	2026-12-20T18:42:43.6436527Z     "subscription_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/subscription",
+observe	Full event payload	2026-12-20T18:42:43.6437049Z     "svn_url": "https://github.com/schalkneethling/dt-spike-1",
+observe	Full event payload	2026-12-20T18:42:43.6437513Z     "tags_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/tags",
+observe	Full event payload	2026-12-20T18:42:43.6438022Z     "teams_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/teams",
+observe	Full event payload	2026-12-20T18:42:43.6438899Z     "topics": [],
+observe	Full event payload	2026-12-20T18:42:43.6439281Z     "trees_url": "https://api.github.com/repos/schalkneethling/dt-spike-1/git/trees{/sha}",
+observe	Full event payload	2026-12-20T18:42:43.6439731Z     "updated_at": "2026-12-20T18:40:14Z",
+observe	Full event payload	2026-12-20T18:42:43.6440110Z     "url": "https://api.github.com/repos/schalkneethling/dt-spike-1",
+observe	Full event payload	2026-12-20T18:42:43.6440495Z     "visibility": "public",
+observe	Full event payload	2026-12-20T18:42:43.6440772Z     "watchers": 0,
+observe	Full event payload	2026-12-20T18:42:43.6441025Z     "watchers_count": 0,
+observe	Full event payload	2026-12-20T18:42:43.6441307Z     "web_commit_signoff_required": false
+observe	Full event payload	2026-12-20T18:42:43.6441601Z   },
+observe	Full event payload	2026-12-20T18:42:43.6441816Z   "sender": {
+observe	Full event payload	2026-12-20T18:42:43.6442140Z     "avatar_url": "https://avatars.githubusercontent.com/in/29110?v=4",
+observe	Full event payload	2026-12-20T18:42:43.6442651Z     "events_url": "https://api.github.com/users/dependabot%5Bbot%5D/events{/privacy}",
+observe	Full event payload	2026-12-20T18:42:43.6443195Z     "followers_url": "https://api.github.com/users/dependabot%5Bbot%5D/followers",
+observe	Full event payload	2026-12-20T18:42:43.6443927Z     "following_url": "https://api.github.com/users/dependabot%5Bbot%5D/following{/other_user}",
+observe	Full event payload	2026-12-20T18:42:43.6444490Z     "gists_url": "https://api.github.com/users/dependabot%5Bbot%5D/gists{/gist_id}",
+observe	Full event payload	2026-12-20T18:42:43.6444904Z     "gravatar_id": "",
+observe	Full event payload	2026-12-20T18:42:43.6445200Z     "html_url": "https://github.com/apps/dependabot",
+observe	Full event payload	2026-12-20T18:42:43.6445539Z     "id": 49699333,
+observe	Full event payload	2026-12-20T18:42:43.6445797Z     "login": "dependabot[bot]",
+observe	Full event payload	2026-12-20T18:42:43.6446095Z     "node_id": "MDM6Qm90NDk2OTkzMzM=",
+observe	Full event payload	2026-12-20T18:42:43.6446521Z     "organizations_url": "https://api.github.com/users/dependabot%5Bbot%5D/orgs",
+observe	Full event payload	2026-12-20T18:42:43.6447086Z     "received_events_url": "https://api.github.com/users/dependabot%5Bbot%5D/received_events",
+observe	Full event payload	2026-12-20T18:42:43.6447621Z     "repos_url": "https://api.github.com/users/dependabot%5Bbot%5D/repos",
+observe	Full event payload	2026-12-20T18:42:43.6448022Z     "site_admin": false,
+observe	Full event payload	2026-12-20T18:42:43.6448426Z     "starred_url": "https://api.github.com/users/dependabot%5Bbot%5D/starred{/owner}{/repo}",
+observe	Full event payload	2026-12-20T18:42:43.6449192Z     "subscriptions_url": "https://api.github.com/users/dependabot%5Bbot%5D/subscriptions",
+observe	Full event payload	2026-12-20T18:42:43.6449632Z     "type": "Bot",
+observe	Full event payload	2026-12-20T18:42:43.6449936Z     "url": "https://api.github.com/users/dependabot%5Bbot%5D",
+observe	Full event payload	2026-12-20T18:42:43.6450301Z     "user_view_type": "public"
+observe	Full event payload	2026-12-20T18:42:43.6450577Z   }
+observe	Full event payload	2026-12-20T18:42:43.6450812Z }
+observe	Full event payload	2026-12-20T18:42:43.6451767Z ##[endgroup]
+observe	Prefilter result	﻿2026-12-20T18:42:43.6498640Z ##[group]Run echo "prefilter selected=${SELECTED} workflow=${WORKFLOW} head_branch=${HEAD_BRANCH} event=${TRIGGER_EVENT}"
+observe	Prefilter result	2026-12-20T18:42:43.6499454Z ^[[36;1mecho "prefilter selected=${SELECTED} workflow=${WORKFLOW} head_branch=${HEAD_BRANCH} event=${TRIGGER_EVENT}"^[[0m
+observe	Prefilter result	2026-12-20T18:42:43.6531354Z shell: /usr/bin/bash -e {0}
+observe	Prefilter result	2026-12-20T18:42:43.6531643Z env:
+observe	Prefilter result	2026-12-20T18:42:43.6533502Z   PROBE_CALL_FUNCTION: call() {
+observe	Prefilter result	  local method="$1" url="$2" data="${3:-}"
+observe	Prefilter result	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	Prefilter result	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	Prefilter result	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	Prefilter result	  local status
+observe	Prefilter result	  status=$(curl "${args[@]}" "$url")
+observe	Prefilter result	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	Prefilter result	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	Prefilter result	}
+observe	Prefilter result	
+observe	Prefilter result	2026-12-20T18:42:43.6538860Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	Prefilter result	  local pr="${PAYLOAD_PR}" body id
+observe	Prefilter result	  if [ -z "$pr" ]; then
+observe	Prefilter result	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	Prefilter result	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	Prefilter result	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	Prefilter result	  fi
+observe	Prefilter result	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	Prefilter result	  echo "pull request #${pr}"
+observe	Prefilter result	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	Prefilter result	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	Prefilter result	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	Prefilter result	  id=$(jq -r '.id // empty' body.json)
+observe	Prefilter result	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	Prefilter result	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	Prefilter result	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	Prefilter result	}
+observe	Prefilter result	
+observe	Prefilter result	2026-12-20T18:42:43.6542407Z   SELECTED: false
+observe	Prefilter result	2026-12-20T18:42:43.6542648Z   WORKFLOW: 
+observe	Prefilter result	2026-12-20T18:42:43.6542876Z   HEAD_BRANCH: 
+observe	Prefilter result	2026-12-20T18:42:43.6543116Z   TRIGGER_EVENT: 
+observe	Prefilter result	2026-12-20T18:42:43.6543355Z ##[endgroup]
+observe	Prefilter result	2026-12-20T18:42:43.6596750Z prefilter selected=false workflow= head_branch= event=
+observe	Report the store PROBE came from, never its value	﻿2026-12-20T18:42:43.6627100Z ##[group]Run case "${PROBE:-}" in
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6627435Z ^[[36;1mcase "${PROBE:-}" in^[[0m
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6627721Z ^[[36;1m  actions*) store="actions" ;;^[[0m
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6628052Z ^[[36;1m  dependabot*) store="dependabot" ;;^[[0m
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6628403Z ^[[36;1m  environment*) store="environment" ;;^[[0m
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6628775Z ^[[36;1m  "") store="none (empty value)" ;;^[[0m
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6629108Z ^[[36;1m  *) store="unrecognized prefix" ;;^[[0m
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6629420Z ^[[36;1mesac^[[0m
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6629701Z ^[[36;1mecho "event=${EVENT_NAME} PROBE store=${store}"^[[0m
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6660823Z shell: /usr/bin/bash -e {0}
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6661104Z env:
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6662984Z   PROBE_CALL_FUNCTION: call() {
+observe	Report the store PROBE came from, never its value	  local method="$1" url="$2" data="${3:-}"
+observe	Report the store PROBE came from, never its value	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	Report the store PROBE came from, never its value	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	Report the store PROBE came from, never its value	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	Report the store PROBE came from, never its value	  local status
+observe	Report the store PROBE came from, never its value	  status=$(curl "${args[@]}" "$url")
+observe	Report the store PROBE came from, never its value	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	Report the store PROBE came from, never its value	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	Report the store PROBE came from, never its value	}
+observe	Report the store PROBE came from, never its value	
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6667765Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	Report the store PROBE came from, never its value	  local pr="${PAYLOAD_PR}" body id
+observe	Report the store PROBE came from, never its value	  if [ -z "$pr" ]; then
+observe	Report the store PROBE came from, never its value	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	Report the store PROBE came from, never its value	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	Report the store PROBE came from, never its value	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	Report the store PROBE came from, never its value	  fi
+observe	Report the store PROBE came from, never its value	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	Report the store PROBE came from, never its value	  echo "pull request #${pr}"
+observe	Report the store PROBE came from, never its value	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	Report the store PROBE came from, never its value	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	Report the store PROBE came from, never its value	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	Report the store PROBE came from, never its value	  id=$(jq -r '.id // empty' body.json)
+observe	Report the store PROBE came from, never its value	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	Report the store PROBE came from, never its value	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	Report the store PROBE came from, never its value	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	Report the store PROBE came from, never its value	}
+observe	Report the store PROBE came from, never its value	
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6671323Z   PROBE: ***
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6671556Z   EVENT_NAME: check_run
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6671934Z ##[endgroup]
+observe	Report the store PROBE came from, never its value	2026-12-20T18:42:43.6722198Z event=check_run PROBE store=actions
+observe	Checks, statuses, and pull requests for the head commit	﻿2026-12-20T18:42:43.6847533Z ##[group]Run eval "$PROBE_CALL_FUNCTION"
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6848145Z ^[[36;1meval "$PROBE_CALL_FUNCTION"^[[0m
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6848647Z ^[[36;1mecho "head commit: ${HEAD_SHA}"^[[0m
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6849376Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/${REPO}/commits/${HEAD_SHA}/check-runs?per_page=100"^[[0m
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6850717Z ^[[36;1mjq -r '"total_count=\(.total_count)", (.check_runs[]? | "check run: \(.name) status=\(.status) conclusion=\(.conclusion) app=\(.app.slug)")' body.json || cat body.json^[[0m
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6852009Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/${REPO}/commits/${HEAD_SHA}/status"^[[0m
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6853177Z ^[[36;1mjq -r '"combined state=\(.state) total_count=\(.total_count)", (.statuses[]? | "status: \(.context) state=\(.state)")' body.json || cat body.json^[[0m
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6854533Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/${REPO}/commits/${HEAD_SHA}/pulls"^[[0m
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6855515Z ^[[36;1mjq -r '.[]? | "pull request #\(.number) head=\(.head.ref) state=\(.state)"' body.json || cat body.json^[[0m
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6898405Z shell: /usr/bin/bash -e {0}
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6898859Z env:
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6901791Z   PROBE_CALL_FUNCTION: call() {
+observe	Checks, statuses, and pull requests for the head commit	  local method="$1" url="$2" data="${3:-}"
+observe	Checks, statuses, and pull requests for the head commit	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	Checks, statuses, and pull requests for the head commit	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	Checks, statuses, and pull requests for the head commit	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	Checks, statuses, and pull requests for the head commit	  local status
+observe	Checks, statuses, and pull requests for the head commit	  status=$(curl "${args[@]}" "$url")
+observe	Checks, statuses, and pull requests for the head commit	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	Checks, statuses, and pull requests for the head commit	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	Checks, statuses, and pull requests for the head commit	}
+observe	Checks, statuses, and pull requests for the head commit	
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6907460Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	Checks, statuses, and pull requests for the head commit	  local pr="${PAYLOAD_PR}" body id
+observe	Checks, statuses, and pull requests for the head commit	  if [ -z "$pr" ]; then
+observe	Checks, statuses, and pull requests for the head commit	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	Checks, statuses, and pull requests for the head commit	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	Checks, statuses, and pull requests for the head commit	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	Checks, statuses, and pull requests for the head commit	  fi
+observe	Checks, statuses, and pull requests for the head commit	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	Checks, statuses, and pull requests for the head commit	  echo "pull request #${pr}"
+observe	Checks, statuses, and pull requests for the head commit	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	Checks, statuses, and pull requests for the head commit	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	Checks, statuses, and pull requests for the head commit	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	Checks, statuses, and pull requests for the head commit	  id=$(jq -r '.id // empty' body.json)
+observe	Checks, statuses, and pull requests for the head commit	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	Checks, statuses, and pull requests for the head commit	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	Checks, statuses, and pull requests for the head commit	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	Checks, statuses, and pull requests for the head commit	}
+observe	Checks, statuses, and pull requests for the head commit	
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6923036Z   GH_TOKEN: ***
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6923316Z   REPO: schalkneethling/dt-spike-1
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6923862Z   HEAD_SHA: 342c5e54c9a21be5d54459087dc42fd93e80e640
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6924193Z ##[endgroup]
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:43.6977098Z head commit: 342c5e54c9a21be5d54459087dc42fd93e80e640
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0620464Z GET /repos/schalkneethling/dt-spike-1/commits/342c5e54c9a21be5d54459087dc42fd93e80e640/check-runs?per_page=100 -> 200
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0633484Z x-accepted-github-permissions: checks=read
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0634141Z x-ratelimit-limit: 5000
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0634596Z x-ratelimit-resource: core
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0657206Z total_count=8
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0657868Z check run: CodeQL status=completed conclusion=success app=github-advanced-security
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0658710Z check run: Socket Security: Pull Request Alerts status=completed conclusion=success app=socket-security
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0659843Z check run: CodeRabbit status=completed conclusion=skipped app=coderabbitai
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0661262Z check run: Socket Security: Project Report status=completed conclusion=success app=socket-security
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0662123Z check run: oidc-claims status=completed conclusion=success app=github-actions
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0662734Z check run: slow-check status=in_progress conclusion=null app=github-actions
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0663294Z check run: analyze status=completed conclusion=success app=github-actions
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.0663980Z check run: check status=completed conclusion=success app=github-actions
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.3275366Z GET /repos/schalkneethling/dt-spike-1/commits/342c5e54c9a21be5d54459087dc42fd93e80e640/status -> 200
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.3289674Z x-accepted-github-permissions: statuses=read
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.3290595Z x-ratelimit-limit: 5000
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.3291213Z x-ratelimit-resource: core
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.3309716Z combined state=pending total_count=0
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.7211124Z GET /repos/schalkneethling/dt-spike-1/commits/342c5e54c9a21be5d54459087dc42fd93e80e640/pulls -> 200
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.7224295Z x-accepted-github-permissions: pull_requests=read
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.7225216Z x-ratelimit-limit: 5000
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.7225836Z x-ratelimit-resource: core
+observe	Checks, statuses, and pull requests for the head commit	2026-12-20T18:42:44.7246629Z pull request #1 head=dependabot/github_actions/actions/checkout-7.0.1 state=open
+observe	Read another public repository's releases with this job's token	﻿2026-12-20T18:42:44.7343508Z ##[group]Run eval "$PROBE_CALL_FUNCTION"
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:44.7344931Z ^[[36;1meval "$PROBE_CALL_FUNCTION"^[[0m
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:44.7346441Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"^[[0m
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:44.7348257Z ^[[36;1mjq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json^[[0m
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:44.7392331Z shell: /usr/bin/bash -e {0}
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:44.7393308Z env:
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:44.7400846Z   PROBE_CALL_FUNCTION: call() {
+observe	Read another public repository's releases with this job's token	  local method="$1" url="$2" data="${3:-}"
+observe	Read another public repository's releases with this job's token	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+observe	Read another public repository's releases with this job's token	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+observe	Read another public repository's releases with this job's token	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+observe	Read another public repository's releases with this job's token	  local status
+observe	Read another public repository's releases with this job's token	  status=$(curl "${args[@]}" "$url")
+observe	Read another public repository's releases with this job's token	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+observe	Read another public repository's releases with this job's token	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+observe	Read another public repository's releases with this job's token	}
+observe	Read another public repository's releases with this job's token	
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:44.7416269Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+observe	Read another public repository's releases with this job's token	  local pr="${PAYLOAD_PR}" body id
+observe	Read another public repository's releases with this job's token	  if [ -z "$pr" ]; then
+observe	Read another public repository's releases with this job's token	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+observe	Read another public repository's releases with this job's token	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+observe	Read another public repository's releases with this job's token	    pr=$(jq -r '.[0].number // empty' body.json)
+observe	Read another public repository's releases with this job's token	  fi
+observe	Read another public repository's releases with this job's token	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+observe	Read another public repository's releases with this job's token	  echo "pull request #${pr}"
+observe	Read another public repository's releases with this job's token	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+observe	Read another public repository's releases with this job's token	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+observe	Read another public repository's releases with this job's token	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+observe	Read another public repository's releases with this job's token	  id=$(jq -r '.id // empty' body.json)
+observe	Read another public repository's releases with this job's token	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+observe	Read another public repository's releases with this job's token	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+observe	Read another public repository's releases with this job's token	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+observe	Read another public repository's releases with this job's token	}
+observe	Read another public repository's releases with this job's token	
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:44.7430666Z   GH_TOKEN: ***
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:44.7431261Z ##[endgroup]
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:45.1393235Z GET /repos/tauri-apps/tauri/releases?per_page=3 -> 200
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:45.1408063Z link: <https://api.github.com/repositories/196701619/releases?per_page=3&page=2>; rel="next", <https://api.github.com/repositories/196701619/releases?per_page=3&page=615>; rel="last"
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:45.1408736Z x-accepted-github-permissions: contents=read
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:45.1408995Z x-ratelimit-limit: 5000
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:45.1409431Z x-ratelimit-resource: core
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:45.1428861Z release: tauri-v3.0.0-alpha.7
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:45.1429201Z release: tauri-utils-v3.0.0-alpha.5
+observe	Read another public repository's releases with this job's token	2026-12-20T18:42:45.1429537Z release: tauri-runtime-wry-v3.0.0-alpha.7
+observe	Complete job	﻿2026-12-20T18:42:45.1492155Z Cleaning up orphan processes
+cross-repo-read	Set up job	﻿2026-12-20T18:42:57.5869175Z Current runner version: '2.338.2'
+cross-repo-read	Set up job	2026-12-20T18:42:57.5887075Z ##[group]Runner Image Provisioner
+cross-repo-read	Set up job	2026-12-20T18:42:57.5888021Z Hosted Compute Agent
+cross-repo-read	Set up job	2026-12-20T18:42:57.5888451Z Version: 20261207.648
+cross-repo-read	Set up job	2026-12-20T18:42:57.5888932Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+cross-repo-read	Set up job	2026-12-20T18:42:57.5889439Z Build Date: 2026-12-07T12:11:09Z
+cross-repo-read	Set up job	2026-12-20T18:42:57.5889923Z Worker ID: {62ba7693-bd59-4ab5-b11b-9db26e34a787}
+cross-repo-read	Set up job	2026-12-20T18:42:57.5890504Z Region: us-west-2
+cross-repo-read	Set up job	2026-12-20T18:42:57.5890893Z Cloud: AWS
+cross-repo-read	Set up job	2026-12-20T18:42:57.5891300Z ##[endgroup]
+cross-repo-read	Set up job	2026-12-20T18:42:57.5892413Z ##[group]Operating System
+cross-repo-read	Set up job	2026-12-20T18:42:57.5892852Z Ubuntu
+cross-repo-read	Set up job	2026-12-20T18:42:57.5893245Z 26.04.1
+cross-repo-read	Set up job	2026-12-20T18:42:57.5893605Z LTS
+cross-repo-read	Set up job	2026-12-20T18:42:57.5893974Z ##[endgroup]
+cross-repo-read	Set up job	2026-12-20T18:42:57.5894351Z ##[group]Runner Image
+cross-repo-read	Set up job	2026-12-20T18:42:57.5894754Z Image: ubuntu-26.04
+cross-repo-read	Set up job	2026-12-20T18:42:57.5895186Z Version: 20261214.36.1
+cross-repo-read	Set up job	2026-12-20T18:42:57.5895947Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+cross-repo-read	Set up job	2026-12-20T18:42:57.5897186Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+cross-repo-read	Set up job	2026-12-20T18:42:57.5898058Z ##[endgroup]
+cross-repo-read	Set up job	2026-12-20T18:42:57.5898854Z ##[group]GITHUB_TOKEN Permissions
+cross-repo-read	Set up job	2026-12-20T18:42:57.5900441Z Metadata: read
+cross-repo-read	Set up job	2026-12-20T18:42:57.5900906Z ##[endgroup]
+cross-repo-read	Set up job	2026-12-20T18:42:57.5902353Z Secret source: Actions
+cross-repo-read	Set up job	2026-12-20T18:42:57.5903021Z Cache mode: read
+cross-repo-read	Set up job	2026-12-20T18:42:57.5903509Z Prepare workflow directory
+cross-repo-read	Set up job	2026-12-20T18:42:57.6166715Z Prepare all required actions
+cross-repo-read	Set up job	2026-12-20T18:42:57.6221699Z Complete job name: cross-repo-read
+cross-repo-read	Read another public repository's releases with an empty-scope token	﻿2026-12-20T18:42:57.6943431Z ##[group]Run eval "$PROBE_CALL_FUNCTION"
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:57.6944143Z ^[[36;1meval "$PROBE_CALL_FUNCTION"^[[0m
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:57.6944804Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"^[[0m
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:57.6945585Z ^[[36;1mjq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json^[[0m
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:58.9946731Z shell: /usr/bin/bash -e {0}
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:58.9948163Z env:
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:58.9953750Z   PROBE_CALL_FUNCTION: call() {
+cross-repo-read	Read another public repository's releases with an empty-scope token	  local method="$1" url="$2" data="${3:-}"
+cross-repo-read	Read another public repository's releases with an empty-scope token	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+cross-repo-read	Read another public repository's releases with an empty-scope token	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+cross-repo-read	Read another public repository's releases with an empty-scope token	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+cross-repo-read	Read another public repository's releases with an empty-scope token	  local status
+cross-repo-read	Read another public repository's releases with an empty-scope token	  status=$(curl "${args[@]}" "$url")
+cross-repo-read	Read another public repository's releases with an empty-scope token	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+cross-repo-read	Read another public repository's releases with an empty-scope token	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+cross-repo-read	Read another public repository's releases with an empty-scope token	}
+cross-repo-read	Read another public repository's releases with an empty-scope token	
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:58.9970216Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+cross-repo-read	Read another public repository's releases with an empty-scope token	  local pr="${PAYLOAD_PR}" body id
+cross-repo-read	Read another public repository's releases with an empty-scope token	  if [ -z "$pr" ]; then
+cross-repo-read	Read another public repository's releases with an empty-scope token	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+cross-repo-read	Read another public repository's releases with an empty-scope token	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+cross-repo-read	Read another public repository's releases with an empty-scope token	    pr=$(jq -r '.[0].number // empty' body.json)
+cross-repo-read	Read another public repository's releases with an empty-scope token	  fi
+cross-repo-read	Read another public repository's releases with an empty-scope token	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+cross-repo-read	Read another public repository's releases with an empty-scope token	  echo "pull request #${pr}"
+cross-repo-read	Read another public repository's releases with an empty-scope token	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+cross-repo-read	Read another public repository's releases with an empty-scope token	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+cross-repo-read	Read another public repository's releases with an empty-scope token	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+cross-repo-read	Read another public repository's releases with an empty-scope token	  id=$(jq -r '.id // empty' body.json)
+cross-repo-read	Read another public repository's releases with an empty-scope token	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+cross-repo-read	Read another public repository's releases with an empty-scope token	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+cross-repo-read	Read another public repository's releases with an empty-scope token	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+cross-repo-read	Read another public repository's releases with an empty-scope token	}
+cross-repo-read	Read another public repository's releases with an empty-scope token	
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:58.9991720Z   GH_TOKEN: ***
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:58.9992435Z ##[endgroup]
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:59.3196091Z GET /repos/tauri-apps/tauri/releases?per_page=3 -> 200
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:59.3197179Z link: <https://api.github.com/repositories/196701619/releases?per_page=3&page=2>; rel="next", <https://api.github.com/repositories/196701619/releases?per_page=3&page=615>; rel="last"
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:59.3198606Z x-accepted-github-permissions: contents=read
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:59.3198957Z x-ratelimit-limit: 5000
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:59.3199317Z x-ratelimit-resource: core
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:59.3211259Z release: tauri-v3.0.0-alpha.7
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:59.3211687Z release: tauri-utils-v3.0.0-alpha.5
+cross-repo-read	Read another public repository's releases with an empty-scope token	2026-12-20T18:42:59.3212135Z release: tauri-runtime-wry-v3.0.0-alpha.7
+cross-repo-read	Read the same releases without a token	﻿2026-12-20T18:42:59.3304036Z ##[group]Run eval "$PROBE_CALL_FUNCTION"
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3304525Z ^[[36;1meval "$PROBE_CALL_FUNCTION"^[[0m
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3304933Z ^[[36;1mcall GET "${GITHUB_API_URL}/repos/tauri-apps/tauri/releases?per_page=3"^[[0m
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3305437Z ^[[36;1mjq -r '.[]? | "release: \(.tag_name)"' body.json || cat body.json^[[0m
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3334563Z shell: /usr/bin/bash -e {0}
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3334927Z env:
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3336631Z   PROBE_CALL_FUNCTION: call() {
+cross-repo-read	Read the same releases without a token	  local method="$1" url="$2" data="${3:-}"
+cross-repo-read	Read the same releases without a token	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+cross-repo-read	Read the same releases without a token	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+cross-repo-read	Read the same releases without a token	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+cross-repo-read	Read the same releases without a token	  local status
+cross-repo-read	Read the same releases without a token	  status=$(curl "${args[@]}" "$url")
+cross-repo-read	Read the same releases without a token	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+cross-repo-read	Read the same releases without a token	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+cross-repo-read	Read the same releases without a token	}
+cross-repo-read	Read the same releases without a token	
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3340716Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+cross-repo-read	Read the same releases without a token	  local pr="${PAYLOAD_PR}" body id
+cross-repo-read	Read the same releases without a token	  if [ -z "$pr" ]; then
+cross-repo-read	Read the same releases without a token	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+cross-repo-read	Read the same releases without a token	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+cross-repo-read	Read the same releases without a token	    pr=$(jq -r '.[0].number // empty' body.json)
+cross-repo-read	Read the same releases without a token	  fi
+cross-repo-read	Read the same releases without a token	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+cross-repo-read	Read the same releases without a token	  echo "pull request #${pr}"
+cross-repo-read	Read the same releases without a token	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+cross-repo-read	Read the same releases without a token	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+cross-repo-read	Read the same releases without a token	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+cross-repo-read	Read the same releases without a token	  id=$(jq -r '.id // empty' body.json)
+cross-repo-read	Read the same releases without a token	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+cross-repo-read	Read the same releases without a token	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+cross-repo-read	Read the same releases without a token	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+cross-repo-read	Read the same releases without a token	}
+cross-repo-read	Read the same releases without a token	
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3343713Z ##[endgroup]
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3964838Z GET /repos/tauri-apps/tauri/releases?per_page=3 -> 403
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3974141Z x-ratelimit-limit: 60
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3974722Z x-ratelimit-resource: core
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.3994008Z jq: error (at body.json:1): Cannot index string with string "tag_name"
+cross-repo-read	Read the same releases without a token	2026-12-20T18:42:59.4016749Z {"message":"API rate limit exceeded for 3.42.157.109. (But here's the good news: Authenticated requests get a higher rate limit. Check out the documentation for more details.)","documentation_url":"https://docs.github.com/rest/overview/resources-in-the-rest-api#rate-limiting"}
+cross-repo-read	Complete job	﻿2026-12-20T18:42:59.4097549Z Cleaning up orphan processes
+oidc-claims	Set up job	﻿2026-12-20T18:42:45.4508311Z Current runner version: '2.338.2'
+oidc-claims	Set up job	2026-12-20T18:42:45.4530123Z ##[group]Runner Image Provisioner
+oidc-claims	Set up job	2026-12-20T18:42:45.4530851Z Hosted Compute Agent
+oidc-claims	Set up job	2026-12-20T18:42:45.4531315Z Version: 20261207.648
+oidc-claims	Set up job	2026-12-20T18:42:45.4531905Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+oidc-claims	Set up job	2026-12-20T18:42:45.4532530Z Build Date: 2026-12-07T12:11:09Z
+oidc-claims	Set up job	2026-12-20T18:42:45.4533111Z Worker ID: {8cba075c-1aca-415c-a74b-33a41bd21ca2}
+oidc-claims	Set up job	2026-12-20T18:42:45.4533697Z Region: westus2
+oidc-claims	Set up job	2026-12-20T18:42:45.4534213Z Cloud: Azure
+oidc-claims	Set up job	2026-12-20T18:42:45.4534697Z ##[endgroup]
+oidc-claims	Set up job	2026-12-20T18:42:45.4536122Z ##[group]Operating System
+oidc-claims	Set up job	2026-12-20T18:42:45.4536691Z Ubuntu
+oidc-claims	Set up job	2026-12-20T18:42:45.4537130Z 26.04.1
+oidc-claims	Set up job	2026-12-20T18:42:45.4537549Z LTS
+oidc-claims	Set up job	2026-12-20T18:42:45.4538007Z ##[endgroup]
+oidc-claims	Set up job	2026-12-20T18:42:45.4538482Z ##[group]Runner Image
+oidc-claims	Set up job	2026-12-20T18:42:45.4538952Z Image: ubuntu-26.04
+oidc-claims	Set up job	2026-12-20T18:42:45.4539487Z Version: 20261214.36.1
+oidc-claims	Set up job	2026-12-20T18:42:45.4540330Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+oidc-claims	Set up job	2026-12-20T18:42:45.4541723Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+oidc-claims	Set up job	2026-12-20T18:42:45.4542459Z ##[endgroup]
+oidc-claims	Set up job	2026-12-20T18:42:45.4543401Z ##[group]GITHUB_TOKEN Permissions
+oidc-claims	Set up job	2026-12-20T18:42:45.4545078Z Contents: read
+oidc-claims	Set up job	2026-12-20T18:42:45.4545627Z Metadata: read
+oidc-claims	Set up job	2026-12-20T18:42:45.4546080Z ##[endgroup]
+oidc-claims	Set up job	2026-12-20T18:42:45.4548195Z Secret source: Actions
+oidc-claims	Set up job	2026-12-20T18:42:45.4548948Z Cache mode: read
+oidc-claims	Set up job	2026-12-20T18:42:45.4549589Z Prepare workflow directory
+oidc-claims	Set up job	2026-12-20T18:42:45.4862852Z Prepare all required actions
+oidc-claims	Set up job	2026-12-20T18:42:45.4920726Z Getting action download info
+oidc-claims	Set up job	2026-12-20T18:42:45.9143855Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+oidc-claims	Set up job	2026-12-20T18:42:46.0189555Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+oidc-claims	Set up job	2026-12-20T18:42:46.2034044Z Complete job name: oidc-claims
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	﻿2026-12-20T18:42:46.2744408Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2745503Z with:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2745901Z   persist-credentials: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2746371Z   repository: schalkneethling/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2749630Z   token: ***
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2750018Z   ssh-strict: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2750409Z   ssh-user: git
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2750782Z   clean: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2751304Z   sparse-checkout-cone-mode: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2751970Z   fetch-depth: 1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2752370Z   fetch-tags: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2752765Z   show-progress: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2753185Z   lfs: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2753557Z   submodules: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2753957Z   set-safe-directory: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2754395Z   allow-unsafe-pr-checkout: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2755115Z env:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2757725Z   PROBE_CALL_FUNCTION: call() {
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  local method="$1" url="$2" data="${3:-}"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  local status
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  status=$(curl "${args[@]}" "$url")
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	}
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2764584Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  local pr="${PAYLOAD_PR}" body id
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  if [ -z "$pr" ]; then
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	    pr=$(jq -r '.[0].number // empty' body.json)
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  fi
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  echo "pull request #${pr}"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  id=$(jq -r '.id // empty' body.json)
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	}
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.2770060Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.3611291Z Syncing repository: schalkneethling/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.3613962Z ##[group]Getting Git version info
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.3615126Z Working directory is '/home/runner/work/dt-spike-1/dt-spike-1'
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.3616669Z [command]/usr/bin/git version
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.3667921Z git version 2.56.1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.3684417Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.3695511Z Temporarily overriding HOME='/home/runner/work/_temp/29936eaf-31a1-4204-a879-94e5638f0731' before making global git config changes
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.3698212Z Adding repository directory to the temporary git global config as a safe directory
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.3700158Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4395341Z Deleting the contents of '/home/runner/work/dt-spike-1/dt-spike-1'
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4398625Z ##[group]Determining repository object format
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4400235Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4401354Z ##[group]Initializing the repository
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4405511Z [command]/usr/bin/git init /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4513974Z hint: Using 'master' as the name for the initial branch. This default branch name
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4515084Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4515926Z hint: to use in all of your new repositories, which will suppress this warning,
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4516960Z hint: call:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4517312Z hint:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4517770Z hint: 	git config --global init.defaultBranch <name>
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4518317Z hint:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4518822Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4519627Z hint: 'development'. The just-created branch can be renamed via this command:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4520268Z hint:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4520631Z hint: 	git branch -m <name>
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4521049Z hint:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4521584Z hint: Disable this message with "git config set advice.defaultBranchName false"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4526998Z Initialized empty Git repository in /home/runner/work/dt-spike-1/dt-spike-1/.git/
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4536720Z [command]/usr/bin/git remote add origin https://github.com/schalkneethling/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4678940Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4680208Z ##[group]Disabling automatic garbage collection
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4682253Z [command]/usr/bin/git config --local gc.auto 0
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4716090Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4716763Z ##[group]Setting up auth
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4717253Z Removing SSH command configuration
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4720914Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.4753011Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5154418Z Removing HTTP extra header
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5162380Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5198213Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5456180Z Removing includeIf entries pointing to credentials config files
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5460134Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5495451Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5751975Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5788070Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path /home/runner/work/_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5816781Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5849491Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5877851Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5905062Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5905857Z ##[group]Fetching the repository
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.5910948Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +dc275b37e422b0137c822dbb9b78a49d068a0f53:refs/remotes/origin/main
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9198128Z From https://github.com/schalkneethling/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9199584Z  * [new ref]         dc275b37e422b0137c822dbb9b78a49d068a0f53 -> origin/main
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9207260Z [command]/usr/bin/git branch --list --remote origin/main
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9232625Z   origin/main
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9240414Z [command]/usr/bin/git rev-parse refs/remotes/origin/main
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9262912Z dc275b37e422b0137c822dbb9b78a49d068a0f53
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9266551Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9267390Z ##[group]Determining the checkout info
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9268134Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9271477Z [command]/usr/bin/git sparse-checkout disable
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9330919Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9358756Z ##[group]Checking out the ref
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9361460Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9429852Z Switched to a new branch 'main'
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9435427Z branch 'main' set up to track 'origin/main'.
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9440426Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9482364Z [command]/usr/bin/git log -1 --format=%H
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9506491Z dc275b37e422b0137c822dbb9b78a49d068a0f53
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9514860Z ##[group]Removing auth
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9515706Z Removing SSH command configuration
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9518065Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9548121Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9786955Z Removing HTTP extra header
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9789614Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:46.9824696Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0065385Z Removing includeIf entries pointing to credentials config files
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0066524Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0093549Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0094579Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0095520Z includeif.gitdir:/github/workspace/.git.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0096219Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0101834Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0123025Z /home/runner/work/_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0132378Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-94b1cafb\-9ba5\-47c7\-94ed\-a7ba7766a2b8\.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0164115Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0188200Z /home/runner/work/_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0195133Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-94b1cafb\-9ba5\-47c7\-94ed\-a7ba7766a2b8\.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0226384Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0248088Z /github/runner_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0254434Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-94b1cafb\-9ba5\-47c7\-94ed\-a7ba7766a2b8\.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0283245Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0303406Z /github/runner_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0311197Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-94b1cafb\-9ba5\-47c7\-94ed\-a7ba7766a2b8\.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0343002Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0589285Z Removing credentials config '/home/runner/work/_temp/git-credentials-94b1cafb-9ba5-47c7-94ed-a7ba7766a2b8.config'
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:47.0597365Z ##[endgroup]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	﻿2026-12-20T18:42:47.0784805Z ##[group]Run node .github/scripts/oidc-claims.mjs --out oidc-claims.json || {
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0785935Z ^[[36;1mnode .github/scripts/oidc-claims.mjs --out oidc-claims.json || {^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0786632Z ^[[36;1m  code=$?^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0787108Z ^[[36;1m  echo "oidc-claims.mjs exited with code ${code}"^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0787664Z ^[[36;1m  exit "$code"^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0788104Z ^[[36;1m}^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0825196Z shell: /usr/bin/bash -e {0}
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0825696Z env:
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0828482Z   PROBE_CALL_FUNCTION: call() {
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  local method="$1" url="$2" data="${3:-}"
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  local status
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  status=$(curl "${args[@]}" "$url")
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	}
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0835528Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  local pr="${PAYLOAD_PR}" body id
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  if [ -z "$pr" ]; then
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	    pr=$(jq -r '.[0].number // empty' body.json)
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  fi
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  echo "pull request #${pr}"
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  id=$(jq -r '.id // empty' body.json)
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	}
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.0840777Z ##[endgroup]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6830081Z OIDC token for audience https://api.anthropic.com: succeeded
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6832097Z request host: run-actions-1-azure-eastus.actions.githubusercontent.com, HTTP 200
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6833959Z sub format: immutable (repo:OWNER@OWNER-ID/REPO@REPO-ID:CONTEXT)
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6835413Z rule inputs (JSON type in brackets):
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6836777Z   sub = "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6838244Z   aud = "https://api.anthropic.com" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6839452Z   ref = "refs/heads/main" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6840533Z   event_name = "check_run" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6842191Z   workflow_ref = "schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6844061Z   repository_id = "1504708485" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6845231Z   repository_owner_id = "10350960" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6846276Z   runner_environment = "github-hosted" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6847475Z claims (signature dropped, token not printed):
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6848627Z {
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6849419Z   "actor": "dependabot[bot]",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6850468Z   "actor_id": "49699333",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6851474Z   "aud": "https://api.anthropic.com",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6852261Z   "base_ref": "",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6852927Z   "check_run_id": "156335360100",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6853982Z   "event_name": "check_run",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6855125Z   "exp": 1797792467,
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6856239Z   "head_ref": "",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6857496Z   "iat": 1797792167,
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6859011Z   "iss": "https://token.actions.githubusercontent.com",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6937910Z   "job_workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6941084Z   "job_workflow_sha": "dc275b37e422b0137c822dbb9b78a49d068a0f53",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6942846Z   "jti": "3f35df1d-71e6-485a-a79f-33c07c8056d6",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6944312Z   "nbf": 1797791867,
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6945913Z   "ref": "refs/heads/main",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6947320Z   "ref_protected": "false",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6948619Z   "ref_type": "branch",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6949969Z   "repository": "schalkneethling/dt-spike-1",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6951314Z   "repository_id": "1504708485",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6952483Z   "repository_owner": "schalkneethling",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6953662Z   "repository_owner_id": "10350960",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6954833Z   "repository_visibility": "public",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6956211Z   "run_attempt": "1",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6957190Z   "run_id": "50664783460",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6958195Z   "run_number": "15",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6959225Z   "runner_environment": "github-hosted",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6960528Z   "sha": "dc275b37e422b0137c822dbb9b78a49d068a0f53",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6962201Z   "sub": "repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6963758Z   "workflow": "Probe",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6965599Z   "workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6967961Z   "workflow_sha": "dc275b37e422b0137c822dbb9b78a49d068a0f53"
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:47.6969235Z }
+oidc-claims	Upload the claims	﻿2026-12-20T18:42:47.7114474Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7116030Z with:
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7116818Z   name: oidc-claims-probe-check_run-attempt-1
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7117881Z   path: oidc-claims.json
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7118734Z   if-no-files-found: warn
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7119591Z   compression-level: 6
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7120401Z   overwrite: false
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7121189Z   include-hidden-files: false
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7122068Z   archive: true
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7122791Z env:
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7129158Z   PROBE_CALL_FUNCTION: call() {
+oidc-claims	Upload the claims	  local method="$1" url="$2" data="${3:-}"
+oidc-claims	Upload the claims	  local args=(-sS -o body.json -D headers.txt -w '%{http_code}' -X "$method" -H "Accept: application/vnd.github+json")
+oidc-claims	Upload the claims	  if [ -n "${GH_TOKEN:-}" ]; then args+=(-H "Authorization: ***"); fi
+oidc-claims	Upload the claims	  if [ -n "$data" ]; then args+=(-H "Content-Type: application/json" --data "$data"); fi
+oidc-claims	Upload the claims	  local status
+oidc-claims	Upload the claims	  status=$(curl "${args[@]}" "$url")
+oidc-claims	Upload the claims	  echo "${method} ${url#"${GITHUB_API_URL}"} -> ${status}"
+oidc-claims	Upload the claims	  grep -i -E '^(x-accepted-github-permissions|x-ratelimit-limit|x-ratelimit-resource|link):' headers.txt || true
+oidc-claims	Upload the claims	}
+oidc-claims	Upload the claims	
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7145665Z   PROBE_COMMENT_FUNCTION: comment_round_trip() {
+oidc-claims	Upload the claims	  local pr="${PAYLOAD_PR}" body id
+oidc-claims	Upload the claims	  if [ -z "$pr" ]; then
+oidc-claims	Upload the claims	    echo "The payload's pull_requests array is empty; looking the pull request up by its head branch."
+oidc-claims	Upload the claims	    call GET "${GITHUB_API_URL}/repos/${REPO}/pulls?state=open&head=${OWNER}:${HEAD_BRANCH}"
+oidc-claims	Upload the claims	    pr=$(jq -r '.[0].number // empty' body.json)
+oidc-claims	Upload the claims	  fi
+oidc-claims	Upload the claims	  if [ -z "$pr" ]; then echo "No pull request found."; return 1; fi
+oidc-claims	Upload the claims	  echo "pull request #${pr}"
+oidc-claims	Upload the claims	  call GET "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments?per_page=100"
+oidc-claims	Upload the claims	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a)."}')
+oidc-claims	Upload the claims	  call POST "${GITHUB_API_URL}/repos/${REPO}/issues/${pr}/comments" "$body"
+oidc-claims	Upload the claims	  id=$(jq -r '.id // empty' body.json)
+oidc-claims	Upload the claims	  if [ -z "$id" ]; then echo "Creating the comment failed, so updating it was not attempted."; return 0; fi
+oidc-claims	Upload the claims	  body=$(jq -n --arg m "$MARKER" --arg a "$RUN_ATTEMPT" '{body: "<!-- \($m) -->\nSpike #1 probe comment (\($m)), workflow_run attempt \($a), updated in place."}')
+oidc-claims	Upload the claims	  call PATCH "${GITHUB_API_URL}/repos/${REPO}/issues/comments/${id}" "$body"
+oidc-claims	Upload the claims	}
+oidc-claims	Upload the claims	
+oidc-claims	Upload the claims	2026-12-20T18:42:47.7157478Z ##[endgroup]
+oidc-claims	Upload the claims	2026-12-20T18:42:47.8369726Z With the provided path, there will be 1 file uploaded
+oidc-claims	Upload the claims	2026-12-20T18:42:47.8373160Z Artifact name is valid!
+oidc-claims	Upload the claims	2026-12-20T18:42:47.8382262Z Root directory input is valid!
+oidc-claims	Upload the claims	2026-12-20T18:42:48.1869277Z Uploading artifact: oidc-claims-probe-check_run-attempt-1.zip
+oidc-claims	Upload the claims	2026-12-20T18:42:48.1899323Z Beginning upload of artifact content to blob storage
+oidc-claims	Upload the claims	2026-12-20T18:42:48.5077166Z Uploaded bytes 1003
+oidc-claims	Upload the claims	2026-12-20T18:42:48.5859372Z Finished uploading artifact content to blob storage!
+oidc-claims	Upload the claims	2026-12-20T18:42:48.5863263Z SHA256 digest of uploaded artifact is 2df487840d0a0947b7063c7ba1de9d10936a179e8cb41f7cdbdbd73cfe5a753f
+oidc-claims	Upload the claims	2026-12-20T18:42:48.5866390Z Finalizing artifact upload
+oidc-claims	Upload the claims	2026-12-20T18:42:49.1076692Z Artifact oidc-claims-probe-check_run-attempt-1 successfully finalized. Artifact ID 17381453791
+oidc-claims	Upload the claims	2026-12-20T18:42:49.1078012Z Artifact oidc-claims-probe-check_run-attempt-1 has been successfully uploaded! Final size is 1003 bytes. Artifact ID is 17381453791
+oidc-claims	Upload the claims	2026-12-20T18:42:49.1080604Z Artifact download URL: https://github.com/schalkneethling/dt-spike-1/actions/runs/50664783460/artifacts/17381453791
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	﻿2026-12-20T18:42:49.1277871Z Post job cleanup.
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.1990173Z [command]/usr/bin/git version
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2032218Z git version 2.56.1
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2064827Z Temporarily overriding HOME='/home/runner/work/_temp/9da3c453-2af4-4a1b-b0fe-c4066c938f3a' before making global git config changes
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2066403Z Adding repository directory to the temporary git global config as a safe directory
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2071140Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2367532Z Removing SSH command configuration
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2386130Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2430441Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2708359Z Removing HTTP extra header
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2713425Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.2755835Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.3005934Z Removing includeIf entries pointing to credentials config files
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.3011899Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:49.3074209Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+oidc-claims	Complete job	﻿2026-12-20T18:42:49.3463418Z Cleaning up orphan processes

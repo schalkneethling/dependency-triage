@@ -1,0 +1,13 @@
+# Spike #1: opens one pull request soon after this file reaches the default branch.
+# CI A, CodeQL, and Runtime local pin actions/checkout to v5.0.0, which is older than
+# the latest release, so Dependabot proposes one update for all three files.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    # zizmor's dependabot-cooldown audit asks for at least seven days. The update this
+    # spike needs (actions/checkout v7.0.1, released 2026-07-20) is far older than that.
+    cooldown:
+      default-days: 7
