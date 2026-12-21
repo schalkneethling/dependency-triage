@@ -1,0 +1,23 @@
+node_modules
+dist
+*.log
+.DS_Store
+# calavera:stryker:start
+.stryker-tmp/
+reports/mutation/
+# calavera:stryker:end
+# calavera:artifact-cache:start
+.calavera/cache/
+.calavera/artifact-transaction.lock
+.calavera/artifact-transaction.lock.*.tmp
+.calavera/artifact-transaction.lock.*.takeover
+.calavera/apply-plan.json
+.calavera/apply-plan.json.*.tmp
+# calavera:artifact-cache:end
+
+# Varlock
+# Varlock recommends committing non-local .env.* files.
+# Review broader existing ignore rules before opting into that convention.
+!.env.schema
+.env.local
+.env.*.local
