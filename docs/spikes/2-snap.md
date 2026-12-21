@@ -55,7 +55,7 @@ These limits protect the owner's account:
 
 ## The labelled item set
 
-All 30 items are copied verbatim from `devalue-releases.json` in the Calavera repository (blob `b48f203`, identical at commit `f7914e3` and on `main`). The labels are in `spikes/2/items.json`. **The spike agent wrote these labels, and the owner must review them before any agreement number is read as accuracy.** The notes in `items.json` explain every label that is a judgment call.
+All 30 items are copied verbatim from `devalue-releases.json` in the Calavera repository (blob `b48f203`, identical at commit `f7914e3` and on `main`). The labels are in `spikes/2/items.json`. The spike agent wrote these labels, and the owner reviewed them on 2026-12-21, so agreement with them can be read as accuracy. The review changed three things. Speed-only changes no longer count as touching usage, because the output stays the same (v6.0.3-1, v6.0.1-2, v6.0.1-4 and v6.0.1-5). v5.9.3-6 now touches usage, because the project calls `parse` on payloads holding `Buffer`, a typed array. And the security labels stay true where only the upstream commit shows a security fix, because a label records what is true, not what the text says. The notes in `items.json` explain every label that is a judgment call.
 
 Two parts of the item set are synthetic, because the fixtures cannot supply them:
 
@@ -66,15 +66,15 @@ The set has two gaps. No item in the fixtures is a deprecation, so the `deprecat
 
 | Item | Kind | Breaking | Security | Touches usage | Fixed workaround |
 | --- | --- | --- | --- | --- | --- |
-| v6.0.3-1 perf: native `JSON.stringify` for strings | other | no | no | yes | none |
+| v6.0.3-1 perf: native `JSON.stringify` for strings | other | no | no | no | none |
 | v6.0.3-2 chore: lower required node version to >=18 | other | no | no | no | none |
 | v6.0.3-3 fix: `.js` extension in type imports | bug_fix | no | no | no | none |
 | v6.0.2-1 chore: remove dts-buddy | other | no | no | no | none |
 | v6.0.1-1 fix: `error.path` in `stringifyAsync` | bug_fix | no | no | no | none |
-| v6.0.1-2 perf: skip escaping when nothing to escape | other | no | no | yes | none |
+| v6.0.1-2 perf: skip escaping when nothing to escape | other | no | no | no | none |
 | v6.0.1-3 fix: `Invalid input` for malformed payloads | bug_fix | no | no | yes | none |
-| v6.0.1-4 perf: format path only on error | other | no | no | yes | none |
-| v6.0.1-5 perf: cache quoted property names | other | no | no | yes | none |
+| v6.0.1-4 perf: format path only on error | other | no | no | no | none |
+| v6.0.1-5 perf: cache quoted property names | other | no | no | no | none |
 | v6.0.1-6 fix: `uneval` typed array views, partial element | bug_fix | no | no | no | none |
 | v6.0.0-1 breaking: tagged template `js` for replacers | new_feature + deprecation | yes | no | no | none |
 | v6.0.0-2 breaking: require Node 22.17 or newer | other | yes | no | no | none |
@@ -86,7 +86,7 @@ The set has two gaps. No item in the fixtures is a deprecation, so the `deprecat
 | v5.9.3-3 fix: unhandled rejections in `stringifyAsync` | bug_fix | no | yes | no | none |
 | v5.9.3-4 fix: quadratic `uneval` output | bug_fix | no | yes | yes | none |
 | v5.9.3-5 fix: eager allocation for sparse arrays | bug_fix | no | yes | yes | none |
-| v5.9.3-6 fix: validate revived backing buffers | bug_fix | no | yes | no | none |
+| v5.9.3-6 fix: validate revived backing buffers | bug_fix | no | yes | yes | none |
 | v5.9.3-7 fix: visible bytes of Node Buffers, disclosure | bug_fix | no | yes | yes | none |
 | v5.9.2-1 fix: reject out-of-bounds indices | bug_fix | no | yes | yes | w2 |
 | v5.9.1-1 fix: `uneval` over 65534 repeated references | bug_fix | no | no | yes | none |
@@ -203,7 +203,7 @@ Run these from the worktree, `~/dev/opensource/dependency-triage/.claude/worktre
    npx --yes varlock@1.26.0 run -- sh -c 'grep -rlF "$SUBQ_API_KEY" ../../tests/fixtures/recorded/snap || echo "no key found"'
    ```
 
-6. **Review the labels** in `spikes/2/items.json`, the project-usage text, and the two workarounds.
+6. **Review the labels** in `spikes/2/items.json`, the project-usage text, and the two workarounds. Done on 2026-12-21; see "The labelled item set".
 
 ## Unverified
 
@@ -214,7 +214,6 @@ Run these from the worktree, `~/dev/opensource/dependency-triage/.claude/worktre
 - Where the SubQ console shows the charge for a run.
 - The Varlock command. Varlock was not run. The schema follows pr-triage's `.env.schema`. The version pin and the download without a prompt come from Varlock 1.26.0's installed source (`dist/env-graph-*.mjs`, `processPluginInstallDecorators` and `installPluginFromNpm`), and reading `.env.schema` from the current folder comes from `dist/load-graph-*.mjs` ("no path configured, using cwd"). The `npx` argument passing comes from `npm help exec` (npm 11.21.3): "all flags and options must be set prior to any positional arguments."
 - The token estimate. Characters divided by 3 follows pr-triage; Snap's tokenizer is not documented.
-- Every label in `items.json`, the synthetic project usage, and the synthetic workarounds.
 
 ## Sources
 
