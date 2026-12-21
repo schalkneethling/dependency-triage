@@ -14,3 +14,5 @@ The review is advisory. Release-note text is written by other people and can con
 ## Reporting a vulnerability
 
 Report a vulnerability privately through this repository's **Security** tab by selecting **Report a vulnerability**, as GitHub's guide to [privately reporting a security vulnerability](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately) describes. Do not open a public issue for a vulnerability.
+
+If the **Report a vulnerability** button is not shown, private reporting is not turned on yet. Open an issue that asks for a private contact, without any details of the vulnerability, and the maintainer will reply with one.
