@@ -1,0 +1,60 @@
+{
+  "label": "refresh-expired-token",
+  "sequence": 1,
+  "recordedAt": "2026-12-21T17:05:44.867Z",
+  "request": {
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages",
+    "headers": {
+      "anthropic-version": "2026-10-21",
+      "content-type": "application/json",
+      "authorization": "[REDACTED]"
+    },
+    "body": {
+      "model": "claude-haiku-5-5",
+      "max_tokens": 16,
+      "messages": [
+        {
+          "role": "user",
+          "content": "ping"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "cache-control": "no-store",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "a6d8792e9ae1e2d9-SEA",
+      "connection": "keep-alive",
+      "content-length": "173",
+      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+      "content-type": "application/json",
+      "date": "Mon, 21 Dec 2026 17:05:44 GMT",
+      "request-id": "req_011CiFEd2ZcGJV7ioNWiah1S",
+      "server": "cloudflare",
+      "server-timing": "x-originResponse;dur=",
+      "x-robots-tag": "none",
+      "x-should-retry": "false"
+    },
+    "body": {
+      "type": "error",
+      "error": {
+        "type": "authentication_error",
+        "message": "OAuth access token has expired. Re-authenticate to continue."
+      },
+      "request_id": "req_011CiFEd2ZcGJV7ioNWiah1S"
+    }
+  },
+  "meta": {
+    "retryAfterPresent": false,
+    "budget": {
+      "billable": true,
+      "requests": 1,
+      "inputTokens": 1000,
+      "outputTokens": 16,
+      "ceilingExceeded": false
+    }
+  }
+}

@@ -1,17 +1,17 @@
 # Spike 3: Messages API tool loop and structured findings on Haiku 5.5 and Sonnet 5.5
 
-Status on 2026-12-16: the probe is built and proven against a local stub, now authenticating through Workload Identity Federation (WIF) instead of an API key. WIF means the job trades a short-lived, GitHub-signed identity token for a short-lived Anthropic access token, so no Anthropic key exists anywhere. The live runs happen in workflows in the owner's throwaway repositories and have not run. No result below that needs a live call is known yet.
+Status on 2026-12-21: the probe ran live in the owner's throwaway repositories, authenticating through Workload Identity Federation (WIF) instead of an API key. WIF means the job trades a short-lived, GitHub-signed identity token for a short-lived Anthropic access token, so no Anthropic key exists anywhere. Three runs settle the live criteria: the trusted run [50851406703](https://github.com/schalkneethling/dt-spike-1/actions/runs/50851406703) in `dt-spike-1`, and the two refusal runs [50853914067](https://github.com/schalkneethling/dt-spike-1/actions/runs/50853914067) (`dt-spike-1`) and [50853914389](https://github.com/schalkneethling/dt-spike-1-consumer/actions/runs/50853914389) (`dt-spike-1-consumer`). Their recordings are in `tests/fixtures/recorded/anthropic/`. The trusted run cost about $0.02 against a $0.6380 worst case, computed from the recorded `usage` and the probe's price table in `spikes/3/config.mjs`.
 
 ## Answer to the primary review question
 
 The primary review question asks four things: whether recorded exchanges show the three-tool loop with a structured answer working on both models through WIF, whether federation rules refuse every other workflow and repository, and whether two unsourced claims hold (Sonnet 5.5 rejects a forced `tool_choice`; the models have a 1M-token context window).
 
-- **The loop through WIF on both models: not yet known.** Against the stub, the probe fetches the GitHub JWT in-process, prints its claims, exchanges it, and runs the loop with `authorization: Bearer`. Only the `anthropic-probe.yml` run in `dt-spike-1` can show that the real exchange and both models accept it.
-- **Refusal of other workflows and repositories: not yet known.** The two refusal workflows are written, and the probe's refusal mode records the status and body without ever calling Messages. The stub shows the probe handles a 401 correctly; only the owner's runs show that Anthropic refuses.
-- **Forced `tool_choice` on Sonnet 5.5: documented, live status not yet known.** The claude-api skill states that `{"type": "any"}` and `{"type": "tool", "name": ...}` return a 400 on Claude Sonnet 5.5 and quotes the message. The pricing page agrees: its "Tool use system prompt tokens" table has no `any, tool` count for Sonnet 5.5.
+- **The loop through WIF on both models: works.** The exchange returned 200 with scope `workspace:inference`, and both models ran the three-tool loop to `end_turn` with `output_config.format` and strict tools in the same request, without the `anthropic-beta` values the SDK sends. Haiku took 3 requests and 5 tool calls; Sonnet took 2. Both returned three findings that passed validation, with none dropped.
+- **Refusal of other workflows and repositories: works.** Both refusal runs got the opaque 401 `authentication_error`, "Authentication failed", and never reached Messages. The Console's authentication history names the reasons: `match_claim_value_mismatch` for the other workflow file in the trusted repository, and `match_subject_prefix` for the second repository.
+- **Forced `tool_choice` on Sonnet 5.5: rejected, as documented.** The live request returned 400 `invalid_request_error` with the message `tool_choice: type "tool" and "any" are not supported for this model.`, which matches the claude-api skill word for word. The Action must get structured answers from `output_config.format`, not by forcing a tool.
 - **Context window: verified from the docs, 1M tokens for both models.** The models overview page, read on 2026-12-15, lists 1M tokens for Claude Haiku 5.5 and Claude Sonnet 5.5.
 
-On plain `fetch` versus the official SDK, the local work still points to plain `fetch`, now with the exchange and refresh code as a known cost. Both costs are under the last criterion.
+On plain `fetch` versus the official SDK, the live run strengthens the case for plain `fetch`: the exchange and every API request worked without the SDK's beta headers. Both costs are under the last criterion.
 
 ## How the probe works
 
@@ -41,7 +41,7 @@ GitHub runner (job has id-token: write)
 Every field, header and endpoint in the diagram comes from Anthropic's "Use WIF with GitHub Actions" page and the WIF reference ("Token exchange request", "Token exchange response", "Errors"). Two rules from those pages shape the code:
 
 - **Each exchange needs a fresh JWT.** GitHub JWTs carry a `jti` claim (GitHub OIDC reference, claim table), and Anthropic accepts each `jti` once (WIF reference, "JWT verification"). So the probe never retries a failed exchange with the same JWT, and a refresh always fetches a new one. The request URL stays valid for the whole job, so a fresh JWT is one GET away.
-- **The access token lives briefly.** Its lifetime is the lesser of the rule's `token_lifetime_seconds` (900 for the spike) and twice the JWT's remaining lifetime (WIF overview, "Token lifetime and refresh"). A GitHub JWT expires about 5 minutes after issue, so expect `expires_in` near 600.
+- **The access token lives briefly.** Its lifetime is the lesser of the rule's `token_lifetime_seconds` (900 for the spike) and twice the JWT's remaining lifetime (WIF overview, "Token lifetime and refresh"). A GitHub JWT expires about 5 minutes after issue, so expect `expires_in` near 600. The live run confirms it: the JWTs' `exp` was 300 seconds after `iat`, and both exchanges returned `expires_in` 598 and 599. The JWT's twice-remaining limit therefore wins over any rule lifetime of 600 or more, so the rule's setting is not what decides the token's life. The Console's lifetime field offers presets rather than free seconds, and the owner reports that 900 did not take; the 10-minute preset matches what GitHub JWTs allow anyway, so the production rule should use it.
 
 `spikes/3/recorder.mjs` keeps the tokens out in three layers: recorded bodies replace `value`, `assertion` and `access_token` before anything else sees them; every token is registered as a secret the moment it arrives and replaced wherever it appears; and anything shaped like a JWT or an `sk-ant-` token is replaced as a last resort. The probe's printed lines pass through the same scrubber.
 
@@ -125,13 +125,17 @@ Per model, that is at most 11 requests for `claude-haiku-5-5` (10 Messages reque
 
 ### Recorded request and response pairs for a full loop on each model, with both tokens absent
 
-**Recording met against the stub; the live recordings are an owner step.** The probe writes one file per request to `<record dir>/<label>/NN.json`, with the folders `github-jwt`, `exchange`, `models-<model>`, `loop-claude-haiku-5-5`, `loop-claude-sonnet-5-5`, `forced-tool-choice-claude-sonnet-5-5`, `refresh-expired-token` and `refresh-new-token`, plus `summary.json`. The workflow uploads that folder as an artifact, and the owner downloads it into `tests/fixtures/recorded/anthropic/<workflow name>/`.
+**Met on Anthropic.** The trusted run's recordings are in `tests/fixtures/recorded/anthropic/anthropic-probe/`: 3 Haiku loop requests, 2 Sonnet loop requests, the forced `tool_choice` request, both Models lookups, both JWT fetches and exchanges, and both refresh pings. A scan for access tokens, JWTs, tagged IDs and the four federation IDs (read from 1Password, not typed) found nothing in any recorded file.
+
+The probe writes one file per request to `<record dir>/<label>/NN.json`, with the folders `github-jwt`, `exchange`, `models-<model>`, `loop-claude-haiku-5-5`, `loop-claude-sonnet-5-5`, `forced-tool-choice-claude-sonnet-5-5`, `refresh-expired-token` and `refresh-new-token`, plus `summary.json`. The workflow uploads that folder as an artifact, and the owner downloads it into `tests/fixtures/recorded/anthropic/<workflow name>/`.
 
 The test "full mode: exchanges, runs every step, refreshes after expiry, and leaks no token" in `spikes/3/probe.test.mjs` collects every credential the stub hands out (the GitHub request token, each JWT, each JWT's signature on its own, and each access token) and fails if any of them appears in any recorded file or any printed line. Every refusal and failure test runs the same check. To prove the check can fail, I ran it against two deliberately broken copies of the probe: with the scrubber disabled and the raw assertion recorded, 7 tests failed with "holds a token"; with the access token printed and the log scrubber bypassed, 2 tests failed with "stdout holds a token".
 
 ### The exact `output_config.format` object that was accepted
 
-**Sent, acceptance not yet known: owner step.** The probe sends `output_config: { effort, format: FINDINGS_FORMAT }`, where `FINDINGS_FORMAT` in `spikes/3/findings.mjs` is:
+**Met on Anthropic: accepted on both models.** Both loops ended with `end_turn`, and the first request of each (`loop-claude-haiku-5-5/01.json` and `loop-claude-sonnet-5-5/01.json`) holds the accepted object byte for byte, sent with `effort: "medium"`, no `tool_choice`, and the three tools marked `strict: true`. One difference between the models shows the enum doing its job: for the same unused feature, Haiku answered `does-not-impact` and Sonnet answered `not-applicable`. Both are allowed values, so issue #14's report must treat them as one outcome or the prompt must say when to use each.
+
+The probe sends `output_config: { effort, format: FINDINGS_FORMAT }`, where `FINDINGS_FORMAT` in `spikes/3/findings.mjs` is:
 
 ```js
 { type: "json_schema", schema: FINDINGS_SCHEMA }
@@ -154,39 +158,49 @@ The counts come from walking `TOOL_DEFINITIONS` and `FINDINGS_SCHEMA` in Node. T
 
 ### Forced `tool_choice` on Sonnet 5.5
 
-**Not run: owner step.** The documented answer is a 400 with the message `tool_choice: type "tool" and "any" are not supported for this model.` (claude-api skill, `shared/tool-use-concepts.md` "Tool Choice Options" and `shared/error-codes.md`). The trusted run records the status and the body in `forced-tool-choice-claude-sonnet-5-5/01.json` and in `summary.json` under `sonnet-forced-tool-choice`. A 400 with that message verifies the plan's claim; an accepted request strikes it.
+**Met on Anthropic: rejected with a 400.** The live answer was 400 `invalid_request_error` with the message `tool_choice: type "tool" and "any" are not supported for this model.` (request `req_011CiFDpBiiXjbJu4mZidhD9`, in `forced-tool-choice-claude-sonnet-5-5/01.json` and `summary.json` under `sonnet-forced-tool-choice`). The request carried no `output_config.format`, so the 400 can only come from `tool_choice`. This verifies the plan's claim and matches the documented message (claude-api skill, `shared/tool-use-concepts.md` "Tool Choice Options" and `shared/error-codes.md`).
 
 ### Context window
 
-**Met from the docs.** The models overview page (https://platform.claude.com/docs/en/models/overview), saved 2026-12-15, lists a 1M-token context window and 128K-token maximum output for both Claude Haiku 5.5 and Claude Sonnet 5.5. This replaces the unsourced "1M context" claim. The trusted run reads `max_input_tokens` and `max_tokens` from `GET /v1/models/{id}` as a cross-check; the `workspace:inference` scope allows the Models API (WIF reference, "OAuth scopes").
+**Met from the docs.** The models overview page (https://platform.claude.com/docs/en/models/overview), saved 2026-12-15, lists a 1M-token context window and 128K-token maximum output for both Claude Haiku 5.5 and Claude Sonnet 5.5. This replaces the unsourced "1M context" claim. The trusted run reads `max_input_tokens` and `max_tokens` from `GET /v1/models/{id}` as a cross-check; the `workspace:inference` scope allows the Models API (WIF reference, "OAuth scopes"). Live, both models returned 200 with `max_input_tokens` 1,000,000 and `max_tokens` 128,000.
 
 ### The cached prefix is read on the second request
 
-**Not run: owner step.** The `cache_control: {"type": "ephemeral"}` breakpoint sits on the system block. Tools render before the system prompt, so the cached prefix is the tool definitions plus the system prompt, identical on every turn. The minimum cacheable prefix on both models is 512 tokens (prompt-caching doc, "Cache limitations"); the first request body is 6,594 bytes, most of it tools and system prompt, so the prefix should be above the minimum, though only the live `usage` shows it.
+**Met on Anthropic, on both models.** Each loop's first request wrote 2,441 tokens to the cache (`cache_creation_input_tokens`), and its second request read the same 2,441 (`cache_read_input_tokens`). Haiku's third request read them again.
+
+The `cache_control: {"type": "ephemeral"}` breakpoint sits on the system block. Tools render before the system prompt, so the cached prefix is the tool definitions plus the system prompt, identical on every turn. The minimum cacheable prefix on both models is 512 tokens (prompt-caching doc, "Cache limitations"); the first request body is 6,594 bytes, most of it tools and system prompt, so the prefix should be above the minimum, though only the live `usage` shows it.
 
 `summary.json` reports `cache.firstRequestCreation` (`usage.cache_creation_input_tokens` of request 1) and `cache.secondRequestRead` (`usage.cache_read_input_tokens` of request 2). If a model answers in one request, the probe sends the first request again within the caps, so a second request always exists. If the read is zero on a model, check the prefix length first: the docs say a prompt below the minimum is processed without caching and without an error.
 
 ### The exchange succeeds and Messages accepts the bearer token on both models
 
-**Met against the stub; live result is an owner step.** Against the stub, the probe requests `<url>&audience=https://api.anthropic.com` with the request token as the bearer, posts exactly `grant_type`, `assertion`, `federation_rule_id`, `organization_id`, `service_account_id` and `workspace_id`, and sends every API request with `authorization: Bearer` and no `x-api-key`. The recorded exchange keeps the status, headers, `expires_in`, `token_type` and `scope`, replaces `access_token` with `[REDACTED: access token]`, and adds `{ present, startsWithExpectedPrefix, length }` so the `sk-ant-oat01-` check survives the redaction. `summary.json` repeats these under `exchange`, with the claims and the rule `match` block.
+**Met on Anthropic.** The exchange returned 200 with `token_type` `Bearer`, scope `workspace:inference`, and an access token with the expected `sk-ant-oat01-` prefix (request `req_011CiFDnVuYXc11tyCxBo8xx`). `ruleWarnings` was empty, because every pinned claim arrived as a string. Both models accepted the bearer token, and nothing needed `--sdk-beta-headers`.
+
+Against the stub, the probe requests `<url>&audience=https://api.anthropic.com` with the request token as the bearer, posts exactly `grant_type`, `assertion`, `federation_rule_id`, `organization_id`, `service_account_id` and `workspace_id`, and sends every API request with `authorization: Bearer` and no `x-api-key`. The recorded exchange keeps the status, headers, `expires_in`, `token_type` and `scope`, replaces `access_token` with `[REDACTED: access token]`, and adds `{ present, startsWithExpectedPrefix, length }` so the `sk-ant-oat01-` check survives the redaction. `summary.json` repeats these under `exchange`, with the claims and the rule `match` block.
 
 The live run settles three things the stub cannot: whether the real exchange returns 200 for `anthropic-probe.yml`, whether `expires_in` is near 600 as the lifetime rule predicts, and whether both models accept the bearer token without the `anthropic-beta` values the SDK sends (see "Unverified").
 
 ### A second workflow file in the same repository is refused
 
-**Met against the stub; live result is an owner step.** `anthropic-probe-other.yml` runs in `dt-spike-1` on `main` with the same steps, so its JWT has the same `sub`, `repository_id`, `repository_owner_id`, `ref`, `runner_environment` and `event_name` as the trusted run. Of the claims the rule pins, only `workflow_ref` differs (`.../anthropic-probe-other.yml@refs/heads/main`); the `workflow` name differs too, but the rule does not pin it. The documented answer is the opaque 401 `authentication_error` with the message "Authentication failed" (WIF reference, "Errors"). Refusal mode records the status, the headers (including `request-id`), the body, and `retryAfterPresent`, and the stub test checks that no Messages or Models request is sent.
+**Met on Anthropic.** Run 50853914067 got 401 `authentication_error`, "Authentication failed" (request `req_011CiFEjaJjqMVbEpLC6npXR`), with no `retry-after` header and no Messages request. Its JWT's `sub` was identical to the trusted run's. The authentication history gives the reason as `match_claim_value_mismatch`, which can only be `workflow_ref`, the one pinned claim that differs.
+
+`anthropic-probe-other.yml` runs in `dt-spike-1` on `main` with the same steps, so its JWT has the same `sub`, `repository_id`, `repository_owner_id`, `ref`, `runner_environment` and `event_name` as the trusted run. Of the claims the rule pins, only `workflow_ref` differs (`.../anthropic-probe-other.yml@refs/heads/main`); the `workflow` name differs too, but the rule does not pin it. The documented answer is the opaque 401 `authentication_error` with the message "Authentication failed" (WIF reference, "Errors"). Refusal mode records the status, the headers (including `request-id`), the body, and `retryAfterPresent`, and the stub test checks that no Messages or Models request is sent.
 
 What this run proves, read together with the trusted run's 200 under the same rule and variables: the `workflow_ref` pin on its own refuses another workflow file in the trusted repository and branch. What it does not prove: anything about other branches, pull-request or Dependabot events, or self-hosted runners. None of the spike's runs produce those JWTs.
 
 ### The second repository is refused
 
-**Met against the stub; live result and the history reason are owner steps.** `anthropic-probe-foreign.yml` runs in `dt-spike-1-consumer` with the same four variables, so the exchange names the same rule. Its JWT differs in `sub`, `repository_id` and `workflow_ref`, so the documented answer is again 401.
+**Met on Anthropic.** Run 50853914389 got 401 `authentication_error`, "Authentication failed" (request `req_011CiFEiv386mVK1zGTYPSKT`). Its `sub` was `repo:schalkneethling@10350960/dt-spike-1-consumer@1504714335:ref:refs/heads/main`. The authentication history gives the reason as `match_subject_prefix`, so Anthropic reports the subject check when a JWT fails both the subject and the claims; the claims check is not reached or not reported.
+
+`anthropic-probe-foreign.yml` runs in `dt-spike-1-consumer` with the same four variables, so the exchange names the same rule. Its JWT differs in `sub`, `repository_id` and `workflow_ref`, so the documented answer is again 401.
 
 This run does not isolate `repository_id`. The rule matches `sub` exactly, and the foreign `sub` names a different repository and repository ID, so the `subject_prefix` matcher alone refuses the JWT, and the `workflow_ref` pin would refuse it too. What the run proves: a JWT from a second repository under the same owner, presenting the same rule and IDs, is refused. What it does not prove: that the `repository_id` pin works on its own. Showing that would take a JWT whose `sub` matches and whose `repository_id` differs. In the immutable `sub` format, the repository ID is part of `sub` (GitHub OIDC reference, "Immutable subject claims"), so GitHub should not issue such a JWT, and the `repository_id` pin is a second lock behind `sub`. The history reason from step 10 may show which check Anthropic reports first. The deny reason appears only in the Console's authentication history (https://platform.claude.com/keys/workload-identity?tab=history). The docs name the reasons `match_subject_prefix`, `workspace_id_required` and `jti_reused`; which reason the history shows for a JWT that fails several matchers is not documented, so the owner records what the page shows for both refusals.
 
 ### A refresh after the access token expires
 
-**Met against the stub; live result is an owner step.** The refresh step works in five moves, with the state each one changes:
+**Met on Anthropic.** The step waited 635 seconds. The expired token's ping got 401 `authentication_error` with the message "OAuth access token has expired. Re-authenticate to continue." and no `retry-after`. That message differs from the refusal's "Authentication failed", so the Action can tell an expired token from a refused one. A fresh JWT (`freshJwt: true`) exchanged for a new token with `expires_in` 599, and the ping with it returned 200. The authentication history shows both exchanges as successes.
+
+The refresh step works in five moves, with the state each one changes:
 
 1. Read the expiry the exchange set (`now + expires_in`), and capture the current `authorization` header.
 2. Wait until 60 seconds past that expiry. In a live run that is about 11 minutes after the last exchange. If a proactive refresh happened during a loop, the wait starts from that newer token, so the step always runs.
@@ -391,17 +405,16 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 
 ## Unverified
 
-- Every result marked "owner step" above.
-- Whether the exchange and API requests need the `anthropic-beta` values the SDK sends. The saved docs' curl examples send none; the probe follows the docs and offers `--sdk-beta-headers` as the fallback.
-- That `ACTIONS_ID_TOKEN_REQUEST_URL` already carries a query string, so `&audience=` is the right separator, and that the audience may go unencoded. Both follow the docs' examples verbatim; the stub's URL is made up.
-- The claim values and types in a real JWT: the stub's IDs are invented, and the stub assumes `repository_id` and `repository_owner_id` are strings. The probe warns when a pinned claim is not a string.
-- That a placeholder rule ID of `none` returns 400 rather than 401. Either way the exchange fails and nothing is billed.
-- Whether a 401 from the exchange carries `retry-after`, and which response headers it carries.
-- That an access token stops working within 60 seconds after `expires_in`. The 30-second leeway in the docs applies to JWT times; the probe assumes no more than that for access tokens.
-- Which deny reason the authentication history shows when a JWT fails several matchers at once.
+The live runs settled these earlier unknowns: the exchange and API requests need no `anthropic-beta` values; `&audience=` with an unencoded audience is accepted; real `repository_id` and `repository_owner_id` claims are strings; a placeholder rule ID returns 400 (`federation_rule_id: does not have prefix \`fdrl_\``); a 401 from the exchange carries no `retry-after`; an expired access token is refused within 60 seconds of `expires_in`; `output_config.format`, `strict: true` tools and adaptive thinking are accepted together on both models; and `gh run list --workflow` accepts a file name.
+
+Still open:
+
+- The deny reason `match_claim_value_mismatch` is not among the reasons the docs name (`match_subject_prefix`, `workspace_id_required`, `jti_reused`). It appeared in the Console, and a search of the Claude platform docs for it on 2026-12-21 found nothing, so it is undocumented.
+- Which check Anthropic runs first when a JWT fails several matchers. The second-repository run failed both the subject and the claims, and the history reported only `match_subject_prefix`.
 - The stub's exchange behavior: the order of its checks and its 400 message are illustrative.
-- That `gh run list --workflow` accepts a file name. `gh workflow view --help` lists file names as a selector; `gh run list --help` does not say, but spike #1's steps rely on the same form.
-- From the earlier version, still open: that a request never counts more input tokens than its JSON body has bytes; how many input tokens `output_config.format` adds (the 2,000-token reserve is a guess); that `output_config.format`, `strict: true` tools and adaptive thinking are accepted together on both models; and whether 400 and 401 responses are billed (the worst case assumes they are).
+- That a request never counts more input tokens than its JSON body has bytes, and how many input tokens `output_config.format` adds (the 2,000-token reserve is a guess). The live requests stayed far below both, which supports but does not prove the bound.
+- Whether 400 and 401 responses are billed. The worst case assumes they are.
+- Whether the Console accepts a CEL `condition` with `in`. The spike's rule was created in the Connect workload wizard with an exact `event_name` claim instead, and no condition was saved, so the four-event production condition is still untested.
 
 ## Sources
 

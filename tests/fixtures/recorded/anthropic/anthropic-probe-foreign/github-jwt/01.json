@@ -1,0 +1,71 @@
+{
+  "label": "github-jwt",
+  "sequence": 1,
+  "recordedAt": "2026-12-21T17:07:04.549Z",
+  "request": {
+    "method": "GET",
+    "url": "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com",
+    "host": "run-actions-2-azure-eastus.actions.githubusercontent.com",
+    "headers": {
+      "authorization": "[REDACTED]"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "date": "Mon, 21 Dec 2026 17:07:04 GMT",
+      "server": "envoy",
+      "transfer-encoding": "chunked",
+      "x-github-backend": "Kubernetes",
+      "x-github-edge-region": "eastus",
+      "x-github-request-id": "ECC7:38507:2C29FB:2D13CA:6B295CB8"
+    },
+    "body": {
+      "value": "[REDACTED: GitHub JWT]"
+    }
+  },
+  "meta": {
+    "purpose": "initial",
+    "jwtHeader": {
+      "alg": "RS256",
+      "kid": "38826b17-6a30-5f9b-b169-8beb8202f723",
+      "typ": "JWT",
+      "x5t": "ykNaY4qM_ta4k2TgZOCEYLkcYlA"
+    },
+    "jwtClaims": {
+      "actor": "schalkneethling",
+      "actor_id": "10350960",
+      "aud": "https://api.anthropic.com",
+      "base_ref": "",
+      "check_run_id": "156957795248",
+      "event_name": "workflow_dispatch",
+      "exp": 1797873124,
+      "head_ref": "",
+      "iat": 1797872824,
+      "iss": "https://token.actions.githubusercontent.com",
+      "job_workflow_ref": "schalkneethling/dt-spike-1-consumer/.github/workflows/anthropic-probe-foreign.yml@refs/heads/main",
+      "job_workflow_sha": "2a9e5a73d2de1515346cdad709c876280e2b9e8f",
+      "jti": "e1b25598-c377-463c-a5be-cb1e16600280",
+      "nbf": 1797872524,
+      "ref": "refs/heads/main",
+      "ref_protected": "false",
+      "ref_type": "branch",
+      "repository": "schalkneethling/dt-spike-1-consumer",
+      "repository_id": "1504714335",
+      "repository_owner": "schalkneethling",
+      "repository_owner_id": "10350960",
+      "repository_visibility": "public",
+      "run_attempt": "1",
+      "run_id": "50853914389",
+      "run_number": "1",
+      "runner_environment": "github-hosted",
+      "sha": "2a9e5a73d2de1515346cdad709c876280e2b9e8f",
+      "sub": "repo:schalkneethling@10350960/dt-spike-1-consumer@1504714335:ref:refs/heads/main",
+      "workflow": "Anthropic probe foreign",
+      "workflow_ref": "schalkneethling/dt-spike-1-consumer/.github/workflows/anthropic-probe-foreign.yml@refs/heads/main",
+      "workflow_sha": "2a9e5a73d2de1515346cdad709c876280e2b9e8f"
+    },
+    "decodeError": null
+  }
+}

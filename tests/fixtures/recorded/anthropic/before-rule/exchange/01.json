@@ -1,0 +1,57 @@
+{
+  "label": "exchange",
+  "sequence": 1,
+  "recordedAt": "2026-12-21T12:48:59.882Z",
+  "request": {
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/oauth/token",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "assertion": "[REDACTED: GitHub JWT]",
+      "federation_rule_id": "[REDACTED]",
+      "organization_id": "[REDACTED]",
+      "service_account_id": "[REDACTED]",
+      "workspace_id": "[REDACTED]"
+    }
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "cache-control": "no-store",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "a6d701159f0bdf21-SEA",
+      "connection": "keep-alive",
+      "content-encoding": "br",
+      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+      "content-type": "application/json",
+      "date": "Mon, 21 Dec 2026 12:48:59 GMT",
+      "pragma": "no-cache",
+      "request-id": "req_011CiEu3TYs2Za4zteghG2wu",
+      "server": "cloudflare",
+      "server-timing": "x-originResponse;dur=23",
+      "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+      "transfer-encoding": "chunked",
+      "vary": "Accept-Encoding",
+      "x-robots-tag": "none"
+    },
+    "body": {
+      "error": {
+        "message": "Request validation failed",
+        "reason": "federation_rule_id: does not have prefix `fdrl_`",
+        "type": "invalid_request_error"
+      },
+      "request_id": "req_011CiEu3TYs2Za4zteghG2wu",
+      "type": "error"
+    }
+  },
+  "meta": {
+    "purpose": "initial",
+    "accessToken": {
+      "present": false
+    },
+    "retryAfterPresent": false
+  }
+}
