@@ -7,7 +7,7 @@ The owner's live run on 2026-12-21 (run `2026-12-21T17-40-32-329Z`, recordings i
 | Part of the question | Answer |
 | --- | --- |
 | Is the question set right? | Yes, with one rule: ask all five questions in one request, never `breaking` alone. Against the owner-reviewed labels at 0.5, Snap agreed on `breaking` 30 of 30, `kind` 29, `fixed_workaround` 29, `security` 28 and `touches_usage` 28. Asked alone, `breaking` for a release note that starts "breaking:" came back 0.01; with the other four questions it was 0.84. |
-| Price | Waiting on the charge in the SubQ console (owner step 4). At $0.04 per 1M the run cost $0.0046; if Snap is free, nothing. |
+| Price | Free for now. The SubQ console showed $0.00 total spend for the last 7 days across all models, over 1.4M tokens and 250 requests, which include this run's 203. At $0.04 per 1M those 1.4M tokens would show as $0.06, so the free reading holds. The pricing page calls this free "for a limited time", so the Action should still plan for $0.04 per 1M. |
 | `confidence` on a `choice` answer | It is not the top probability. It was below it on all 191 `kind` and all 191 `fixed_workaround` answers, by 0.027 on average and by up to 0.25, while `choice` was always the option with the top probability. The two move together (correlation 1.00), so the Action can read `probabilities` and ignore `confidence`. |
 | Repeat-call spread | None. All 20 repeats of each item returned the same probabilities to every digit, on every `noul` and `choice` question. Snap is deterministic for an identical request, so the uncertain band has to come from how wording and context move an answer, not from repeats. |
 
@@ -127,7 +127,9 @@ The recommendation follows the issue's default. If batching moves `breaking` for
 
 ### Price per 1 million input tokens
 
-**Waiting on the console charge.** SubQ reported 115,510 input tokens and 0 output tokens for the 202 requests it answered with 200 (200 counted requests plus the empty-state case), or $0.0046 at $0.04 per 1M. The probe's estimate of characters divided by 3 was 33% high (153,849), so it is a safe ceiling. Requests ranged from 255 to 2,337 input tokens, with a mean of 575. The observed price needs the charge from the SubQ console, passed to the analysis with `--charge-usd`.
+**Met: free at the time of the run.** The SubQ console's usage page, read by the owner after the run on 2026-12-21, showed total spend $0.00 for the last 7 days and all models, with 1.4M tokens and 250 requests. The console shows whole cents, so this run alone ($0.0046 at $0.04 per 1M) could not show a charge either way. But at $0.04 per 1M, the 1.4M tokens in that window would cost $0.056, which would show as $0.06; $0.00 means they were not billed at that price. `analyze.mjs --charge-usd 0` reports an observed price of $0 per 1M. Because the pricing page says Snap is free "for a limited time", the Action's cost estimates should keep using $0.04 per 1M as the price to expect.
+
+SubQ reported 115,510 input tokens and 0 output tokens for the 202 requests it answered with 200 (200 counted requests plus the empty-state case), or $0.0046 at $0.04 per 1M. The probe's estimate of characters divided by 3 was 33% high (153,849), so it is a safe ceiling. Requests ranged from 255 to 2,337 input tokens, with a mean of 575. The observed price needs the charge from the SubQ console, passed to the analysis with `--charge-usd`.
 
 The saved docs give two readings:
 
@@ -248,10 +250,10 @@ Run these from the worktree, `~/dev/opensource/dependency-triage/.claude/worktre
 
 ## Unverified
 
-- The price, until the console charge is read. Latency was not measured.
+- How long Snap stays free. Latency was not measured.
 - Whether the zero repeat spread holds on other days or model versions. One run is one sample.
 - Whether an accepted empty-state request is billed. It reports 411 input tokens.
-- Where the SubQ console shows the charge for a run.
+- A per-run charge. The console's usage page shows totals for a period, by model, in whole cents, so a run this small cannot be priced on its own.
 - The token estimate. Characters divided by 3 follows pr-triage; Snap's tokenizer is not documented.
 
 ## Sources
