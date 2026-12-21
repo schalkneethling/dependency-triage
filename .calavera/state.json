@@ -26,7 +26,7 @@
     },
     {
       "path": ".github/repository-controls.json",
-      "hash": "f8ea1c0"
+      "hash": "fdffdc1"
     },
     {
       "path": ".github/dependabot.yml",
@@ -38,7 +38,7 @@
     },
     {
       "path": "docs/repository-controls.md",
-      "hash": "589aec0"
+      "hash": "79bb0f9"
     }
   ],
   "aiArtifacts": [
@@ -91,7 +91,7 @@
     }
   },
   "packageCopies": {
-    "formatterInputs": "sha256-KskSjgRIfP3FUrqHdxOMrobVnNQttF84meChFhGjZQA=",
+    "formatterInputs": "sha256-UB4xlaiBbYnsgFkTqPxxOPSLgYZfhn3VgR1eoiErwtk=",
     "copies": [
       {
         "id": "skill-calavera",

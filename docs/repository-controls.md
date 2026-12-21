@@ -26,7 +26,7 @@ GitHub must support code-scanning merge protection for the repository. A require
 
 ## Required status checks
 
-The generated policy requires no status checks, so `mainRuleset.requiredChecks` is empty. A required check is the exact name that a check reports on a pull request, usually the workflow job name. A name that no check reports blocks every merge, so add names only after your first continuous integration run.
+The generated policy requires these status checks: `Check, test, and build`, `Run the committed bundle`. A required check is the exact name that a check reports on a pull request, usually the workflow job name. A name that no check reports blocks every merge, so add names only after your first continuous integration run.
 
 To require another check, add its name to `requiredChecks` in the Calavera recipe and re-apply the recipe. Do not add checks to the `protect-default-branch` ruleset in the repository settings: the drift check reports them and apply removes them. To require a check outside Calavera, create a separate ruleset in the repository settings that Calavera does not manage. See [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) and [Creating rulesets for a repository](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository).
 

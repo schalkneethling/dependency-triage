@@ -11,7 +11,7 @@
     "github-repository-controls": {
       "repository": "schalkneethling/dependency-triage",
       "defaultBranch": "main",
-      "requiredChecks": [],
+      "requiredChecks": ["Check, test, and build", "Run the committed bundle"],
       "requireCodeqlResults": true,
       "mergeMethods": ["squash"],
       "codeqlLanguages": ["actions", "javascript-typescript"]

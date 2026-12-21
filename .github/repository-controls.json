@@ -32,7 +32,7 @@
       "alertsThreshold": "errors_and_warnings",
       "securityAlertsThreshold": "medium_or_higher"
     },
-    "requiredChecks": [],
+    "requiredChecks": ["Check, test, and build", "Run the committed bundle"],
     "allowedMergeMethods": ["squash"]
   },
   "releaseEnvironment": null,
