@@ -203,6 +203,9 @@ importers:
       '@types/node':
         specifier: ^26.6.5
         version: 26.6.12
+      '@varlock/1password-plugin':
+        specifier: ^2.0.7
+        version: 2.0.7(varlock@1.26.0)
       knip:
         specifier: ^6.57.0
         version: 6.57.0
@@ -1327,6 +1330,12 @@ packages:
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
+
+  '@varlock/1password-plugin@2.0.7':
+    resolution: {integrity: sha512-JWisivEBYq0jEVnlV5eXLsqTcYgpj9FQk4gbEYSDNNhRlWHEUOCRJ++Ap3tszsMjV1kPX5gguuWOd2zSuvfeRw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      varlock: ^1.25.0
 
   '@varlock/native-helper-darwin@1.24.1':
     resolution: {integrity: sha512-0Xuil7/3Zbv8ZoC0QsUIbQY0oO5LqBggAqq+6ElC9rzQT0yevpTCxhoQYkCRiFlOvaWBegu99wBYTOc4kyDf+Q==}
@@ -3192,6 +3201,10 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
+
+  '@varlock/1password-plugin@2.0.7(varlock@1.26.0)':
+    dependencies:
+      varlock: 1.26.0
 
   '@varlock/native-helper-darwin@1.24.1':
     optional: true

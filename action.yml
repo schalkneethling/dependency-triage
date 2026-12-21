@@ -1,0 +1,6 @@
+name: "Dependency triage"
+description: "Reviews a Dependabot pull request once all of its checks have finished, and posts one comment."
+author: "Schalk Neethling"
+runs:
+  using: "node24"
+  main: "dist/index.js"

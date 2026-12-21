@@ -3,13 +3,7 @@
   "version": 1,
   "profile": "default",
   "packageManager": "pnpm",
-  "integrations": [
-    "editorconfig",
-    "knip",
-    "varlock",
-    "stryker",
-    "github-repository-controls"
-  ],
+  "integrations": ["editorconfig", "knip", "varlock", "stryker", "github-repository-controls"],
   "integrationOptions": {
     "stryker": {
       "testRunner": "vitest"
@@ -19,13 +13,8 @@
       "defaultBranch": "main",
       "requiredChecks": [],
       "requireCodeqlResults": true,
-      "mergeMethods": [
-        "squash"
-      ],
-      "codeqlLanguages": [
-        "actions",
-        "javascript-typescript"
-      ]
+      "mergeMethods": ["squash"],
+      "codeqlLanguages": ["actions", "javascript-typescript"]
     }
   },
   "scripts": {},
