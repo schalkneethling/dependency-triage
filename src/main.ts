@@ -1,7 +1,4 @@
-// The Action's entry point. Later issues replace this stub with the gate, the triage, and the
-// review; for now it proves that the committed bundle runs on the node24 runtime.
-export function startMessage(): string {
-  return "dependency-triage: the Action is set up and does nothing yet.";
-}
+import { review } from "./review.ts";
 
-console.log(startMessage());
+// The Action's entry point, bundled into dist/index.js.
+process.exitCode = await review({ env: process.env, fetch });

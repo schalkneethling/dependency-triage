@@ -1,0 +1,479 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { checksDigest, toChecks } from "../src/core/checks.ts";
+import { recordedCase } from "./support/recorded.ts";
+import { Reply, REPO, runAction } from "./support/run.ts";
+
+const passing = recordedCase("passing-checks");
+const SHA = passing.pull.head.sha;
+const OLD_SHA = "0".repeat(40);
+
+type Overrides = {
+  pull?: object;
+  checkRuns?: unknown;
+  statuses?: unknown;
+  comments?: unknown;
+  extra?: Record<string, unknown>;
+};
+
+/** The API of a repository whose pull request #1457 is the recorded passing case. */
+function routes({ pull, checkRuns, statuses, comments, extra }: Overrides = {}) {
+  const current = { ...passing.pull, ...pull };
+  return {
+    "/pulls/1457": current,
+    [`/commits/${SHA}/pulls?per_page=100`]: [current],
+    [`/commits/${SHA}/check-runs?per_page=100`]: checkRuns ?? { check_runs: passing.checkRuns },
+    [`/commits/${SHA}/status?per_page=100`]: statuses ?? {
+      state: "failure", // the combined state must never be read
+      statuses: passing.statuses,
+    },
+    "/issues/1457/comments?per_page=100": comments ?? [],
+    ...extra,
+  };
+}
+
+const repository = { id: 1 };
+const workflowRun = (head_sha: string, pull_requests: unknown[] = [pullEntry(1457)]) => ({
+  event: "workflow_run",
+  payload: { action: "completed", repository, workflow_run: { head_sha, pull_requests } },
+});
+const pullEntry = (number: number, repoId = 1) => ({ number, base: { repo: { id: repoId } } });
+const checkRunEvent = (head_sha: string) => ({
+  event: "check_run",
+  payload: {
+    action: "completed",
+    repository,
+    check_run: { head_sha, pull_requests: [pullEntry(1457)] },
+  },
+});
+const manual = { event: "workflow_dispatch", inputs: { "pull-request": "1457" } };
+const run = (name: string, status: string, conclusion: string | null = null) => ({
+  name,
+  status,
+  conclusion,
+  check_suite: { id: 10 },
+});
+const skipped = (reason: string) => ({
+  readiness: "",
+  reviewed: "false",
+  "skipped-reason": reason,
+});
+
+// The variables a run may read before the gate has passed. A key, a token request, or any other
+// variable read too early is not on the list, whatever its name is.
+const readableBeforeTheGate = [
+  "GITHUB_API_URL",
+  "GITHUB_EVENT_NAME",
+  "GITHUB_EVENT_PATH",
+  "GITHUB_OUTPUT",
+  "GITHUB_REPOSITORY",
+  "GITHUB_STEP_SUMMARY",
+  "INPUT_GITHUB-TOKEN",
+  "INPUT_PULL-REQUEST",
+];
+
+function expectNoKeyRead(result: Awaited<ReturnType<typeof runAction>>) {
+  expect([...result.variablesRead].toSorted()).toEqual(readableBeforeTheGate);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 5_000 });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("which pull request is reviewed", () => {
+  test("a workflow run on the head commit of a Dependabot pull request is reviewed", async () => {
+    const result = await runAction({ ...workflowRun(SHA), routes: routes() });
+    expect(result.outputs).toEqual({ readiness: "ready", reviewed: "true", "skipped-reason": "" });
+    expect(result.summary).toContain("Merge readiness: ready — 10 checks passed");
+    expect(result.printed.join("\n")).toContain("Merge readiness: ready — 10 checks passed");
+    expect(result.exitCode).toBe(0);
+  });
+
+  test.each(["check_run", "status"])(
+    "a %s event finds the pull request by commit",
+    async (event) => {
+      const payload = event === "status" ? { repository, sha: SHA } : checkRunEvent(SHA).payload;
+      const result = await runAction({ event, payload, routes: routes() });
+      expect(result.outputs.reviewed).toBe("true");
+    },
+  );
+
+  test("a workflow run for an older commit stops without another request", async () => {
+    const result = await runAction({ ...workflowRun(OLD_SHA), routes: routes() });
+    expect(result.outputs).toEqual(skipped("stale-event"));
+    expect(result.requests).toEqual([`/repos/${REPO}/pulls/1457`]);
+    expect(result.exitCode).toBe(0);
+  });
+
+  test.each([
+    ["the author is octocat", { user: { login: "octocat", type: "User" } }],
+    ["a user is named like the bot", { user: { login: "dependabot[bot]", type: "User" } }],
+    ["the author's account is gone", { user: null }],
+    ["the head is in a fork", { head: { sha: SHA, repo: { full_name: "fork/repo" } } }],
+    ["the fork is gone", { head: { sha: SHA, repo: null } }],
+  ])("not reviewable: %s", async (_case, pull) => {
+    for (const trigger of [workflowRun(SHA), workflowRun(SHA, []), checkRunEvent(SHA), manual]) {
+      const result = await runAction({ ...trigger, routes: routes({ pull }) });
+      expect(result.outputs).toEqual(skipped("not-reviewable"));
+      expect(result.requests).toHaveLength(1);
+      expect(result.exitCode).toBe(0);
+      expectNoKeyRead(result);
+    }
+  });
+
+  test("a fork branch named dependabot/… is stopped by the gate, not the prefilter", async () => {
+    // GitHub sends an empty pull_requests list for a run on a fork's branch.
+    const payload = {
+      action: "completed",
+      repository,
+      workflow_run: {
+        head_sha: SHA,
+        head_branch: "dependabot/npm_and_yarn/x",
+        event: "pull_request",
+        pull_requests: [],
+      },
+    };
+    const pull = { head: { sha: SHA, repo: { full_name: "fork/repo" } } };
+    const result = await runAction({ event: "workflow_run", payload, routes: routes({ pull }) });
+    expect(result.outputs).toEqual(skipped("not-reviewable"));
+    expectNoKeyRead(result);
+  });
+
+  test.each([
+    ["belongs to no pull request", []],
+    ["is not the pull request's head", [passing.pull]],
+    [
+      "belongs to a merged pull request",
+      [{ ...passing.pull, state: "closed", head: { ...passing.pull.head, sha: OLD_SHA } }],
+    ],
+  ])("a check run whose commit %s is not reviewable", async (_case, pulls) => {
+    const result = await runAction({
+      ...checkRunEvent(OLD_SHA),
+      routes: { [`/commits/${OLD_SHA}/pulls?per_page=100`]: pulls },
+    });
+    expect(result.outputs).toEqual(skipped("not-reviewable"));
+    expect(result.requests).toHaveLength(1);
+    expectNoKeyRead(result);
+  });
+
+  test("a status event for a commit that is not the head is not reviewable", async () => {
+    const result = await runAction({
+      event: "status",
+      payload: { repository, sha: OLD_SHA },
+      routes: { [`/commits/${OLD_SHA}/pulls?per_page=100`]: [passing.pull] },
+    });
+    expect(result.outputs).toEqual(skipped("not-reviewable"));
+  });
+
+  test("a pull request in another repository is never looked up by its number here", async () => {
+    const result = await runAction({
+      ...workflowRun(SHA, [pullEntry(1457, 2)]),
+      routes: routes({ extra: { [`/commits/${SHA}/pulls?per_page=100`]: [] } }),
+    });
+    expect(result.outputs).toEqual(skipped("not-reviewable"));
+    expect(result.requests).toEqual([`/repos/${REPO}/commits/${SHA}/pulls?per_page=100`]);
+  });
+
+  test("Dependabot's pull request is found next to a person's from the same commit", async () => {
+    const person = { ...passing.pull, number: 9, user: { login: "octocat", type: "User" } };
+    const result = await runAction({
+      ...checkRunEvent(SHA),
+      routes: routes({ extra: { [`/commits/${SHA}/pulls?per_page=100`]: [person, passing.pull] } }),
+    });
+    expect(result.outputs.reviewed).toBe("true");
+  });
+
+  test("a closed pull request is not open", async () => {
+    const pull = { state: "closed" };
+    for (const trigger of [workflowRun(SHA), manual]) {
+      const result = await runAction({ ...trigger, routes: routes({ pull }) });
+      expect(result.outputs).toEqual(skipped("not-open"));
+    }
+  });
+
+  test.each(["requested", "in_progress"])("a workflow run that is only %s", async (action) => {
+    const { event, payload } = workflowRun(SHA);
+    const result = await runAction({ event, payload: { ...payload, action }, routes: routes() });
+    expect(result.outputs).toEqual(skipped("unsupported-event"));
+    expect(result.requests).toEqual([]);
+  });
+
+  test("a check run that is only created does not start a review", async () => {
+    const { event, payload } = checkRunEvent(SHA);
+    const created = { ...payload, action: "created" };
+    const result = await runAction({ event, payload: created, routes: routes() });
+    expect(result.outputs).toEqual(skipped("unsupported-event"));
+  });
+
+  test("a pull request of the upstream repository is not reviewed from a fork", async () => {
+    const upstream = { full_name: "upstream/repo" };
+    const pull = { head: { sha: SHA, repo: upstream }, base: { repo: upstream } };
+    const result = await runAction({ ...checkRunEvent(SHA), routes: routes({ pull }) });
+    expect(result.outputs).toEqual(skipped("not-reviewable"));
+  });
+
+  test.each(["push", "pull_request", "schedule"])("%s is not supported", async (event) => {
+    const result = await runAction({ event, routes: {} });
+    expect(result.outputs).toEqual(skipped("unsupported-event"));
+    expect(result.requests).toEqual([]);
+    expect(result.exitCode).toBe(0);
+  });
+
+  test.each(["", "0", "-1", "1e3", "14 57", "../../user"])(
+    "a manual run with the pull request %j fails",
+    async (number) => {
+      const inputs = { "pull-request": number };
+      const result = await runAction({ ...manual, inputs, routes: routes() });
+      expect(result.exitCode).toBe(1);
+      expect(result.requests).toEqual([]);
+      expect(result.outputs).toEqual(skipped(""));
+    },
+  );
+});
+
+describe("whether every check has finished", () => {
+  const running = { check_runs: [run("build", "completed", "success"), run("e2e", "in_progress")] };
+
+  test("one running check stops the review", async () => {
+    const result = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({ checkRuns: running, statuses: { statuses: [] } }),
+    });
+    expect(result.outputs).toEqual(skipped("checks-pending"));
+    expect(result.exitCode).toBe(0);
+  });
+
+  test("one pending commit status stops the review", async () => {
+    const statuses = { statuses: [{ context: "deploy/netlify", state: "pending" }] };
+    const result = await runAction({ ...workflowRun(SHA), routes: routes({ statuses }) });
+    expect(result.outputs).toEqual(skipped("checks-pending"));
+  });
+
+  test("a required check that has not reported stops the review", async () => {
+    const config = '{"requiredChecks":["never-reported"]}';
+    const result = await runAction({ ...workflowRun(SHA), config, routes: routes() });
+    expect(result.outputs).toEqual(skipped("checks-pending"));
+  });
+
+  test("a manual run reviews anyway, and the reason names the running check", async () => {
+    const result = await runAction({
+      ...manual,
+      routes: routes({ checkRuns: running, statuses: { statuses: [] } }),
+    });
+    expect(result.outputs).toEqual({
+      readiness: "unknown",
+      reviewed: "true",
+      "skipped-reason": "",
+    });
+    expect(result.summary).toContain("Merge readiness: unknown — waiting for `e2e`");
+  });
+
+  test("a manual run with a failed and a running check is not ready", async () => {
+    const checkRuns = { check_runs: [run("a", "completed", "failure"), run("b", "queued")] };
+    const result = await runAction({
+      ...manual,
+      routes: routes({ checkRuns, statuses: { statuses: [] } }),
+    });
+    expect(result.outputs.readiness).toBe("not ready");
+    expect(result.summary).toContain("1 failed, 1 still running");
+  });
+
+  test("all 130 check runs on two pages are counted", async () => {
+    const page = (count: number) => ({
+      total_count: 130,
+      check_runs: Array.from({ length: count }, (_, i) => run(`job ${i}`, "completed", "success")),
+    });
+    // The recorded Link header names the repository by its ID, so the URL must be followed as is.
+    const next = `/repositories/10270250/commits/${SHA}/check-runs?per_page=100&page=2`;
+    const nextUrl = `https://api.github.com${next}`;
+    const result = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({
+        checkRuns: new Reply({
+          body: page(100),
+          link: `<${nextUrl}>; rel="next", <${nextUrl}>; rel="last"`,
+        }),
+        statuses: { statuses: [] },
+        extra: {
+          [next]: new Reply({
+            body: page(30),
+            link: `<${nextUrl.replace("page=2", "page=1")}>; rel="first"`,
+          }),
+        },
+      }),
+    });
+    expect(result.summary).toContain("130 checks passed");
+  });
+
+  describe("a cancelled check beside a passed one", () => {
+    const checkRuns = {
+      check_runs: [
+        run("build", "completed", "cancelled"),
+        { ...run("build", "completed", "success"), check_suite: { id: 20 } },
+      ],
+    };
+    const workflowRuns = [1, 2].map((id) => ({
+      id,
+      workflow_id: 5,
+      event: "pull_request",
+      check_suite_id: id * 10,
+    }));
+
+    test.each([
+      ["was replaced by a newer run of its workflow", { workflow_runs: workflowRuns }, "ready"],
+      ["was cancelled by a person", { workflow_runs: workflowRuns.slice(0, 1) }, "not ready"],
+      ["cannot be explained", new Reply({ status: 403 }), "not ready"],
+    ])("that %s", async (_case, runs, value) => {
+      const result = await runAction({
+        ...workflowRun(SHA),
+        routes: routes({
+          checkRuns,
+          statuses: { statuses: [] },
+          extra: { [`/actions/runs?head_sha=${SHA}&per_page=100`]: runs },
+        }),
+      });
+      expect(result.outputs.readiness).toBe(value);
+    });
+  });
+
+  test.each(["checkRuns", "statuses"])("%s that cannot be read make it unknown", async (list) => {
+    const result = await runAction({
+      ...workflowRun(SHA),
+      config: '{"requiredChecks":["build"]}',
+      routes: routes({ [list]: new Reply({ status: 403 }) }),
+    });
+    expect(result.outputs).toEqual({
+      readiness: "unknown",
+      reviewed: "true",
+      "skipped-reason": "",
+    });
+    expect(result.summary).toContain("checks could not be read");
+    expect(result.summary).toContain("answered 403");
+  });
+});
+
+describe("one review per review key", () => {
+  const digest = checksDigest(toChecks(passing.checkRuns, passing.statuses));
+  const comment = (data: string, user: object = { login: "github-actions[bot]", type: "Bot" }) => ({
+    user,
+    body: `<!-- dependency-review:report -->\n${data}\n\nMerge readiness: ready`,
+  });
+  const data = (headSha: string, checksDigest: string) =>
+    `<!-- dependency-review:data ${JSON.stringify({ schema: 1, headSha, checksDigest })} -->`;
+
+  test("the same commit with the same check states is not reviewed again", async () => {
+    for (const trigger of [workflowRun(SHA), manual]) {
+      const comments = [comment(data(SHA, digest))];
+      const result = await runAction({ ...trigger, routes: routes({ comments }) });
+      expect(result.outputs).toEqual(skipped("already-reviewed"));
+    }
+  });
+
+  test.each([
+    ["another commit", [comment(data(OLD_SHA, digest))]],
+    ["other check states", [comment(data(SHA, "0123456789abcdef"))]],
+    ["a data block that is not JSON", [comment("<!-- dependency-review:data {oops -->")]],
+    ["a data block that holds null", [comment("<!-- dependency-review:data null -->")]],
+    ["no data block", [comment("")]],
+    ["a comment from a person", [comment(data(SHA, digest), { login: "octocat", type: "User" })]],
+    ["a comment from a deleted account", [{ ...comment(data(SHA, digest)), user: null }]],
+    ["a quoted report", [{ ...comment(""), body: `> ${comment(data(SHA, digest)).body}` }]],
+    ["a newer report", [comment(data(SHA, digest)), comment(data(OLD_SHA, digest))]],
+  ])("%s does not count as this review", async (_case, comments) => {
+    const result = await runAction({ ...workflowRun(SHA), routes: routes({ comments }) });
+    expect(result.outputs.reviewed).toBe("true");
+  });
+
+  test("the report is found on a later page of comments", async () => {
+    const next = "/repositories/1/issues/1457/comments?per_page=100&page=2";
+    const result = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({
+        comments: new Reply({ body: [], link: `<https://api.github.com${next}>; rel="next"` }),
+        extra: { [next]: [comment(data(SHA, digest))] },
+      }),
+    });
+    expect(result.outputs).toEqual(skipped("already-reviewed"));
+  });
+
+  test("comments that cannot be read fail the run, because the review could be a repeat", async () => {
+    const comments = new Reply({ status: 403 });
+    const result = await runAction({ ...workflowRun(SHA), routes: routes({ comments }) });
+    expect(result.exitCode).toBe(1);
+    expect(result.outputs).toEqual(skipped(""));
+  });
+});
+
+describe("what the run reports", () => {
+  test("an invalid config uses the default, shows the error, and exits 1", async () => {
+    const config = '{"maxModelReviews":"five"}';
+    const result = await runAction({ ...workflowRun(SHA), config, routes: routes() });
+    expect(result.exitCode).toBe(1);
+    expect(result.outputs.reviewed).toBe("true");
+    expect(result.summary).toContain(
+      "Configuration error: `maxModelReviews must be a whole number",
+    );
+    expect(result.printed.some((line) => line.startsWith("::error::"))).toBe(true);
+  });
+
+  test("an unknown config key is a warning and does not fail the run", async () => {
+    const config = '{"requiredCheck":["e2e"]}';
+    const result = await runAction({ ...workflowRun(SHA), config, routes: routes() });
+    expect(result.exitCode).toBe(0);
+    expect(result.summary).toContain("Configuration warning");
+  });
+
+  test("a failed pull request lookup exits 1 with every output set", async () => {
+    const result = await runAction({ ...workflowRun(SHA), routes: {} });
+    expect(result.exitCode).toBe(1);
+    expect(result.outputs).toEqual(skipped(""));
+    expect(result.summary).toContain("404");
+  });
+
+  test("check names cannot run workflow commands or inject Markdown", async () => {
+    const names = [
+      "::set-output name=x::y",
+      "::error::boom",
+      "##[error]boom",
+      "ok\n::error::boom",
+      "`</details><img src=x> @someone",
+    ];
+    const check_runs = names.map((name) => run(name, "completed", "failure"));
+    const result = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({ checkRuns: { check_runs } }),
+    });
+    const lines = [...result.printed, ...result.summary.split("\n")];
+    expect(lines.filter((line) => /^\s*::/.test(line))).toEqual([]);
+    expect(result.printed.filter((line) => line.includes("##["))).toEqual([]);
+    expect(result.summary).toContain("`'</details><img src=x> @someone`");
+  });
+
+  test("neither the token nor a key appears in anything the run writes", async () => {
+    const result = await runAction({ ...workflowRun(SHA), routes: {} });
+    const written = [result.summary, ...result.printed, ...Object.values(result.outputs)].join();
+    expect(written).not.toContain("test-token");
+    expect(written).not.toContain("test-subq-key");
+  });
+
+  test.each(["", "ghp_SECRET\nX", "ghp_SECRET X"])("the token %j is refused", async (token) => {
+    const inputs = { "github-token": token };
+    const result = await runAction({ ...workflowRun(SHA), inputs, routes: routes() });
+    expect(result.exitCode).toBe(1);
+    expect(result.requests).toEqual([]);
+    expect(result.summary + result.printed.join()).not.toContain("SECRET");
+  });
+
+  test("an answer that is not JSON is reported without its text", async () => {
+    const pull = new Reply({ raw: "<html>secret page" });
+    const result = await runAction({
+      ...workflowRun(SHA),
+      routes: { "/pulls/1457": pull },
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.summary).toContain("not valid JSON");
+    expect(result.summary).not.toContain("html");
+  });
+});

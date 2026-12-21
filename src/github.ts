@@ -1,0 +1,95 @@
+import type { CheckRun, CommitStatus, WorkflowRun } from "./core/checks.ts";
+import { createHttpClient } from "./http.ts";
+
+export interface Account {
+  login: string;
+  type: string;
+}
+
+/** The fields read from a pull request in the REST API. `user` and `head.repo` can be deleted. */
+export interface PullRequest {
+  number: number;
+  state: string;
+  user: Account | null;
+  head: { sha: string; repo: { full_name: string } | null };
+  base: { repo: { full_name: string } };
+}
+
+export interface Comment {
+  user: Account | null;
+  body?: string;
+}
+
+export type GitHub = ReturnType<typeof createGitHub>;
+
+export function createGitHub({
+  apiUrl,
+  repository,
+  token,
+  fetch,
+}: {
+  apiUrl: string;
+  repository: string;
+  token: string;
+  fetch: typeof globalThis.fetch;
+}) {
+  // A token that cannot be sent as a header would otherwise show up in fetch's error message.
+  if (!/^[\x21-\x7e]+$/.test(token)) {
+    throw new Error("The github-token input is empty or holds a character that no token has.");
+  }
+  const http = createHttpClient({ allowed: apiUrl, fetch });
+  const headers = {
+    accept: "application/vnd.github+json",
+    authorization: `Bearer ${token}`,
+    "x-github-api-version": "2022-11-28",
+    "user-agent": "dependency-triage",
+  };
+  const base = `${apiUrl}/repos/${repository}`;
+
+  async function getJson<T>(url: string) {
+    const response = await http.get(url, headers);
+    return { data: parse<T>(response.body), link: response.headers.get("link") ?? "" };
+  }
+
+  /** Follows the `next` link as GitHub gives it, because it names the repository by its ID. */
+  async function getAll<Page, Item>(path: string, items: (page: Page) => Item[]) {
+    const all: Item[] = [];
+    let url: string | undefined = `${base}${path}${path.includes("?") ? "&" : "?"}per_page=100`;
+    while (url) {
+      const { data, link }: { data: Page; link: string } = await getJson<Page>(url);
+      all.push(...items(data));
+      url = /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
+    }
+    return all;
+  }
+
+  return {
+    repository,
+    async pullRequest(number: number) {
+      return (await getJson<PullRequest>(`${base}/pulls/${number}`)).data;
+    },
+    pullRequestsForCommit: (sha: string) =>
+      getAll(`/commits/${sha}/pulls`, (page: PullRequest[]) => page),
+    checkRuns: (sha: string) =>
+      getAll(`/commits/${sha}/check-runs`, (page: { check_runs: CheckRun[] }) => page.check_runs),
+    workflowRuns: (sha: string) =>
+      getAll(
+        `/actions/runs?head_sha=${sha}`,
+        (page: { workflow_runs: WorkflowRun[] }) => page.workflow_runs,
+      ),
+    // The combined `state` beside this list is ignored: it is "pending" for a commit that has no
+    // statuses at all.
+    statuses: (sha: string) =>
+      getAll(`/commits/${sha}/status`, (page: { statuses: CommitStatus[] }) => page.statuses),
+    comments: (number: number) => getAll(`/issues/${number}/comments`, (page: Comment[]) => page),
+  };
+}
+
+/** JSON.parse puts a part of the text in its message, and errors are printed. */
+function parse<T>(text: string): T {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("GitHub's answer is not valid JSON");
+  }
+}

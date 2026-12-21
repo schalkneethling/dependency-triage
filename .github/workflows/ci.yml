@@ -54,3 +54,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./
+        id: action
+      # pull_request and push do not start a review, so the bundle must load, read the event, and
+      # set its outputs without calling the API.
+      - name: Check the outputs
+        env:
+          OUTPUTS: ${{ toJSON(steps.action.outputs) }}
+        run: |
+          echo "$OUTPUTS"
+          jq --exit-status '.reviewed == "false" and ."skipped-reason" == "unsupported-event"' <<< "$OUTPUTS"

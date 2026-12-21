@@ -1,0 +1,48 @@
+import { randomUUID } from "node:crypto";
+import { appendFileSync } from "node:fs";
+
+// The parts of the Actions runtime this Action needs, written against the documented environment
+// variables and workflow commands, so the bundle holds no third-party code.
+
+export type Env = Record<string, string | undefined>;
+
+/** Reads an input of action.yml. GitHub passes `config-path` as `INPUT_CONFIG-PATH`. */
+export function getInput(env: Env, name: string): string {
+  return (env[`INPUT_${name.toUpperCase()}`] ?? "").trim();
+}
+
+/**
+ * Prints text that may hold untrusted parts. The runner treats a line as a command when it starts
+ * with "::", after any white space, or when it contains "##[" anywhere
+ * (https://github.com/actions/runner/blob/main/src/Runner.Common/ActionCommand.cs), so both forms
+ * are broken up here. Nothing else in the Action writes to stdout.
+ */
+export function log(text: string): void {
+  const lines = text
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.replace(/^(?=[\s\u0085]*::)/, "| ").replaceAll("##[", "## ["));
+  console.log(lines.join("\n"));
+}
+
+/** Shows an error on the run's page. The text is escaped, so it cannot end the command. */
+export function logError(text: string): void {
+  const data = text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+  console.log(`::error::${data}`);
+}
+
+export function setOutputs(env: Env, outputs: Record<string, string>): void {
+  for (const [name, value] of Object.entries(outputs)) {
+    const delimiter = randomUUID();
+    append(env.GITHUB_OUTPUT, `${name}<<${delimiter}\n${value}\n${delimiter}\n`);
+  }
+}
+
+export function writeSummary(env: Env, markdown: string): void {
+  append(env.GITHUB_STEP_SUMMARY, `${markdown}\n`);
+}
+
+function append(file: string | undefined, text: string): void {
+  if (file) {
+    appendFileSync(file, text);
+  }
+}
