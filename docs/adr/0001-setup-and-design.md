@@ -84,16 +84,21 @@ Code computes the readiness line from the check runs' `status` and `conclusion` 
 | `failure` or `error` | `fail`    |
 | `pending`            | `pending` |
 
-| Checks                           | Readiness   | Reason                        |
-| -------------------------------- | ----------- | ----------------------------- |
-| Only `pass` and `skipping`       | `ready`     | skipped checks are counted    |
-| One or more `fail`, none pending | `not ready` | for example "7 checks failed" |
-| One `fail` and one `pending`     | `not ready` | "1 failed, 1 still running"   |
-| Only `pending`                   | `unknown`   | names the pending check       |
-| No checks                        | `unknown`   |                               |
-| The check list could not be read | `unknown`   | "checks could not be read"    |
+| Checks                           | Readiness   | Reason                                                                    |
+| -------------------------------- | ----------- | ------------------------------------------------------------------------- |
+| Only `pass` and `skipping`       | `ready`     | skipped checks are counted                                                |
+| One or more `fail`, none pending | `not ready` | for example "7 checks failed"                                             |
+| One `fail` and one `pending`     | `not ready` | "1 failed, 1 still running"                                               |
+| One or more `cancel`             | `not ready` | "1 check cancelled"; a cancelled check counts as failed, as in the plugin |
+| `pending`, no `fail` or `cancel` | `unknown`   | names the pending checks                                                  |
+| No checks                        | `unknown`   |                                                                           |
+| The check list could not be read | `unknown`   | "checks could not be read"                                                |
+
+A cancelled check does not count when the same workflow ran again for the same event on the same commit, which the Action reads from the [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs) (this needs `actions: read`). When Dependabot opens a pull request and labels it, both events start each workflow, and `cancel-in-progress` cancels the first run although the second one passes. When the workflow runs cannot be read, every cancelled check counts.
 
 The mixed case is `not ready` because a failure is already a fact and a check that is still running cannot undo it, as the owner decided on 2026-12-15. Because the Action waits for every check, the mixed case appears only on a manual run. A name in `requiredChecks` that has not reported counts as pending.
+
+When the check list cannot be read, a run started by an event fails and does not review, as the owner decided on 2026-12-21, because a check could still be running. A missing permission then shows as a failed run. The cost is that a GitHub outage also fails the run, and the pull request waits for its next event or a manual run. Only a manual run reviews with `unknown` in this case, because it does not wait for the checks.
 
 ## Decision 5: Providers sit behind two adapter interfaces
 
