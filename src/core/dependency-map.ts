@@ -1,0 +1,1454 @@
+/**
+ * dependency-map: a deterministic map of how a project uses its dependencies.
+ *
+ * For every declared package (or only the ones named with --packages) it reports:
+ *   - where the package is declared (manifest, section, version range)
+ *   - which files import it and which symbols they import
+ *   - files that import it opaquely (default, namespace, or require), where member
+ *     usage is NOT tracked and a targeted grep of those files is needed
+ *   - config files and package.json scripts that appear to reference it, and where the
+ *     bin names used to match those scripts came from
+ *   - WORKAROUND markers in the comments of code, stylesheets, HTML, shell
+ *     scripts, YAML, TOML, Python, Ruby, Dockerfiles, and .npmrc
+ *   - a usage fingerprint that changes when files or imported symbols change
+ *
+ * It also reports the files and folders it skipped, because usage in them is unknown.
+ *
+ * The script reads the current files on every run and writes nothing, so its output
+ * cannot be stale. It has no dependencies and runs on Node.js 24, the version CI tests.
+ *
+ * Usage:
+ *   node dependency-map.ts [--root <dir>] [--packages a,b,c] [--json] [--max-files <n>]
+ *
+ * How text is read: small lexers separate code from strings, comments, regular expressions,
+ * and JSX text, so import text inside those is not usage. They are not full parsers. When one
+ * cannot pair something up, such as a lone quote, it reads on as if that were code, because a
+ * false "imported" costs a look at one file and a false "not imported" hides usage.
+ *
+ * Known limits:
+ *   - Imports are found in JS/TS files, the script blocks of Vue/Svelte/Astro files, and
+ *     the import, use, forward, and plugin rules of stylesheets. The markup and style
+ *     blocks of Vue/Svelte/Astro files, and scripts in HTML files, are not searched for
+ *     imports. Script blocks that are commented out are.
+ *   - Dynamic specifiers such as import(variable), and usage that does not go through an
+ *     import or require call, such as require.resolve, are not tracked. Neither are the
+ *     unquoted specifiers of indented Sass.
+ *   - An @types package is reported under its own name, which code does not import.
+ *   - In the markup of Vue/Svelte/Astro files, text that looks like a comment counts as one.
+ *     An HTML comment that mentions a script or style tag ends at that tag.
+ *   - Files that use # comments are read line by line. A # line inside a shell heredoc or a
+ *     string of several lines counts as a comment, a Ruby =begin block does not, and a lone
+ *     quote outside a string, as in a Ruby regular expression, can hide a comment on its line.
+ *   - Symlinks are skipped, so the map reads no project file through a link. The one exception
+ *     is node_modules, which package managers build from links: the map follows them to read
+ *     the bin names of a package.
+ *   - When the root has no .git, the map walks the folders and does not read .gitignore.
+ */
+
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const CODE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]);
+const SFC_EXTENSIONS = new Set([".vue", ".svelte", ".astro"]);
+const MARKUP_EXTENSIONS = new Set([...SFC_EXTENSIONS, ".html"]);
+const STYLE_EXTENSIONS = new Set([".css", ".scss", ".sass", ".less", ".pcss"]);
+// Markers are also read from files that use # comments, such as shell scripts,
+// CI workflows, and .npmrc, because workarounds often live there.
+const MARKER_EXTENSIONS = new Set([
+  ...CODE_EXTENSIONS,
+  ...MARKUP_EXTENSIONS,
+  ...STYLE_EXTENSIONS,
+  ".sh",
+  ".bash",
+  ".zsh",
+  ".yml",
+  ".yaml",
+  ".toml",
+  ".py",
+  ".rb",
+]);
+const MARKER_FILE_NAMES = new Set(["Dockerfile", ".npmrc"]);
+// Dockerfile.dev and api.Dockerfile are common names for further Dockerfiles.
+const DOCKERFILE_VARIANT = /^Dockerfile\.[^.]+$|^[^.]+\.Dockerfile$/;
+
+function isMarkerFile(file: string) {
+  const name = basename(file);
+  return (
+    MARKER_EXTENSIONS.has(extname(file)) ||
+    MARKER_FILE_NAMES.has(name) ||
+    DOCKERFILE_VARIANT.test(name)
+  );
+}
+
+// Both git mode and walk mode skip these folders.
+const SKIPPED_DIRECTORIES = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  "build",
+  "coverage",
+  ".next",
+  ".nuxt",
+  ".output",
+  ".svelte-kit",
+  ".turbo",
+  ".cache",
+  ".vite",
+  "out",
+  "target",
+  "vendor",
+]);
+const MAX_FILE_BYTES = 1024 * 1024;
+const DEPENDENCY_SECTIONS = [
+  "dependencies",
+  "devDependencies",
+  "peerDependencies",
+  "optionalDependencies",
+] as const;
+// Imports that bind the whole module, so member usage is not visible in the import line.
+const OPAQUE_SYMBOLS = new Set(["default", "*", "(require)", "(dynamic)"]);
+
+// ---------------------------------------------------------------------------
+// Lexers
+// ---------------------------------------------------------------------------
+
+type Token = {
+  kind: "word" | "string" | "template" | "regex" | "jsx" | "comment" | "punctuation";
+  value: string;
+  start: number;
+  end: number;
+};
+
+// What the script lexer is inside of, innermost last.
+type Frame =
+  | { kind: "parenthesis"; control: boolean }
+  | { kind: "brace"; object: boolean }
+  | { kind: "substitution" } // ${ } in a template literal
+  | { kind: "expression" } // { } in JSX
+  | { kind: "tag"; name: string; angles: number } // between < and > of a JSX tag
+  | { kind: "text" }; // between two JSX tags
+
+// A number such as 1.5, or a run of characters that are neither spaces nor ASCII punctuation
+// other than $ and _.
+const WORD = /\d[\w.]*|[^\s!-#%-/:-@[-^`{-~]+/y;
+const PUNCTUATION = /\.\.\.|\?\.|=>|<<|\+\+|--|[^]/y;
+const LINE = /[^\n\r\u2028\u2029]*/y;
+// In a file that can hold JSX, <T,> and <T extends a> are type parameters.
+const JSX_TAG_START = /<(?:([A-Za-z_$][\w$.:-]*)(?![\w$.:-]|\s*,|\s+extends\s)|(?=>))/y;
+const JSX_CLOSING_TAG = /<\/\s*([\w$.:-]*)/g;
+
+// After these words comes a value, so a / starts a regular expression and a < starts JSX.
+const WORDS_BEFORE_VALUE = new Set([
+  "await",
+  "case",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "in",
+  "instanceof",
+  "new",
+  "of",
+  "return",
+  "throw",
+  "typeof",
+  "void",
+  "yield",
+]);
+const WORDS_BEFORE_CONDITION = new Set(["if", "while", "for", "with"]);
+// After these tokens, or at the start of the file, a { opens a block and not an object.
+const TOKENS_BEFORE_BLOCK = [";", "{", "}", ")", "=>", "else", "do"];
+
+function matchAt(pattern: RegExp, source: string, index: number) {
+  pattern.lastIndex = index;
+  return pattern.exec(source);
+}
+
+/** Whether a token is one of these words or punctuation marks, not a string that holds one. */
+function isCode(token: Token | undefined, ...values: string[]) {
+  return (token?.kind === "word" || token?.kind === "punctuation") && values.includes(token.value);
+}
+
+/** Creates a function that returns the index after a comment at an index, or -1 if none starts. */
+function createCommentReader(source: string, lineComments: boolean) {
+  const lastClose = source.lastIndexOf("*/");
+  return (index: number) => {
+    const isBlock = source.startsWith("/*", index);
+    if (isBlock && index + 2 <= lastClose) return source.indexOf("*/", index + 2) + 2;
+    // Indented Sass can leave out the */. In other files a /* without one is a mistake.
+    if (isBlock || (lineComments && source.startsWith("//", index))) {
+      matchAt(LINE, source, index);
+      return LINE.lastIndex;
+    }
+    return -1;
+  };
+}
+
+type Scan = (source: string, start: number) => { end: number; closed: boolean };
+
+// After this many quotes or slashes that nothing closes, the text up to where the last search
+// ended is not code. Without a limit, 1 MiB of them would keep the map busy for minutes.
+const MAX_UNCLOSED = 10;
+
+/**
+ * Creates a function that runs a scan and returns the index after what it read, or -1 if that
+ * never closes.
+ */
+function createScanner(source: string) {
+  let unclosed = 0;
+  let searchedTo = 0;
+  return (scan: Scan, start: number) => {
+    if (start >= searchedTo) unclosed = 0;
+    if (unclosed === MAX_UNCLOSED) return -1;
+    const { end, closed } = scan(source, start);
+    if (closed) return end;
+    unclosed++;
+    searchedTo = Math.max(searchedTo, end);
+    return -1;
+  };
+}
+
+/** Reads a string, which ends at its quote and cannot span lines without a backslash. */
+const scanString: Scan = (source, start) => {
+  let index = start + 1;
+  for (; index < source.length; index++) {
+    const character = source[index];
+    if (character === source[start]) return { end: index + 1, closed: true };
+    if (character === "\\") {
+      index++;
+      if (source.startsWith("\r\n", index)) index++;
+    } else if (character === "\n" || character === "\r") {
+      break;
+    }
+  }
+  return { end: index, closed: false };
+};
+
+/** Reads a string in which a backslash is an ordinary character. */
+const scanLiteralString: Scan = (source, start) => {
+  let index = start + 1;
+  while (index < source.length && !["\n", "\r", source[start]].includes(source[index])) index++;
+  const closed = source[index] === source[start];
+  return { end: closed ? index + 1 : index, closed };
+};
+
+/** Reads a regular expression and its flags. It cannot span lines. */
+const scanRegex: Scan = (source, start) => {
+  let inClass = false;
+  let index = start + 1;
+  for (; index < source.length; index++) {
+    if (source[index] === "\\") index++;
+    else if (source[index] === "[") inClass = true;
+    else if (source[index] === "]") inClass = false;
+    else if (source[index] === "/" && !inClass) {
+      const flags = matchAt(WORD, source, index + 1);
+      return { end: index + 1 + (flags?.[0].length ?? 0), closed: true };
+    }
+    if (/[\n\r\u2028\u2029]/.test(source[index] ?? "")) break;
+  }
+  return { end: index, closed: false };
+};
+
+/** Whether a file can hold JSX. In the others, <a>b is a type assertion. */
+function canHoldJsx(source: string, extension: string) {
+  if (SFC_EXTENSIONS.has(extension)) return /\slang\s*=\s*["']?[jt]sx\b/.test(source);
+  return !/^\.[cm]?ts$/.test(extension);
+}
+
+/** Splits JavaScript, TypeScript, and JSX into tokens. Text between JSX tags has no token. */
+function lexScript(source: string, jsx: boolean): Token[] {
+  const tokens: Token[] = [];
+  const frames: Frame[] = [];
+  let index = 0;
+  let previous: Token | undefined; // the last token that is not a comment
+  let keyword = ""; // the last token if it is a word, unless it is a property as in a.if
+  // Whether the code so far ends in a value. After a value, / divides and < compares. Anywhere
+  // else, / starts a regular expression and < starts a JSX tag.
+  let afterValue = false;
+  // The nesting level of a case or default label whose colon has not been read yet.
+  let labelLevel = -1;
+  const commentEnd = createCommentReader(source, true);
+  const scanFrom = createScanner(source);
+  // Set when a backtick has no partner, so that later ones do not search to the end again.
+  let unmatchedBacktick = false;
+  let closingTags: Map<string, number> | undefined;
+
+  const push = (kind: Token["kind"], end: number, value = source.slice(index, end)) => {
+    const token = { kind, value, start: index, end };
+    tokens.push(token);
+    index = end;
+    if (kind === "comment") return;
+    keyword = kind === "word" && !isCode(previous, ".", "?.", "#") ? value : "";
+    previous = token;
+  };
+
+  // Whether the source has a closing tag for this name after the current index. A type parameter
+  // or a type assertion, such as <T>(a: T) => a, looks like an opening tag but has none.
+  const hasClosingTag = (name: string) => {
+    closingTags ??= new Map(
+      [...source.matchAll(JSX_CLOSING_TAG)].map((match) => [match[1], match.index]),
+    );
+    return (closingTags.get(name) ?? -1) >= index;
+  };
+
+  // Reads a ` or the } of a substitution, and the template literal text after it, up to the
+  // closing ` or the next ${. Returns false, and reads nothing, when there is no closing `.
+  const readTemplate = () => {
+    if (unmatchedBacktick) return false;
+    const start = index + 1;
+    let end = start;
+    while (end < source.length && source[end] !== "`" && !source.startsWith("${", end)) {
+      end += source[end] === "\\" ? 2 : 1;
+    }
+    if (end >= source.length) {
+      unmatchedBacktick = true;
+      return false;
+    }
+    afterValue = source[end] === "`";
+    if (!afterValue) frames.push({ kind: "substitution" });
+    // A template literal without substitutions is the same as a string.
+    const isString = source[index] === "`" && afterValue;
+    push(isString ? "string" : "template", end + (afterValue ? 1 : 2), source.slice(start, end));
+    return true;
+  };
+
+  const readTag = (frame: Extract<Frame, { kind: "tag" }>) => {
+    const character = source[index];
+    const comment = commentEnd(index);
+    if (comment !== -1) {
+      push("comment", comment);
+    } else if (character === '"' || character === "'") {
+      // An attribute value can span lines, and a backslash in it escapes nothing.
+      const close = source.indexOf(character, index + 1);
+      index = close === -1 ? index + 1 : close + 1;
+    } else if (character === "{") {
+      index++;
+      frames.push({ kind: "expression" });
+      afterValue = false;
+    } else if (source.startsWith("/>", index)) {
+      index += 2;
+      frames.pop();
+      afterValue = true;
+    } else if (source.startsWith("=>", index)) {
+      index += 2;
+    } else if (character === "<") {
+      if (source[index - 1] === "=" && startTag()) return;
+      index++;
+      frame.angles++;
+    } else if (character === ">") {
+      index++;
+      if (frame.angles > 0) {
+        frame.angles--;
+        return;
+      }
+      frames.pop();
+      afterValue = false;
+      if (hasClosingTag(frame.name)) frames.push({ kind: "text" });
+    } else {
+      // No tag holds a semicolon, so this < was a comparison or a mistake.
+      if (character === ";") frames.pop();
+      index++;
+    }
+  };
+
+  const startTag = () => {
+    const match = matchAt(JSX_TAG_START, source, index);
+    if (!match) return false;
+    push("jsx", index + match[0].length);
+    frames.push({ kind: "tag", name: match[1] ?? "", angles: 0 });
+    return true;
+  };
+
+  const readText = () => {
+    if (source[index] === "{") {
+      index++;
+      frames.push({ kind: "expression" });
+      afterValue = false;
+    } else if (source.startsWith("</", index)) {
+      const close = source.indexOf(">", index);
+      index = close === -1 ? source.length : close + 1;
+      frames.pop();
+      afterValue = true;
+    } else if (source[index] !== "<" || !startTag()) {
+      index++;
+    }
+  };
+
+  const closeBrace = () => {
+    while (frames.at(-1)?.kind === "parenthesis") frames.pop();
+    const frame = frames.pop();
+    if (frame?.kind === "expression") {
+      index++;
+    } else if (frame?.kind !== "substitution" || !readTemplate()) {
+      push("punctuation", index + 1);
+      afterValue = frame?.kind === "brace" && frame.object;
+    }
+  };
+
+  const readPunctuation = () => {
+    if (source[index] === "}") {
+      closeBrace();
+      return;
+    }
+    matchAt(PUNCTUATION, source, index);
+    const value = source.slice(index, PUNCTUATION.lastIndex);
+
+    const endsLabel = value === ":" && labelLevel === frames.length;
+    if (value === "{") {
+      const startsBlock = !previous || isCode(previous, ...TOKENS_BEFORE_BLOCK);
+      frames.push({ kind: "brace", object: !afterValue && !startsBlock });
+      afterValue = false;
+    } else if (value === "(") {
+      frames.push({ kind: "parenthesis", control: WORDS_BEFORE_CONDITION.has(keyword) });
+      afterValue = false;
+    } else if (value === ")") {
+      const frame = frames.at(-1);
+      if (frame?.kind === "parenthesis") frames.pop();
+      afterValue = !(frame?.kind === "parenthesis" && frame.control);
+    } else if (value === "!") {
+      // A TypeScript ! after a value, as in a!.b, leaves it a value.
+      const sameLine = !/[\n\r]/.test(source.slice(previous?.end ?? 0, index));
+      afterValue &&= sameLine && source[index + 1] !== "=";
+    } else if (value !== "++" && value !== "--") {
+      afterValue = value === "]";
+    }
+    push("punctuation", index + value.length);
+    if (endsLabel) {
+      // A { after a label opens a block, as it does after a semicolon.
+      previous = undefined;
+      labelLevel = -1;
+    }
+  };
+
+  if (source.startsWith("#!")) {
+    matchAt(LINE, source, 0);
+    push("comment", LINE.lastIndex);
+  }
+
+  while (index < source.length) {
+    const frame = frames.at(-1);
+    if (frame?.kind === "tag") {
+      readTag(frame);
+      continue;
+    }
+    if (frame?.kind === "text") {
+      readText();
+      continue;
+    }
+
+    const character = source[index];
+    if (/\s/.test(character)) {
+      index++;
+      continue;
+    }
+
+    const comment = commentEnd(index);
+    if (comment !== -1) {
+      push("comment", comment);
+      continue;
+    }
+
+    if (character === '"' || character === "'") {
+      const end = scanFrom(scanString, index);
+      if (end !== -1) {
+        push("string", end, source.slice(index + 1, end - 1));
+        afterValue = true;
+        continue;
+      }
+    } else if (character === "`") {
+      if (readTemplate()) continue;
+    } else if (character === "/" && !afterValue) {
+      const end = scanFrom(scanRegex, index);
+      if (end !== -1) {
+        push("regex", end);
+        afterValue = true;
+        continue;
+      }
+    } else if (jsx && character === "<" && !afterValue && startTag()) {
+      continue;
+    }
+
+    const word = matchAt(WORD, source, index);
+    if (word) {
+      push("word", index + word[0].length);
+      afterValue = !WORDS_BEFORE_VALUE.has(keyword);
+      if (keyword === "case" || keyword === "default") labelLevel = frames.length;
+      continue;
+    }
+    readPunctuation();
+  }
+
+  // A tag that never closes was not a tag, and the text after it was code.
+  const isUnclosed = frames.some(({ kind }) => kind === "tag" || kind === "text");
+  return isUnclosed ? lexScript(source, false) : tokens;
+}
+
+const STYLE_WORD = /@?[\w-]+/y;
+const STYLE_URL = /url\(\s*(?:(?=["'])|([^\s"')]*))/iy;
+
+/** Splits a stylesheet into tokens. Plain CSS has no // comments, but SCSS, Sass, and Less do. */
+function lexStyle(source: string, lineComments: boolean) {
+  const tokens: Token[] = [];
+  let index = 0;
+  const commentEnd = createCommentReader(source, lineComments);
+  const scanFrom = createScanner(source);
+  const push = (kind: Token["kind"], end: number, value = source.slice(index, end)) => {
+    tokens.push({ kind, value, start: index, end });
+    index = end;
+  };
+
+  while (index < source.length) {
+    const comment = commentEnd(index);
+    const character = source[index];
+    const quoted = character === '"' || character === "'" ? scanFrom(scanString, index) : -1;
+    const url = matchAt(STYLE_URL, source, index);
+
+    if (comment !== -1) push("comment", comment);
+    else if (quoted !== -1) push("string", quoted, source.slice(index + 1, quoted - 1));
+    // An unquoted URL is the same as a string. For a quoted one, the string comes next.
+    else if (url?.[1]) push("string", index + url[0].length, url[1]);
+    else if (url) index += url[0].length;
+    else if (/\s/.test(character)) index++;
+    // A class name can hold an escaped quote, as in .content-\[\'a\'\].
+    else if (character === "\\") index += 2;
+    else {
+      const word = matchAt(STYLE_WORD, source, index);
+      if (word) push("word", index + word[0].length);
+      else push("punctuation", index + 1);
+    }
+  }
+
+  return tokens;
+}
+
+type Block = { kind: "script" | "style"; start: number; end: number; attributes: string };
+
+/**
+ * Finds the script and style blocks of an HTML, Vue, Svelte, or Astro file, including those that
+ * are commented out. The start and end of a block are those of its contents.
+ */
+function findBlocks(source: string, extension: string) {
+  const blocks: Block[] = [];
+  let index = 0;
+
+  const frontmatter = extension === ".astro" ? /^\s*---[^\S\n]*\n/.exec(source) : null;
+  if (frontmatter) {
+    const start = frontmatter[0].length;
+    const end = source.indexOf("\n---", start - 1);
+    if (end !== -1) {
+      index = end + 4;
+      blocks.push({ kind: "script", start, end: Math.max(start, end), attributes: "" });
+    }
+  }
+
+  // A tag after a quote is a string in an expression, such as {{ "<style>" }}.
+  const opening = /(?<!["'`])<(?:(script)|style)(?=[\s/>])/gi;
+  let match = matchAt(opening, source, index);
+  while (match) {
+    const kind = match[1] ? "script" : "style";
+    const start = openingTagEnd(source, opening.lastIndex);
+    const attributes = source.slice(opening.lastIndex, start);
+    let next = start;
+    // HTML has no self-closing script or style tags, but the other formats do.
+    if (extension === ".html" || !attributes.endsWith("/>")) {
+      // HTML ends a script element at </script followed by a tab, line feed, form feed, space,
+      // / or >. A carriage return counts too, because HTML turns it into a line feed before
+      // reading tags. Without an end tag, the element runs to the end of the file.
+      const closing = new RegExp(`</${kind}(?=[\\t\\n\\f\\r />])`, "gi");
+      next = matchAt(closing, source, start)?.index ?? source.length;
+      blocks.push({ kind, start, end: next, attributes });
+    }
+    match = matchAt(opening, source, next);
+  }
+
+  return blocks;
+}
+
+/** Finds the comments between the blocks of an HTML, Vue, Svelte, or Astro file. */
+function markupCommentSpans(source: string, extension: string) {
+  const spans: { start: number; end: number }[] = [];
+  // HTML ends a comment at --> or --!>. The other formats also have expressions, which can hold
+  // the comments of a script, and Vue templates can be Pug, where // starts a comment.
+  const opening = extension === ".html" ? /<!--/g : /<!--|\/\*|(?<![^\s{}();,])\/\/[^\n]*/g;
+  const lastClose = source.lastIndexOf("*/");
+
+  for (let match = opening.exec(source); match; match = opening.exec(source)) {
+    let end = opening.lastIndex;
+    if (match[0] === "<!--") {
+      // HTML reads <!--> as an empty comment.
+      const close = matchAt(/--!?>/g, source, match.index + 2);
+      end = close ? close.index + close[0].length : source.length;
+    } else if (match[0] === "/*") {
+      // Without a */, this is text, such as the attribute accept="image/*".
+      if (end > lastClose) continue;
+      end = source.indexOf("*/", end) + 2;
+    }
+    spans.push({ start: match.index, end });
+    opening.lastIndex = end;
+  }
+
+  return spans;
+}
+
+/** Returns the index after the > of an opening tag, skipping any > in a quoted attribute. */
+function openingTagEnd(source: string, start: number) {
+  for (let index = start; index < source.length; index++) {
+    const character = source[index];
+    if (character === ">") return index + 1;
+    if (character === '"' || character === "'") {
+      const close = source.indexOf(character, index + 1);
+      if (close !== -1) index = close;
+    }
+  }
+  return source.length;
+}
+
+/**
+ * Finds # comments. It knows only what separates a comment from a string on one line, and the
+ * triple-quoted strings of TOML and Python.
+ */
+function hashCommentSpans(source: string, extension: string) {
+  const spans: { start: number; end: number }[] = [];
+  const scanFrom = createScanner(source);
+  // In these languages a # outside a string always starts a comment. In the others, as in a#b
+  // or $#, it must start a word.
+  const anywhere = [".py", ".rb", ".toml"].includes(extension);
+  const tripleQuotes = extension === ".py" || extension === ".toml";
+  const hasEscapes = extension === ".py" || extension === ".rb"; // in a single-quoted string
+  const isComment = (character: string) =>
+    character === "#" || (character === ";" && extension === ".npmrc");
+  let index = 0;
+
+  while (index < source.length) {
+    const character = source[index];
+    const before = source[index - 1] ?? "\n";
+    const triple = character.repeat(3);
+
+    if (isComment(character) && (anywhere || /[\s;&|()]/.test(before))) {
+      matchAt(LINE, source, index);
+      spans.push({ start: index, end: LINE.lastIndex });
+      index = LINE.lastIndex;
+    } else if (character === "\\") {
+      index += 2;
+    } else if (tripleQuotes && /["']/.test(character) && source.startsWith(triple, index)) {
+      const close = source.indexOf(triple, index + 3);
+      index = close === -1 ? source.length : close + 3;
+    } else if (character === '"' || (character === "'" && (anywhere || !/\w/.test(before)))) {
+      // The apostrophe in a word such as don't opens no string in a shell script or YAML file.
+      const scan = character === '"' || hasEscapes ? scanString : scanLiteralString;
+      index = Math.max(scanFrom(scan, index), index + 1);
+    } else {
+      index++;
+    }
+  }
+
+  return spans;
+}
+
+function commentSpans(source: string, extension: string): { start: number; end: number }[] {
+  const isComment = ({ kind }: Token) => kind === "comment";
+  const jsx = canHoldJsx(source, extension);
+  if (CODE_EXTENSIONS.has(extension)) return lexScript(source, jsx).filter(isComment);
+  if (STYLE_EXTENSIONS.has(extension)) {
+    return lexStyle(source, extension !== ".css").filter(isComment);
+  }
+  if (!MARKUP_EXTENSIONS.has(extension)) return hashCommentSpans(source, extension);
+
+  const spans: { start: number; end: number }[] = [];
+  const add = (found: { start: number; end: number }[], offset: number) => {
+    for (const { start, end } of found) spans.push({ start: offset + start, end: offset + end });
+  };
+  let index = 0;
+  for (const { kind, start, end, attributes } of findBlocks(source, extension)) {
+    add(markupCommentSpans(source.slice(index, start), extension), index);
+    const block = source.slice(start, end);
+    // A style block with a lang attribute holds SCSS, Sass, or Less.
+    const tokens =
+      kind === "script" ? lexScript(block, jsx) : lexStyle(block, /\slang\s*=/i.test(attributes));
+    add(tokens.filter(isComment), start);
+    index = end;
+  }
+  add(markupCommentSpans(source.slice(index), extension), index);
+  return spans;
+}
+
+// ---------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------
+
+/**
+ * Removes // and block comments, and leaves a space in their place so that the words around
+ * one stay apart. Newlines inside block comments are kept so line counts do not change.
+ */
+export function stripComments(source: string, jsx = true) {
+  let output = "";
+  let index = 0;
+  for (const { kind, value, start, end } of lexScript(source, jsx)) {
+    if (kind !== "comment") continue;
+    output += `${source.slice(index, start)} ${value.replace(/[^\n]/g, "")}`;
+    index = end;
+  }
+  return output + source.slice(index);
+}
+
+/** Splits the tokens between a pair of braces at the commas that are not inside another pair. */
+function splitAtCommas(tokens: Token[]) {
+  const parts: Token[][] = [[]];
+  let depth = 0;
+  for (const token of tokens) {
+    if (isCode(token, "{", "[", "(")) depth++;
+    if (isCode(token, "}", "]", ")")) depth--;
+    if (depth === 0 && isCode(token, ",")) parts.push([]);
+    else parts.at(-1)!.push(token);
+  }
+  return parts.filter((part) => part.length > 0);
+}
+
+/**
+ * Reads the tokens between import or export and the specifier, as in
+ * import type a, { b as c } from "d". Returns null when they are not that.
+ */
+function parseImportClause(tokens: Token[], start: number) {
+  let index = start;
+  const symbols: string[] = [];
+  let whole: string | null = null;
+  const isSpecifierNext = () =>
+    isCode(tokens[index], "from") && tokens[index + 1]?.kind === "string";
+
+  // In import type from "a", type is the name of the default import and not a modifier.
+  if (
+    isCode(tokens[index], "type", "typeof", "defer", "source") &&
+    !isCode(tokens[index + 1], ",")
+  ) {
+    index++;
+    if (isSpecifierNext()) index--;
+  }
+  if (tokens[index]?.kind === "word") {
+    whole = "default";
+    index += isCode(tokens[index + 1], ",") ? 2 : 1;
+  }
+  if (isCode(tokens[index], "*")) {
+    whole = "*";
+    index += isCode(tokens[index + 1], "as") ? 3 : 1;
+  } else if (isCode(tokens[index], "{")) {
+    let close = index + 1;
+    while (close < tokens.length && !isCode(tokens[close], "{", "}")) close++;
+    if (!isCode(tokens[close], "}")) return null;
+    for (const part of splitAtCommas(tokens.slice(index + 1, close))) {
+      // { type a } has a modifier, but { type } and { type as a } import the name type.
+      const isModifier =
+        isCode(part[0], "type") && part.length > 1 && !(part.length === 3 && isCode(part[1], "as"));
+      symbols.push(part[isModifier ? 1 : 0].value);
+    }
+    index = close + 1;
+  }
+
+  if (!isSpecifierNext()) return null;
+  return { specifier: tokens[index + 1].value, symbols: whole ? [...symbols, whole] : symbols };
+}
+
+/**
+ * Reads the names in const { a, b: c } = require("d"), given the index of require and the index
+ * of the { for every }.
+ */
+function parseRequiredSymbols(
+  tokens: Token[],
+  requireIndex: number,
+  openings: Map<number, number>,
+) {
+  const opaque = ["(require)"];
+  const close = requireIndex - 2;
+  const open = openings.get(close);
+  if (open === undefined || !isCode(tokens[requireIndex - 1], "=")) return opaque;
+  if (!isCode(tokens[open - 1], "const", "let", "var")) return opaque;
+  // No one writes a pattern this long, and nested ones would each be read again.
+  if (close - open > 1000) return opaque;
+
+  const symbols = splitAtCommas(tokens.slice(open + 1, close)).map(([first]) =>
+    // ...rest and [computed] names do not say which members are used.
+    isCode(first, "...", "[") ? "(require)" : first.value,
+  );
+  return symbols.length > 0 ? symbols : opaque;
+}
+
+/** Expects comment-stripped source. */
+export function parseModuleReferences(source: string, jsx = true) {
+  const references: { specifier: string; symbols: string[] }[] = [];
+  const tokens = lexScript(source, jsx);
+  const open: number[] = [];
+  const openings = new Map<number, number>();
+
+  tokens.forEach((token, index) => {
+    if (isCode(token, "{")) open.push(index);
+    if (isCode(token, "}")) openings.set(index, open.pop() ?? -1);
+    if (!isCode(token, "import", "export", "require")) return;
+    if (isCode(tokens[index - 1], ".", "?.")) return;
+
+    const next = tokens[index + 1];
+    const argument = isCode(next, "(") && tokens[index + 2]?.kind === "string";
+    if (token.value === "require") {
+      if (argument && isCode(tokens[index + 3], ")", ",")) {
+        const symbols = parseRequiredSymbols(tokens, index, openings);
+        references.push({ specifier: tokens[index + 2].value, symbols });
+      }
+    } else if (token.value === "import" && argument) {
+      if (isCode(tokens[index + 3], ")", ",", "as")) {
+        references.push({ specifier: tokens[index + 2].value, symbols: ["(dynamic)"] });
+      }
+    } else if (token.value === "import" && next?.kind === "string") {
+      references.push({ specifier: next.value, symbols: [] });
+    } else {
+      const clause = parseImportClause(tokens, index + 1);
+      if (clause) references.push(clause);
+    }
+  });
+
+  return references;
+}
+
+const STYLE_RULES = ["@import", "@use", "@forward", "@plugin"];
+
+export function parseStyleReferences(source: string, lineComments = true) {
+  const references: { specifier: string; symbols: string[] }[] = [];
+  const tokens = lexStyle(source, lineComments).filter(({ kind }) => kind !== "comment");
+
+  tokens.forEach((token, start) => {
+    if (token.kind !== "word" || !STYLE_RULES.includes(token.value.toLowerCase())) return;
+    let index = start + 1;
+    // Less puts options before the specifier, as in @import (reference) "a".
+    if (isCode(tokens[index], "(")) {
+      do index++;
+      while (tokens[index]?.kind === "word" || isCode(tokens[index], ","));
+      if (isCode(tokens[index], ")")) index++;
+    }
+    // Sass and Less accept a list, as in @import "a", "b".
+    while (tokens[index]?.kind === "string") {
+      references.push({ specifier: tokens[index].value.replace(/^~/, ""), symbols: [] });
+      index++;
+      if (isCode(tokens[index], ")")) index++; // the end of url("a")
+      if (isCode(tokens[index], ",")) index++;
+    }
+  });
+
+  return references;
+}
+
+/**
+ * Maps a module specifier to a package name, or null when it cannot be a package
+ * (relative paths, absolute paths, node: URLs, #imports, ~/ and @/ aliases, URLs).
+ * Builtins such as "fs" are returned as names; they are filtered out later because
+ * only declared packages are reported.
+ */
+export function toPackageName(specifier: string) {
+  // A path into node_modules, a Sass pkg: URL, and a bundler query such as ?raw name a package.
+  const path = specifier
+    .replace(/^.*\bnode_modules\//, "")
+    .replace(/^pkg:/, "")
+    .replace(/\?.*$/, "");
+  if (/^[./#~]/.test(path) || /^[a-z][a-z0-9+.-]*:/i.test(path)) return null;
+
+  const parts = path.split("/");
+  let name: string;
+  if (path.startsWith("@")) {
+    if (parts.length < 2 || parts[0].length < 2 || !parts[1]) return null;
+    name = `${parts[0]}/${parts[1]}`;
+  } else {
+    name = parts[0];
+  }
+
+  return /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(name) ? name : null;
+}
+
+export function extractScriptBlocks(source: string, extension: string) {
+  if (!SFC_EXTENSIONS.has(extension)) return [source];
+  return findBlocks(source, extension)
+    .filter(({ kind }) => kind === "script")
+    .map(({ start, end }) => source.slice(start, end));
+}
+
+// The longest name npm allows has 214 characters.
+const MARKER = /WORKAROUND\(([^)\s]{1,214})\)\s*:?\s*(.*)$/;
+
+/**
+ * Parses the marker lines that the workaround-markers skill defines: the marker, a package name
+ * in parentheses, a description, and optional upstream and remove-when fields.
+ */
+export function parseMarkers(text: string) {
+  const markers: {
+    package: string;
+    description: string;
+    upstream: string | null;
+    removeWhen: string | null;
+    line: number;
+  }[] = [];
+  const lines = text.split(/\r?\n/);
+
+  lines.forEach((lineText, index) => {
+    const match = MARKER.exec(lineText);
+    if (!match) return;
+
+    const rest = match[2]
+      .trimEnd()
+      .replace(/(\*\/|--!?>)$/, "")
+      .trim();
+    const [description, ...fields] = rest.split(/\s\|\s+/);
+    let upstream: string | null = null;
+    let removeWhen: string | null = null;
+
+    for (const field of fields) {
+      const upstreamMatch = /^upstream:\s*(.+)$/i.exec(field.trim());
+      const removeMatch = /^remove-when:\s*(.+)$/i.exec(field.trim());
+      if (upstreamMatch) upstream = upstreamMatch[1].trim();
+      if (removeMatch) removeWhen = removeMatch[1].trim();
+    }
+
+    markers.push({
+      package: match[1],
+      description: description.trim(),
+      upstream,
+      removeWhen,
+      line: index + 1,
+    });
+  });
+
+  return markers;
+}
+
+/** Parses the markers in the comments of a file. */
+function parseCommentMarkers(source: string, extension: string) {
+  let line = 1;
+  let index = 0;
+  return commentSpans(source, extension).flatMap(({ start, end }) => {
+    line += source.slice(index, start).split("\n").length - 1;
+    index = start;
+    const markers = parseMarkers(source.slice(start, end));
+    return markers.map((marker) => ({ ...marker, line: line + marker.line - 1 }));
+  });
+}
+
+/**
+ * A short hash of which files use a package and which symbols they import. Line
+ * numbers and file contents are deliberately excluded so that ordinary edits do not
+ * change it. Adding or removing a file or an imported symbol does.
+ */
+export function computeFingerprint(entries: { file: string; symbols: string[] }[]) {
+  if (entries.length === 0) return "none";
+
+  const lines = entries.flatMap(({ file, symbols }) =>
+    symbols.length > 0 ? symbols.map((symbol) => `${file}\0${symbol}`) : [`${file}\0`],
+  );
+  const unique = [...new Set(lines)].sort();
+  return createHash("sha256").update(unique.join("\n")).digest("hex").slice(0, 12);
+}
+
+// ---------------------------------------------------------------------------
+// File discovery
+// ---------------------------------------------------------------------------
+
+/** Adds every file to found, and every skipped folder that can hold the project's own code. */
+function walk(root: string, folder: string, found: Set<string>, skippedFolders: Set<string>) {
+  for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
+    if (entry.isSymbolicLink() || entry.name === ".git") continue;
+    const path = folder ? `${folder}/${entry.name}` : entry.name;
+    if (entry.isFile()) {
+      found.add(path);
+    } else if (entry.isDirectory()) {
+      if (entry.name === "node_modules") continue;
+      // Git lists a submodule or a nested repository as one entry, without its files.
+      if (SKIPPED_DIRECTORIES.has(entry.name) || existsSync(join(root, path, ".git"))) {
+        skippedFolders.add(path);
+      } else {
+        walk(root, path, found, skippedFolders);
+      }
+    }
+  }
+}
+
+/** Does the same as walk with the files that Git tracks or would add. */
+function listGitFiles(
+  root: string,
+  found: Set<string>,
+  skippedFolders: Set<string>,
+  missing: Set<string>,
+) {
+  const links = new Map<string, boolean>();
+  const isLink = (folder: string) => {
+    const known = links.get(folder);
+    if (known !== undefined) return known;
+    const entry = lstatSync(join(root, folder), { throwIfNoEntry: false });
+    const link = entry?.isSymbolicLink() ?? false;
+    links.set(folder, link);
+    return link;
+  };
+
+  const output = execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    },
+  );
+  for (const listed of output.split("\0").filter(Boolean)) {
+    const path = listed.replace(/\/$/, ""); // a nested repository that is not a submodule
+    const folders = path.split("/").slice(0, -1);
+    const skipped = folders.findIndex((folder) => SKIPPED_DIRECTORIES.has(folder));
+    if (skipped !== -1) {
+      if (folders[skipped] !== "node_modules") {
+        skippedFolders.add(folders.slice(0, skipped + 1).join("/"));
+      }
+      continue;
+    }
+    // Like the directory walk, skip symlinks, so a link cannot make the map read a file
+    // outside the project.
+    const isLinked = folders.some((_, depth) => isLink(folders.slice(0, depth + 1).join("/")));
+    const entry = isLinked ? undefined : lstatSync(join(root, path), { throwIfNoEntry: false });
+    if (entry?.isFile()) found.add(path);
+    else if (entry?.isDirectory()) skippedFolders.add(path);
+    // A deleted file, or one that a sparse checkout leaves out, is still in the index.
+    else if (!entry) missing.add(path);
+  }
+}
+
+function listFiles(root: string) {
+  const found = new Set<string>();
+  const skippedFolders = new Set<string>();
+  const missing = new Set<string>();
+  let mode = "walk";
+  if (existsSync(join(root, ".git"))) {
+    try {
+      listGitFiles(root, found, skippedFolders, missing);
+      mode = "git";
+    } catch {
+      // Fall through to the directory walk.
+    }
+  }
+  if (mode === "walk") walk(root, "", found, skippedFolders);
+  return {
+    files: [...found].sort(),
+    skippedFiles: [...missing]
+      .filter((file) => isMarkerFile(file) || basename(file) === "package.json")
+      .sort()
+      .map((file) => ({ file, size: 0, reason: "not checked out" })),
+    skippedFolders: [...skippedFolders].sort(),
+    mode,
+  };
+}
+
+type SkippedFile = { file: string; size: number; reason: string };
+
+/** Returns the text of a file, or adds the file to skippedFiles and returns null. */
+function readText(root: string, file: string, skippedFiles: SkippedFile[]) {
+  const full = join(root, file);
+  let size = 0;
+  let reason = `over the ${MAX_FILE_BYTES}-byte limit`;
+  try {
+    size = statSync(full).size;
+    if (size <= MAX_FILE_BYTES) {
+      const text = readFileSync(full, "utf8");
+      // The byte order mark of UTF-16 is not valid UTF-8, so each byte becomes this character.
+      if (!text.startsWith("\uFFFD\uFFFD")) return text;
+      reason = "not UTF-8 text";
+    }
+  } catch {
+    reason = "could not be read";
+  }
+  skippedFiles.push({ file, size, reason });
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Map building
+// ---------------------------------------------------------------------------
+
+/** Returns the entries of a value from a manifest that hold a string, as valid ones all do. */
+function stringEntries(value: unknown) {
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string",
+  );
+}
+
+function parseManifest(text: string): Record<string, unknown> | null {
+  try {
+    const json = JSON.parse(text.replace(/^\uFEFF/, ""));
+    return typeof json === "object" && !Array.isArray(json) ? json : null;
+  } catch {
+    return null;
+  }
+}
+
+function readManifests(root: string, files: string[], skippedFiles: SkippedFile[]) {
+  return files
+    .filter((file) => basename(file) === "package.json")
+    .flatMap((file) => {
+      const text = readText(root, file, skippedFiles);
+      if (text === null) return [];
+      const json = parseManifest(text);
+      if (json) return [{ file, json }];
+      // A malformed manifest should not stop the scan.
+      skippedFiles.push({ file, size: Buffer.byteLength(text), reason: "not a JSON object" });
+      return [];
+    });
+}
+
+/** Reads the commands an installed package provides. The names are null when it is not installed. */
+function readBins(root: string, packageName: string): { source: string; names: string[] | null } {
+  const source = `node_modules/${packageName}/package.json`;
+  const path = join(root, source);
+  try {
+    // The names come from the project, so ../a must not leave node_modules, and a link to a
+    // device must not be read.
+    const file = statSync(path);
+    const isReadable = file.isFile() && file.size <= MAX_FILE_BYTES;
+    if (toPackageName(packageName) !== packageName || !isReadable) return { source, names: null };
+    const { bin } = JSON.parse(readFileSync(path, "utf8"));
+    if (typeof bin === "string") return { source, names: [packageName.replace(/^@[^/]+\//, "")] };
+    return { source, names: Object.keys(bin ?? {}) };
+  } catch {
+    return { source, names: null };
+  }
+}
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function buildMap({ root, packages }: { root?: string; packages?: string[] | null } = {}) {
+  const absoluteRoot = resolve(root ?? process.cwd());
+  if (!existsSync(absoluteRoot) || !statSync(absoluteRoot).isDirectory()) {
+    throw new Error(`Root directory does not exist: ${absoluteRoot}`);
+  }
+  const { files, skippedFiles, skippedFolders, mode } = listFiles(absoluteRoot);
+  const manifests = readManifests(absoluteRoot, files, skippedFiles);
+
+  const internalNames = new Set(manifests.map((manifest) => manifest.json.name).filter(Boolean));
+  const declared = new Map<string, { manifest: string; section: string; range: string }[]>();
+  for (const { file, json } of manifests) {
+    for (const section of DEPENDENCY_SECTIONS) {
+      for (const [name, range] of stringEntries(json[section])) {
+        // A linked workspace package has no release to review. A name alone does not tell,
+        // because a test fixture can have the name of a real dependency.
+        if (internalNames.has(name) && /^(?:workspace|file|link|portal):|^\*$/.test(range))
+          continue;
+        const declarations = declared.get(name) ?? [];
+        declarations.push({ manifest: file, section, range });
+        declared.set(name, declarations);
+      }
+    }
+  }
+
+  const requested = packages && packages.length > 0 ? new Set(packages) : null;
+  const relevant = requested ?? new Set(declared.keys());
+
+  const usage = new Map<string, { files: Map<string, Set<string>>; subpaths: Set<string> }>();
+  const allMarkers: (ReturnType<typeof parseMarkers>[number] & { file: string })[] = [];
+
+  for (const file of files) {
+    const extension = extname(file);
+    const isCode = CODE_EXTENSIONS.has(extension) || SFC_EXTENSIONS.has(extension);
+    const isStyle = STYLE_EXTENSIONS.has(extension);
+    if (!isMarkerFile(file)) continue;
+
+    const text = readText(absoluteRoot, file, skippedFiles);
+    if (text === null) continue;
+
+    for (const marker of parseCommentMarkers(text, extension || basename(file))) {
+      allMarkers.push({ ...marker, file });
+    }
+
+    let references: ReturnType<typeof parseModuleReferences> = [];
+    if (isCode) {
+      const jsx = canHoldJsx(text, extension);
+      references = extractScriptBlocks(text, extension).flatMap((block) =>
+        parseModuleReferences(stripComments(block, jsx), jsx),
+      );
+    } else if (isStyle) {
+      references = parseStyleReferences(text, extension !== ".css");
+    }
+
+    for (const { specifier, symbols } of references) {
+      const name = toPackageName(specifier);
+      if (!name || !relevant.has(name)) continue;
+
+      const entry = usage.get(name) ?? { files: new Map(), subpaths: new Set() };
+      usage.set(name, entry);
+      const fileSymbols = entry.files.get(file) ?? new Set();
+      entry.files.set(file, fileSymbols);
+      for (const symbol of symbols) fileSymbols.add(symbol);
+      if (specifier !== name) entry.subpaths.add(specifier);
+    }
+  }
+
+  const names = [...relevant].sort();
+  const result = names.map((name) => {
+    const entry = usage.get(name);
+    const fileEntries = entry
+      ? [...entry.files.entries()].map(([file, symbols]) => ({
+          file,
+          symbols: [...symbols].sort(),
+        }))
+      : [];
+
+    // A Map, because an object already has members named toString and constructor.
+    const symbolCounts = new Map<string, number>();
+    for (const { symbols } of fileEntries) {
+      for (const symbol of symbols) {
+        if (OPAQUE_SYMBOLS.has(symbol)) continue;
+        symbolCounts.set(symbol, (symbolCounts.get(symbol) ?? 0) + 1);
+      }
+    }
+
+    const baseName = name.replace(/^@[^/]+\//, "");
+    const configPattern = new RegExp(
+      `^(?:${escapeRegExp(baseName)}\\.config\\.[cm]?[jt]s|\\.${escapeRegExp(baseName)}rc(?:\\..+)?)$`,
+    );
+    const configFiles = files.filter((file) => configPattern.test(basename(file))).sort();
+
+    // @types packages are never run, and their base name ("node") collides with real commands.
+    const bins = name.startsWith("@types/") ? null : readBins(absoluteRoot, name);
+    const commandNames = bins ? [baseName, ...(bins.names ?? [])] : [];
+    const scripts: string[] = [];
+    for (const { json } of manifests) {
+      for (const [scriptName, command] of stringEntries(json.scripts)) {
+        const tokens = command.split(/[\s;&|()]+/);
+        if (
+          commandNames.some((command_) => tokens.includes(command_)) &&
+          !scripts.includes(scriptName)
+        ) {
+          scripts.push(scriptName);
+        }
+      }
+    }
+
+    return {
+      name,
+      declared: declared.get(name) ?? [],
+      files: fileEntries.map(({ file }) => file).sort(),
+      symbols: Object.fromEntries(symbolCounts),
+      opaqueFiles: fileEntries
+        .filter(({ symbols }) => symbols.some((symbol) => OPAQUE_SYMBOLS.has(symbol)))
+        .map(({ file }) => file)
+        .sort(),
+      subpaths: entry ? [...entry.subpaths].sort() : [],
+      configFiles,
+      scripts,
+      bins,
+      fingerprint: computeFingerprint(fileEntries),
+      markers: allMarkers.filter((marker) => marker.package === name),
+    };
+  });
+
+  const reported = new Set(names);
+  const otherMarkers = requested
+    ? []
+    : allMarkers.filter((marker) => !reported.has(marker.package));
+
+  return {
+    root: absoluteRoot,
+    mode,
+    filesScanned: files.length,
+    skippedFiles,
+    skippedFolders,
+    packages: result,
+    otherMarkers,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Output
+// ---------------------------------------------------------------------------
+
+type DependencyMap = ReturnType<typeof buildMap>;
+
+function formatMarker(marker: DependencyMap["otherMarkers"][number]) {
+  const fields = [marker.description];
+  if (marker.upstream) fields.push(`upstream: ${marker.upstream}`);
+  if (marker.removeWhen) fields.push(`remove-when: ${marker.removeWhen}`);
+  return `${marker.file}:${marker.line}  WORKAROUND(${marker.package}): ${fields.join(" | ")}`;
+}
+
+function formatDeclared(declared: DependencyMap["packages"][number]["declared"]) {
+  if (declared.length === 0)
+    return "not a direct dependency (transitive, or not declared in a scanned manifest)";
+
+  const groups = new Map<string, string[]>();
+  for (const { manifest, section, range } of declared) {
+    const key = `${section} ${range}`;
+    groups.set(key, [...(groups.get(key) ?? []), manifest]);
+  }
+
+  return [...groups.entries()]
+    .map(([key, manifests]) => {
+      if (manifests.length === 1)
+        return manifests[0] === "package.json" ? key : `${key} in ${manifests[0]}`;
+      return `${key} (${manifests.length} manifests)`;
+    })
+    .join("; ");
+}
+
+export function formatText(map: DependencyMap, { maxFiles = 12 } = {}) {
+  const lines = [`dependency-map  root=${map.root}  scan=${map.mode}  files=${map.filesScanned}`];
+
+  if (map.skippedFiles.length > 0) {
+    lines.push("skipped files (usage in them is unknown):");
+    for (const { file, size, reason } of map.skippedFiles.slice(0, maxFiles)) {
+      lines.push(`  ${file}  ${size} bytes, ${reason}`);
+    }
+    const more = map.skippedFiles.length - maxFiles;
+    if (more > 0) lines.push(`  (+${more} more)`);
+  }
+  if (map.skippedFolders.length > 0) {
+    lines.push(`skipped folders (usage in them is unknown): ${map.skippedFolders.join(", ")}`);
+  }
+
+  for (const pkg of map.packages) {
+    lines.push("");
+    lines.push(`${pkg.name}  [${formatDeclared(pkg.declared)}]  fingerprint=${pkg.fingerprint}`);
+
+    if (pkg.files.length === 0) {
+      lines.push("  imported in: 0 files");
+    } else {
+      const shown = pkg.files.slice(0, maxFiles).join(", ");
+      const more = pkg.files.length > maxFiles ? ` (+${pkg.files.length - maxFiles} more)` : "";
+      lines.push(
+        `  imported in ${pkg.files.length} file${pkg.files.length === 1 ? "" : "s"}: ${shown}${more}`,
+      );
+    }
+
+    const symbolEntries = Object.entries(pkg.symbols).sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    );
+    if (symbolEntries.length > 0) {
+      lines.push(
+        `  named symbols: ${symbolEntries.map(([symbol, count]) => `${symbol} (${count} file${count === 1 ? "" : "s"})`).join(", ")}`,
+      );
+    }
+    if (pkg.opaqueFiles.length > 0 && pkg.opaqueFiles.length === pkg.files.length) {
+      lines.push(
+        "  all imports are opaque (default, namespace, require, or dynamic): member usage is not tracked, grep the files above",
+      );
+    } else if (pkg.opaqueFiles.length > 0) {
+      const shown = pkg.opaqueFiles.slice(0, maxFiles).join(", ");
+      const more =
+        pkg.opaqueFiles.length > maxFiles ? ` (+${pkg.opaqueFiles.length - maxFiles} more)` : "";
+      lines.push(
+        `  opaque imports (default, namespace, or require; member usage not tracked, grep these files): ${shown}${more}`,
+      );
+    }
+    if (pkg.subpaths.length > 0) lines.push(`  subpaths: ${pkg.subpaths.join(", ")}`);
+    if (pkg.configFiles.length > 0) lines.push(`  config files: ${pkg.configFiles.join(", ")}`);
+    if (pkg.scripts.length > 0) lines.push(`  package.json scripts: ${pkg.scripts.join(", ")}`);
+    if (pkg.bins?.names) {
+      lines.push(`  bin names: ${pkg.bins.names.join(", ") || "none"} (from ${pkg.bins.source})`);
+    } else if (pkg.bins) {
+      const searched = pkg.name.replace(/^@[^/]+\//, "");
+      lines.push(
+        `  bin names: unavailable (${pkg.bins.source} could not be read), so scripts were searched for "${searched}" only`,
+      );
+    }
+    if (pkg.markers.length > 0) {
+      lines.push("  workaround markers:");
+      for (const marker of pkg.markers) lines.push(`    ${formatMarker(marker)}`);
+    }
+  }
+
+  if (map.otherMarkers.length > 0) {
+    lines.push("", "other workaround markers (name is not a declared package):");
+    for (const marker of map.otherMarkers) lines.push(`  ${formatMarker(marker)}`);
+  }
+
+  // A file name can hold a line break. Escaped, it cannot pass for a line of this report, or
+  // for a command to GitHub Actions.
+  const escape = (character: string) =>
+    `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
+  return lines.map((line) => line.replace(/\p{Cc}/gu, escape)).join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------
+
+const HELP = `Usage: node dependency-map.ts [--root <dir>] [--packages a,b,c] [--json] [--max-files <n>]
+
+  --root <dir>        Project directory to scan (default: current directory)
+  --packages <list>   Comma-separated package names to report (default: all declared)
+  --json              Print full JSON with no truncation
+  --max-files <n>     File names to list per package in text output (default: 12)
+`;
+
+function parseArguments(argv: string[]) {
+  const options = {
+    root: process.cwd(),
+    packages: null as string[] | null,
+    json: false,
+    maxFiles: 12,
+    help: false,
+  };
+  const remaining = [...argv];
+  const takeValue = (flag: string) => {
+    const value = remaining.shift();
+    if (!value || value.startsWith("--")) throw new Error(`${flag} needs a value`);
+    return value;
+  };
+
+  for (let argument = remaining.shift(); argument !== undefined; argument = remaining.shift()) {
+    if (argument === "--root") options.root = takeValue(argument);
+    else if (argument === "--packages") {
+      options.packages = takeValue(argument)
+        .split(",")
+        .map((name) => name.trim())
+        .filter(Boolean);
+      if (options.packages.length === 0) throw new Error("--packages needs a package name");
+    } else if (argument === "--json") options.json = true;
+    else if (argument === "--max-files") options.maxFiles = Number(takeValue(argument));
+    else if (argument === "--help" || argument === "-h") options.help = true;
+    else throw new Error(`Unknown argument: ${argument}`);
+  }
+  if (!Number.isInteger(options.maxFiles) || options.maxFiles < 1)
+    throw new Error("--max-files must be a positive integer");
+  return options;
+}
+
+/** Prints the message and sets the exit code, so that the output is written before the exit. */
+function fail(error: unknown, help = "") {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n${help}`);
+  process.exitCode = 2;
+}
+
+function main() {
+  let options;
+  try {
+    options = parseArguments(process.argv.slice(2));
+  } catch (error) {
+    fail(error, `\n${HELP}`);
+    return;
+  }
+  if (options.help) {
+    process.stdout.write(HELP);
+    return;
+  }
+
+  try {
+    const map = buildMap(options);
+    const output = options.json ? JSON.stringify(map, null, 2) : formatText(map, options);
+    process.stdout.write(`${output}\n`);
+  } catch (error) {
+    fail(error);
+  }
+}
+
+// `vp pack` bundles every module into dist/index.js, where import.meta.url is the URL of the
+// bundle that Node.js is running. The file name check keeps the map from starting there.
+const ownPath = fileURLToPath(import.meta.url);
+const invokedDirectly =
+  basename(ownPath) === "dependency-map.ts" &&
+  process.argv[1] !== undefined &&
+  existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === ownPath;
+if (invokedDirectly) main();
