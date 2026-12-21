@@ -49,23 +49,23 @@ The four federation IDs are not secret, but the recordings become a public workf
 
 ### Modes
 
-| Mode | Used by | What it does | Messages requests |
-| --- | --- | --- | --- |
-| `full` (default) | `anthropic-probe.yml` | Authenticates, then runs the steps below | up to 20 |
-| `refusal` | `anthropic-probe-other.yml`, `anthropic-probe-foreign.yml` | Fetches one JWT, prints its claims, attempts one exchange, records the status and body. Exits 0 on the expected 401; exits 1 and prints a security finding if the exchange succeeds, without using or recording the token | 0 |
+| Mode             | Used by                                                    | What it does                                                                                                                                                                                                              | Messages requests |
+| ---------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `full` (default) | `anthropic-probe.yml`                                      | Authenticates, then runs the steps below                                                                                                                                                                                  | up to 20          |
+| `refusal`        | `anthropic-probe-other.yml`, `anthropic-probe-foreign.yml` | Fetches one JWT, prints its claims, attempts one exchange, records the status and body. Exits 0 on the expected 401; exits 1 and prints a security finding if the exchange succeeds, without using or recording the token | 0                 |
 
 In both modes, a missing `ANTHROPIC_FEDERATION_RULE_ID` or `ANTHROPIC_ORGANIZATION_ID` skips the exchange after the claims are printed. `service_account_id` and `workspace_id` are sent only when set, because the reference marks them optional and conditional.
 
 ### Steps of the full mode
 
-| Step | Model | What it sends | Most requests |
-| --- | --- | --- | --- |
-| exchange | none | the authentication above; a failure stops the run before any API request | 1 JWT, 1 exchange |
-| `models` | both | `GET /v1/models/{id}`, to read `max_input_tokens`. A 401, 403 or 404 is recorded under `steps.models.refused` and the run continues: the WIF reference ("OAuth scopes") lists the Models API under `workspace:inference`, but a refused lookup must not cost the loops their run. Only a failed exchange stops the probe | 1 per model |
-| `haiku-loop` | Haiku | the tool loop | 8 |
-| `sonnet-loop` | Sonnet | the tool loop | 8 |
-| `sonnet-forced-tool-choice` | Sonnet | the loop's first request with `tool_choice: {"type": "tool", "name": "read_release_notes"}` and without `output_config.format`, so a 400 can only come from `tool_choice` | 1 |
-| `refresh` | Haiku | waits until the access token has expired, sends a 16-token "ping" with the old token, fetches a fresh JWT and exchanges it, then sends the ping with the new token | 2 Messages, 1 JWT, 1 exchange |
+| Step                        | Model  | What it sends                                                                                                                                                                                                                                                                                                            | Most requests                 |
+| --------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
+| exchange                    | none   | the authentication above; a failure stops the run before any API request                                                                                                                                                                                                                                                 | 1 JWT, 1 exchange             |
+| `models`                    | both   | `GET /v1/models/{id}`, to read `max_input_tokens`. A 401, 403 or 404 is recorded under `steps.models.refused` and the run continues: the WIF reference ("OAuth scopes") lists the Models API under `workspace:inference`, but a refused lookup must not cost the loops their run. Only a failed exchange stops the probe | 1 per model                   |
+| `haiku-loop`                | Haiku  | the tool loop                                                                                                                                                                                                                                                                                                            | 8                             |
+| `sonnet-loop`               | Sonnet | the tool loop                                                                                                                                                                                                                                                                                                            | 8                             |
+| `sonnet-forced-tool-choice` | Sonnet | the loop's first request with `tool_choice: {"type": "tool", "name": "read_release_notes"}` and without `output_config.format`, so a 400 can only come from `tool_choice`                                                                                                                                                | 1                             |
+| `refresh`                   | Haiku  | waits until the access token has expired, sends a 16-token "ping" with the old token, fetches a fresh JWT and exchanges it, then sends the ping with the new token                                                                                                                                                       | 2 Messages, 1 JWT, 1 exchange |
 
 The probe allows at most 3 exchanges in full mode: the first, the refresh step, and one proactive refresh in case the loops outlast the token.
 
@@ -99,25 +99,25 @@ The three tools work on the fixture project in `spikes/3/fixture-project/` with 
 
 The probe prints the plan and the worst-case cost before the first request. Outside a workflow, or without `--live`, it stops there. These are the caps for one loop (`spikes/3/config.mjs`):
 
-| Cap | Value | Enforced how |
-| --- | --- | --- |
-| Requests per loop, retries included | 8 | counted before each send |
-| `max_tokens` per request | 6,000 | by the API |
-| Input tokens per request | 20,000 | the body may be at most 18,000 bytes; a response reporting more than 20,000 input tokens stops the loop |
-| Input tokens per loop | 100,000 | a request is sent only if 20,000 more still fit |
-| Output tokens per loop | 30,000 | a request is sent only if 6,000 more still fit |
-| Retries per request | 2 | 429, 500, 504 and 529 only |
+| Cap                                 | Value   | Enforced how                                                                                            |
+| ----------------------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| Requests per loop, retries included | 8       | counted before each send                                                                                |
+| `max_tokens` per request            | 6,000   | by the API                                                                                              |
+| Input tokens per request            | 20,000  | the body may be at most 18,000 bytes; a response reporting more than 20,000 input tokens stops the loop |
+| Input tokens per loop               | 100,000 | a request is sent only if 20,000 more still fit                                                         |
+| Output tokens per loop              | 30,000  | a request is sent only if 6,000 more still fit                                                          |
+| Retries per request                 | 2       | 429, 500, 504 and 529 only                                                                              |
 
 A request that returns no `usage` (an error or a network failure) is charged the per-request worst case, because the probe cannot prove it was not billed. The worst case prices every input token as a 5-minute cache write, the most expensive of the three input prices (pricing page, saved 2026-12-15), and bounds each loop by the smaller of "every request at its ceiling" and the loop's cumulative cap:
 
-| Step | Input bound | Output bound | Worst case |
-| --- | --- | --- | --- |
-| `haiku-loop` | 100,000 × $0.125/MTok | 30,000 × $0.50/MTok | $0.0275 |
-| `sonnet-loop` | 100,000 × $2.50/MTok | 30,000 × $10/MTok | $0.5500 |
-| `sonnet-forced-tool-choice` | 20,000 × $2.50/MTok | 1,024 × $10/MTok | $0.0602 |
-| `refresh` (2 pings) | 2 × 1,000 × $0.125/MTok | 2 × 16 × $0.50/MTok | $0.0003 |
-| `models`, JWT requests, exchanges | no tokens | no tokens | $0.0000 |
-| **Whole run** | | | **$0.6380** |
+| Step                              | Input bound             | Output bound        | Worst case  |
+| --------------------------------- | ----------------------- | ------------------- | ----------- |
+| `haiku-loop`                      | 100,000 × $0.125/MTok   | 30,000 × $0.50/MTok | $0.0275     |
+| `sonnet-loop`                     | 100,000 × $2.50/MTok    | 30,000 × $10/MTok   | $0.5500     |
+| `sonnet-forced-tool-choice`       | 20,000 × $2.50/MTok     | 1,024 × $10/MTok    | $0.0602     |
+| `refresh` (2 pings)               | 2 × 1,000 × $0.125/MTok | 2 × 16 × $0.50/MTok | $0.0003     |
+| `models`, JWT requests, exchanges | no tokens               | no tokens           | $0.0000     |
+| **Whole run**                     |                         |                     | **$0.6380** |
 
 Per model, that is at most 11 requests for `claude-haiku-5-5` (10 Messages requests, worst case $0.0278) and at most 10 for `claude-sonnet-5-5` (9 Messages requests, worst case $0.6102). The refusal runs and the run before the rule exists make no Messages request and cost nothing. The per-request ceiling of 20,000 tokens keeps Haiku 5.5 in its lower price tier, which applies to prompts of 100,000 tokens or fewer; `worstCaseCost` refuses a ceiling above that threshold.
 
@@ -147,12 +147,12 @@ The probe sends `output_config: { effort, format: FINDINGS_FORMAT }`, where `FIN
 
 The shape is copied from the structured-outputs page, https://platform.claude.com/docs/en/build-with-claude/structured-outputs (raw Markdown from the `.md` URL that https://platform.claude.com/llms.txt lists, read on 2026-12-16). I checked the object against that page:
 
-| Page section | What it requires | `FINDINGS_FORMAT` with the three tools |
-| --- | --- | --- |
-| "Using a raw JSON schema" | `output_config: { format: { type: "json_schema", schema } }` | same shape |
-| "Using both features together" | `output_config.format` alongside `tools` with `strict: true` in one request | the loop sends both |
-| "JSON Schema limitations" | `additionalProperties: false` on every object; `enum`, `anyOf` and `null` allowed; no `anyOf` beside `type` in the same schema object; no numeric, string-length or array constraints beyond `minItems` 0 or 1 | met: every object has `additionalProperties: false`; `workaround` is a bare `anyOf` of an object and `null`; no constraint keywords |
-| "Schema complexity limits" | at most 20 strict tools, 24 optional parameters and 16 union-typed parameters across the request | 3 strict tools, 0 optional parameters, 1 union |
+| Page section                   | What it requires                                                                                                                                                                                               | `FINDINGS_FORMAT` with the three tools                                                                                              |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| "Using a raw JSON schema"      | `output_config: { format: { type: "json_schema", schema } }`                                                                                                                                                   | same shape                                                                                                                          |
+| "Using both features together" | `output_config.format` alongside `tools` with `strict: true` in one request                                                                                                                                    | the loop sends both                                                                                                                 |
+| "JSON Schema limitations"      | `additionalProperties: false` on every object; `enum`, `anyOf` and `null` allowed; no `anyOf` beside `type` in the same schema object; no numeric, string-length or array constraints beyond `minItems` 0 or 1 | met: every object has `additionalProperties: false`; `workaround` is a bare `anyOf` of an object and `null`; no constraint keywords |
+| "Schema complexity limits"     | at most 20 strict tools, 24 optional parameters and 16 union-typed parameters across the request                                                                                                               | 3 strict tools, 0 optional parameters, 1 union                                                                                      |
 
 The counts come from walking `TOOL_DEFINITIONS` and `FINDINGS_SCHEMA` in Node. The page also says structured outputs add a system prompt of unstated size, which is why the 2,000-token reserve stays a guess. The claude-api skill (`python/claude-api/tool-use.md`, "Raw Schema" and "Using Both Together") shows the same shape. Once both loops end with `end_turn`, the recorded first request of each loop holds the accepted object byte for byte, and that file is the reference for the Anthropic adapter in issue #14.
 
@@ -227,21 +227,21 @@ A 429 was not forced: forcing one means sending requests until the rate limit tr
 
 **Settings: met locally.** The probe omits `thinking`, which runs adaptive thinking on both models, and sets `output_config.effort` to `medium` on both:
 
-| Model | `thinking` | `effort` | Why |
-| --- | --- | --- | --- |
-| `claude-haiku-5-5` | omitted (adaptive) | `medium` | `medium` is Haiku 5.5's default; sending it explicitly costs nothing and keeps the recorded request self-describing. |
+| Model               | `thinking`         | `effort` | Why                                                                                                                                                            |
+| ------------------- | ------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude-haiku-5-5`  | omitted (adaptive) | `medium` | `medium` is Haiku 5.5's default; sending it explicitly costs nothing and keeps the recorded request self-describing.                                           |
 | `claude-sonnet-5-5` | omitted (adaptive) | `medium` | Sonnet 5.5 defaults to `high`; the claude-api skill advises starting at `medium` for multistep tool use, and `medium` keeps the escalation model's spend down. |
 
 Thinking stays on because the findings depend on judgment about code. On Sonnet 5.5, `budget_tokens` and `{"type": "disabled"}` both return a 400, and the only way to turn thinking off is `{"type": "between_tools"}` (claude-api skill, "Thinking & Effort" table), which this spike had no reason to test.
 
 **Recommendation: plain `fetch`, accepting the exchange and refresh code as its cost.** I read the SDK's WIF code in `@anthropic-ai/sdk` 0.129.0, in its published source, `src/lib/credentials/` (`oidc-federation.ts`, `token-cache.ts`, `identity-token.ts`, `credential-chain.ts`, `types.ts`) and `src/client.ts`. It is not installed in pr-triage. Nothing was added as a dependency.
 
-| | Official SDK | Plain `fetch` |
-| --- | --- | --- |
-| Exchange | Built in: `oidcFederationProvider` builds the same request body | `wif.mjs`, `exchange()` |
-| Refresh | Built in: `TokenCache` refreshes in the background 120 s before expiry and blocks at 30 s | `wif.mjs`, `headers()`, refreshes 60 s before expiry; the probe's refresh step is spike-only |
-| Where the JWT comes from | `ANTHROPIC_IDENTITY_TOKEN_FILE` (reread on every exchange), `ANTHROPIC_IDENTITY_TOKEN` (a fixed string), or a token provider | an in-process GET, kept in a closure |
-| Cost | see below | `wif.mjs` is 336 lines, including comments, the claims printing and recording the spike needs; plus its tests |
+|                          | Official SDK                                                                                                                 | Plain `fetch`                                                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Exchange                 | Built in: `oidcFederationProvider` builds the same request body                                                              | `wif.mjs`, `exchange()`                                                                                       |
+| Refresh                  | Built in: `TokenCache` refreshes in the background 120 s before expiry and blocks at 30 s                                    | `wif.mjs`, `headers()`, refreshes 60 s before expiry; the probe's refresh step is spike-only                  |
+| Where the JWT comes from | `ANTHROPIC_IDENTITY_TOKEN_FILE` (reread on every exchange), `ANTHROPIC_IDENTITY_TOKEN` (a fixed string), or a token provider | an in-process GET, kept in a closure                                                                          |
+| Cost                     | see below                                                                                                                    | `wif.mjs` is 336 lines, including comments, the claims printing and recording the spike needs; plus its tests |
 
 The SDK's costs, each tied to what the Action needs:
 
@@ -353,20 +353,20 @@ Both repositories are public, so the runners are free (GitHub Actions billing, a
 
 6. **Create the federation rule (see the owner guide).** The rule needs these values. Take each claim value from step 5's `ruleMatch`, which the probe derived from the printed claims:
 
-   | Field | Value |
-   | --- | --- |
-   | `match.subject_prefix` | `ruleMatch.subject_prefix`, the exact `sub`, with no trailing `*`. Expected form: `repo:schalkneethling@<owner id>/dt-spike-1@<repository id>:ref:refs/heads/main` |
-   | `match.audience` | `https://api.anthropic.com` |
-   | `match.claims.repository_id` | `ruleMatch.claims.repository_id` |
-   | `match.claims.repository_owner_id` | `ruleMatch.claims.repository_owner_id` |
-   | `match.claims.workflow_ref` | `schalkneethling/dt-spike-1/.github/workflows/anthropic-probe.yml@refs/heads/main` (check it against `ruleMatch.claims.workflow_ref`) |
-   | `match.claims.ref` | `refs/heads/main` |
-   | `match.claims.runner_environment` | `github-hosted` |
-   | `match.condition` | `claims.event_name in ["workflow_dispatch"]` |
-   | `oauth_scope` | `workspace:inference` |
-   | `token_lifetime_seconds` | `900` |
-   | `workspace_id` | the dedicated workspace's `wrkspc_...` ID |
-   | target | the service account's `svac_...` ID |
+   | Field                              | Value                                                                                                                                                              |
+   | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+   | `match.subject_prefix`             | `ruleMatch.subject_prefix`, the exact `sub`, with no trailing `*`. Expected form: `repo:schalkneethling@<owner id>/dt-spike-1@<repository id>:ref:refs/heads/main` |
+   | `match.audience`                   | `https://api.anthropic.com`                                                                                                                                        |
+   | `match.claims.repository_id`       | `ruleMatch.claims.repository_id`                                                                                                                                   |
+   | `match.claims.repository_owner_id` | `ruleMatch.claims.repository_owner_id`                                                                                                                             |
+   | `match.claims.workflow_ref`        | `schalkneethling/dt-spike-1/.github/workflows/anthropic-probe.yml@refs/heads/main` (check it against `ruleMatch.claims.workflow_ref`)                              |
+   | `match.claims.ref`                 | `refs/heads/main`                                                                                                                                                  |
+   | `match.claims.runner_environment`  | `github-hosted`                                                                                                                                                    |
+   | `match.condition`                  | `claims.event_name in ["workflow_dispatch"]`                                                                                                                       |
+   | `oauth_scope`                      | `workspace:inference`                                                                                                                                              |
+   | `token_lifetime_seconds`           | `900`                                                                                                                                                              |
+   | `workspace_id`                     | the dedicated workspace's `wrkspc_...` ID                                                                                                                          |
+   | target                             | the service account's `svac_...` ID                                                                                                                                |
 
    If `ruleWarnings` says a claim is not a string, the `claims` map cannot hold it (WIF reference, "Rule matching semantics"); express it in `condition` instead, for example `claims.repository_id == 123`.
 

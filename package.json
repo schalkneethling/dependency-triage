@@ -1,0 +1,45 @@
+{
+  "name": "dependency-triage",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A GitHub Action that reviews Dependabot pull requests once their checks finish.",
+  "homepage": "https://github.com/schalkneethling/dependency-triage#readme",
+  "bugs": {
+    "url": "https://github.com/schalkneethling/dependency-triage/issues"
+  },
+  "license": "MIT",
+  "author": "Schalk Neethling",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/schalkneethling/dependency-triage.git"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test",
+    "check": "vp check",
+    "knip": "knip",
+    "env:load": "varlock load",
+    "test:mutation": "stryker run",
+    "repo:controls:check": "node scripts/repository-controls.mjs",
+    "repo:controls:apply": "node scripts/repository-controls.mjs --apply"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
+    "@types/node": "^26.6.5",
+    "@varlock/1password-plugin": "^2.0.7",
+    "knip": "^6.57.0",
+    "typescript": "^7.0.2",
+    "varlock": "^1.26.0",
+    "vite-plus": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.30.1",
+      "onFail": "download"
+    }
+  }
+}

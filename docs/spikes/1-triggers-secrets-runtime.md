@@ -33,16 +33,16 @@ The second repository only needs a `push` workflow, and `push` runs on any branc
 
 The owner copies two folders and one script into the scratch repository: `spikes/1/runtime-probe/` (the root action and its source) to the root, the contents of `spikes/1/scratch-repo/.github/` (the workflows and the Dependabot configuration) to `.github/`, and `spikes/1/oidc-claims.mjs` to `.github/scripts/oidc-claims.mjs`.
 
-| File | Workflow name | Triggers | What it records |
-| --- | --- | --- | --- |
-| `.github/workflows/ci-a.yml` | CI A | `pull_request`, `push` to `main` | Which store `PROBE` came from on a Dependabot `pull_request` run (the control). Its `oidc-claims` job records whether that run can request an OIDC token, and the claims if it can. Pins `actions/checkout` to v5.0.0 so Dependabot has an update to propose. |
-| `.github/workflows/ci-b.yml` | CI B | `pull_request`, `push` to `main` | Nothing; it sleeps 60 seconds so it finishes after CI A. |
-| `.github/workflows/codeql.yml` | CodeQL | `push` to `main`, `pull_request`, hourly `schedule` | Supplies the CodeQL push and scheduled runs for the prefilter criterion. |
-| `.github/workflows/probe.yml` | Probe | `workflow_run` (CI A, CI B, CodeQL; `completed`), `status`, `check_run` (`completed`), hourly `schedule`, `workflow_dispatch` | Payload fields, prefilter result, `PROBE` store, default token, checks and statuses on the head commit, comment calls, the tauri releases call, and (in the `oidc-claims` job) the OIDC token outcome and claims for every trigger. |
-| `.github/workflows/probe-environment.yml` | Probe environment | `workflow_run` (CI A), hourly `schedule`, `workflow_dispatch` | Whether the default-branch-only environment supplies its `PROBE`, with and without `deployment: false`. |
-| `.github/workflows/runtime-local.yml` | Runtime local | `push` to `main`, `workflow_dispatch` | Runs the root action as `./`. |
-| `.github/dependabot.yml` | none | none | One `github-actions` update for `actions/checkout`. |
-| `.github/scripts/oidc-claims.mjs` | none | run by both `oidc-claims` jobs | Requests the OIDC token for `https://api.anthropic.com`, prints and saves only its claims, and never the token. |
+| File                                      | Workflow name     | Triggers                                                                                                                      | What it records                                                                                                                                                                                                                                               |
+| ----------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/ci-a.yml`              | CI A              | `pull_request`, `push` to `main`                                                                                              | Which store `PROBE` came from on a Dependabot `pull_request` run (the control). Its `oidc-claims` job records whether that run can request an OIDC token, and the claims if it can. Pins `actions/checkout` to v5.0.0 so Dependabot has an update to propose. |
+| `.github/workflows/ci-b.yml`              | CI B              | `pull_request`, `push` to `main`                                                                                              | Nothing; it sleeps 60 seconds so it finishes after CI A.                                                                                                                                                                                                      |
+| `.github/workflows/codeql.yml`            | CodeQL            | `push` to `main`, `pull_request`, hourly `schedule`                                                                           | Supplies the CodeQL push and scheduled runs for the prefilter criterion.                                                                                                                                                                                      |
+| `.github/workflows/probe.yml`             | Probe             | `workflow_run` (CI A, CI B, CodeQL; `completed`), `status`, `check_run` (`completed`), hourly `schedule`, `workflow_dispatch` | Payload fields, prefilter result, `PROBE` store, default token, checks and statuses on the head commit, comment calls, the tauri releases call, and (in the `oidc-claims` job) the OIDC token outcome and claims for every trigger.                           |
+| `.github/workflows/probe-environment.yml` | Probe environment | `workflow_run` (CI A), hourly `schedule`, `workflow_dispatch`                                                                 | Whether the default-branch-only environment supplies its `PROBE`, with and without `deployment: false`.                                                                                                                                                       |
+| `.github/workflows/runtime-local.yml`     | Runtime local     | `push` to `main`, `workflow_dispatch`                                                                                         | Runs the root action as `./`.                                                                                                                                                                                                                                 |
+| `.github/dependabot.yml`                  | none              | none                                                                                                                          | One `github-actions` update for `actions/checkout`.                                                                                                                                                                                                           |
+| `.github/scripts/oidc-claims.mjs`         | none              | run by both `oidc-claims` jobs                                                                                                | Requests the OIDC token for `https://api.anthropic.com`, prints and saves only its claims, and never the token.                                                                                                                                               |
 
 The consumer repository holds `spikes/1/consumer-repo/.github/workflows/runtime-remote.yml`, which runs the root action as `<owner>/<repo>@<sha>` after the owner replaces the placeholder.
 
@@ -60,13 +60,13 @@ The two `oidc-claims` jobs are separate jobs with `contents: read` and `id-token
 
 **Met on GitHub on 2026-12-20, and the docs' prediction was wrong.** Check runs from four GitHub Apps other than GitHub Actions each started a Probe run on `check_run`, 13 runs in all, and every one was on a commit that also had Actions runs:
 
-| App (`check_suite.app.slug`) | Check run | Commits | Probe runs |
-| --- | --- | --- | --- |
-| `socket-security` | Socket Security: Project Report | `38a14f5`, `dc275b3`, `342c5e5`, `ad7b671`, `1ff656f`, `39e3ed8` | 6 |
-| `socket-security` | Socket Security: Pull Request Alerts | `342c5e5`, `1ff656f` | 2 |
-| `coderabbitai` | CodeRabbit (conclusion `skipped`) | `342c5e5`, `1ff656f` | 2 |
-| `github-advanced-security` | CodeQL | `342c5e5`, `1ff656f` | 2 |
-| `dependabot` | `.github/dependabot.yml` | `dc275b3` | 1 |
+| App (`check_suite.app.slug`) | Check run                            | Commits                                                          | Probe runs |
+| ---------------------------- | ------------------------------------ | ---------------------------------------------------------------- | ---------- |
+| `socket-security`            | Socket Security: Project Report      | `38a14f5`, `dc275b3`, `342c5e5`, `ad7b671`, `1ff656f`, `39e3ed8` | 6          |
+| `socket-security`            | Socket Security: Pull Request Alerts | `342c5e5`, `1ff656f`                                             | 2          |
+| `coderabbitai`               | CodeRabbit (conclusion `skipped`)    | `342c5e5`, `1ff656f`                                             | 2          |
+| `github-advanced-security`   | CodeQL                               | `342c5e5`, `1ff656f`                                             | 2          |
+| `dependabot`                 | `.github/dependabot.yml`             | `dc275b3`                                                        | 1          |
 
 `342c5e5` and `1ff656f` are the head of Dependabot's pull request before and after the rebase in step 11. The events reference says `check_run` "does not trigger workflows if the check run's check suite was created by GitHub Actions or if the check suite's head SHA is associated with GitHub Actions" ([events reference][events]). The first half held: no check run from CI A, CI B, or the CodeQL workflow's own jobs started a Probe run. The second half did not hold for these apps, because each commit above had between 3 and 20 Actions runs. So a completed check from an external CI system, which is always a GitHub App, does start a `check_run` workflow on a Dependabot head commit. The trigger design can therefore use `check_run` to notice checks that `workflow_run` never reports; whether to add it is a decision for the setup issue (#4). Each run's payload carries the commit as `check_run.head_sha` and the app as `check_run.app.slug`.
 
@@ -80,15 +80,15 @@ The earlier plan registered a throwaway GitHub App to create one check run, beca
 
 **Met on GitHub, except `schedule`.** Each run prints `PROBE store=actions`, `dependabot`, `environment`, or `none (empty value)`, never the value. The control behaved as the docs say: CI A's `pull_request` runs on Dependabot's pull request read the Dependabot store, because "Secrets are not available to workflows triggered by Dependabot events" except Dependabot secrets ([using secrets][use-secrets]).
 
-| Trigger | Runs | Store read |
-| --- | --- | --- |
-| `pull_request` from Dependabot (CI A: first run, owner's re-run as attempt 2, run after the rebase) | 3 | `dependabot` |
-| `workflow_run` (Probe), including the 3 started by those CI A runs | 19 | `actions` |
-| `check_run` (Probe) | 13 | `actions` |
-| `status` (Probe) | 1 | `actions` |
-| `workflow_dispatch` (Probe) | 1 | `actions` |
-| `push` to `main` (CI A) | 4 | `actions` |
-| `schedule` | 0 | not observed |
+| Trigger                                                                                             | Runs | Store read   |
+| --------------------------------------------------------------------------------------------------- | ---- | ------------ |
+| `pull_request` from Dependabot (CI A: first run, owner's re-run as attempt 2, run after the rebase) | 3    | `dependabot` |
+| `workflow_run` (Probe), including the 3 started by those CI A runs                                  | 19   | `actions`    |
+| `check_run` (Probe)                                                                                 | 13   | `actions`    |
+| `status` (Probe)                                                                                    | 1    | `actions`    |
+| `workflow_dispatch` (Probe)                                                                         | 1    | `actions`    |
+| `push` to `main` (CI A)                                                                             | 4    | `actions`    |
+| `schedule`                                                                                          | 0    | not observed |
 
 The owner's re-run kept the Dependabot store even though `triggering_actor` was the owner, so a human re-run does not move a Dependabot run into the Actions store. Because the review runs only on `workflow_run`, `status`, `check_run`, `schedule`, and `workflow_dispatch`, every trigger it uses read the Actions store, which makes the Actions store the single recommended home for the Action's configuration. The Dependabot store would only matter for a `pull_request` trigger, which the design does not use.
 
@@ -106,11 +106,11 @@ The `comment-pull-requests-write` job lists comments, creates one, and updates i
 
 **Met on GitHub.** The three CI A completions on Dependabot's pull request #1 produced these `workflow_run` payloads:
 
-| Probe run | Case | `run_attempt` | `actor` | `triggering_actor` | `head_sha` | `pull_requests` |
-| --- | --- | --- | --- | --- | --- | --- |
-| 50664765675 | First run | 1 | `dependabot[bot]` | `dependabot[bot]` | `342c5e5` | #1 |
-| 50665038017 | Owner's re-run | 2 | `dependabot[bot]` | `schalkneethling` | `342c5e5` | #1 |
-| 50665268585 | After `@dependabot rebase` | 1 | `dependabot[bot]` | `dependabot[bot]` | `1ff656f` | #1 |
+| Probe run   | Case                       | `run_attempt` | `actor`           | `triggering_actor` | `head_sha` | `pull_requests` |
+| ----------- | -------------------------- | ------------- | ----------------- | ------------------ | ---------- | --------------- |
+| 50664765675 | First run                  | 1             | `dependabot[bot]` | `dependabot[bot]`  | `342c5e5`  | #1              |
+| 50665038017 | Owner's re-run             | 2             | `dependabot[bot]` | `schalkneethling`  | `342c5e5`  | #1              |
+| 50665268585 | After `@dependabot rebase` | 1             | `dependabot[bot]` | `dependabot[bot]`  | `1ff656f`  | #1              |
 
 In all three, `event` was `pull_request` and `head_branch` was `dependabot/github_actions/actions/checkout-7.0.1`, and `pull_requests` was filled in, so the head-branch lookup the probe carries as a fallback was not needed. A re-run keeps `actor`, `event`, and `head_branch` and changes only `triggering_actor`. The prefilter tests `head_branch` and `event`, so it still matches re-runs, and any code that identifies Dependabot by actor must test `actor`, not `triggering_actor`.
 
@@ -142,12 +142,12 @@ The option names and defaults come from the installed tsdown types. The spike fi
 
 Searching `dist/index.js` for `import`, `from`, `require(`, `import(`, and `createRequire` finds exactly three static imports: `node:fs`, `node:path`, and `node:url`. A clean copy of `spikes/1/runtime-probe/` rebuilt with `vp install` and `vp pack` produces a byte-identical `dist/index.js` (SHA-256 `7b6c5223d6bab99b23ca977c029018549fa5cf8f4b8eb282aac3733d5be3817d`).
 
-| Folder contents | Node.js | Output | stderr |
-| --- | --- | --- | --- |
-| `action.yml`, `dist/index.js` | 24.24.0 (`vp env exec --node 24`) | probe line, `node_modules next to the action=false` | empty |
-| `action.yml`, `dist/index.js` | 26.15.0 | same | empty |
-| plus `package.json` without `type` | 24.24.0 | same | `MODULE_TYPELESS_PACKAGE_JSON` warning: the file is reparsed as ESM |
-| plus `package.json` with `"type": "module"` | 24.24.0 | same | empty |
+| Folder contents                             | Node.js                           | Output                                              | stderr                                                              |
+| ------------------------------------------- | --------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------- |
+| `action.yml`, `dist/index.js`               | 24.24.0 (`vp env exec --node 24`) | probe line, `node_modules next to the action=false` | empty                                                               |
+| `action.yml`, `dist/index.js`               | 26.15.0                           | same                                                | empty                                                               |
+| plus `package.json` without `type`          | 24.24.0                           | same                                                | `MODULE_TYPELESS_PACKAGE_JSON` warning: the file is reparsed as ESM |
+| plus `package.json` with `"type": "module"` | 24.24.0                           | same                                                | empty                                                               |
 
 So the action repository must either have no `package.json` or one with `"type": "module"`. The committed probe has the latter.
 
@@ -188,14 +188,14 @@ The other findings are expected for the spike. `excessive-permissions` flags the
 
 **Met on GitHub, except `schedule`.** All 40 saved recordings (`spikes/1/recorded/oidc/`) show `outcome: succeeded`, an immutable `sub`, `runner_environment: github-hosted`, and a request host matching `run-actions-<n>-azure-eastus.actions.githubusercontent.com`. `repository_id` and `repository_owner_id` are JSON strings (`"1504708485"` and `"10350960"`), so the rule's `claims` matcher, which compares exact strings, can use them directly.
 
-| Trigger | Recordings | `event_name` | `ref` | `sub` context | `workflow_ref` |
-| --- | --- | --- | --- | --- | --- |
-| `workflow_run` | 19 | `workflow_run` | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
-| `check_run` | 13 | `check_run` | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
-| `status` | 1 | `status` | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
-| `workflow_dispatch` | 1 | `workflow_dispatch` | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
-| `push` (CI A) | 4 | `push` | `refs/heads/main` | `ref:refs/heads/main` | `…/ci-a.yml@refs/heads/main` |
-| `schedule` | 0 | not observed | | | |
+| Trigger             | Recordings | `event_name`        | `ref`             | `sub` context         | `workflow_ref`                |
+| ------------------- | ---------- | ------------------- | ----------------- | --------------------- | ----------------------------- |
+| `workflow_run`      | 19         | `workflow_run`      | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
+| `check_run`         | 13         | `check_run`         | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
+| `status`            | 1          | `status`            | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
+| `workflow_dispatch` | 1          | `workflow_dispatch` | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
+| `push` (CI A)       | 4          | `push`              | `refs/heads/main` | `ref:refs/heads/main` | `…/ci-a.yml@refs/heads/main`  |
+| `schedule`          | 0          | not observed        |                   |                       |                               |
 
 The full `sub` is `repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main`. A `check_run` token differs from a `workflow_run` token only in `event_name`, so the rule's `event_name` condition alone decides whether `check_run` runs may exchange a token: if the Action adds `check_run` as a trigger (a decision for #4), the condition must list it. The `actor` claim was `dependabot[bot]` in 15 of the main-branch tokens, so `actor` says nothing about which workflow asked and must not appear in the rule.
 
@@ -214,12 +214,12 @@ The token never reaches the output. The script drops the signature segment witho
 
 What the docs predicted for the claims, before the run; every row except `schedule` matched the recordings:
 
-| Trigger | `event_name` | `ref` | `sub` context | `workflow_ref` |
-| --- | --- | --- | --- | --- |
-| `workflow_run` | `workflow_run` | `refs/heads/main` | `ref:refs/heads/main` | `schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main` |
-| `schedule` | `schedule` | `refs/heads/main` | `ref:refs/heads/main` | same |
-| `workflow_dispatch` on `main` | `workflow_dispatch` | `refs/heads/main` | `ref:refs/heads/main` | same |
-| `status` | `status` | `refs/heads/main` | `ref:refs/heads/main` | same |
+| Trigger                       | `event_name`        | `ref`             | `sub` context         | `workflow_ref`                                                           |
+| ----------------------------- | ------------------- | ----------------- | --------------------- | ------------------------------------------------------------------------ |
+| `workflow_run`                | `workflow_run`      | `refs/heads/main` | `ref:refs/heads/main` | `schalkneethling/dt-spike-1/.github/workflows/probe.yml@refs/heads/main` |
+| `schedule`                    | `schedule`          | `refs/heads/main` | `ref:refs/heads/main` | same                                                                     |
+| `workflow_dispatch` on `main` | `workflow_dispatch` | `refs/heads/main` | `ref:refs/heads/main` | same                                                                     |
+| `status`                      | `status`            | `refs/heads/main` | `ref:refs/heads/main` | same                                                                     |
 
 The `ref` column follows from `GITHUB_REF`, which is the default branch for `workflow_run`, `schedule`, and `status`, and the dispatched branch for `workflow_dispatch` ([events reference][events]). The `sub` context is `ref:<ref>` when the job references no environment and the run is not a pull request event ([OIDC reference][oidc]). The `workflow_ref` format comes from GitHub's own example, `octocat/hello-world/.github/workflows/my-workflow.yml@refs/heads/my_branch` ([OIDC reference][oidc]). Because `dt-spike-1` will be created after July 15, 2026, its `sub` should use the immutable format with the owner and repository IDs ([OIDC reference, immutable subject claims][oidc-immutable]). `runner_environment` should be `github-hosted`.
 

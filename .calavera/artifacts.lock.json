@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "artifacts": [
+    {
+      "id": "skill-calavera",
+      "type": "skill",
+      "package": "@schalkneethling/calavera-skill-calavera",
+      "version": "0.3.1",
+      "resolved": "https://registry.npmjs.org/@schalkneethling/calavera-skill-calavera/-/calavera-skill-calavera-0.3.1.tgz",
+      "integrity": "sha512-9vMOvyVTt/5G6chVK8TwPDCpJmVUac79jj/R1OX+IATxSGJ0NMcGlL9FrTz6OwHgZLUzSZO+fpW3f/niRXfpxQ==",
+      "tag": "latest",
+      "manifestVersion": 1,
+      "destination": ".agents/skills/calavera",
+      "payloadHash": "8cc36c69fc053b76392b48b49cce5b5bce8a977f19c85c7ffe87388da791809c"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older run. Each push to main gets its own
+# group, because a shared group would also drop a queued run when a newer one arrives, so that
+# commit would never be checked.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check, test, and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs Vite+ at the version pnpm-workspace.yaml pins, Node.js 24, and the dependencies,
+      # as https://viteplus.dev/guide/ci describes.
+      - uses: voidzero-dev/setup-vp@18364cd6654b7cbd8e66ce9e864c858e19681f28 # v1.23.1
+        with:
+          node-version: "24"
+          cache: true
+      - run: vp check
+      - run: vp test
+      - run: vp pack
+      # GitHub runs the committed dist/index.js, so a source change committed without a rebuild
+      # would ship stale code. Fail and name the files when the rebuild differs.
+      - name: Check that dist/ is fresh
+        run: |
+          stale="$(git status --porcelain -- dist/)"
+          if [ -n "$stale" ]; then
+            echo "::error::dist/ differs from a fresh vp pack. Run vp pack and commit dist/:"
+            echo "$stale"
+            git --no-pager diff --stat -- dist/
+            exit 1
+          fi
+
+  smoke:
+    name: Run the committed bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./

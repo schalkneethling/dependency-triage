@@ -1,0 +1,26 @@
+{
+  "$schema": "https://calavera.schalkneethling.com/calavera.config.schema.json",
+  "version": 1,
+  "profile": "default",
+  "packageManager": "pnpm",
+  "integrations": ["editorconfig", "knip", "varlock", "stryker", "github-repository-controls"],
+  "integrationOptions": {
+    "stryker": {
+      "testRunner": "vitest"
+    },
+    "github-repository-controls": {
+      "repository": "schalkneethling/dependency-triage",
+      "defaultBranch": "main",
+      "requiredChecks": ["Check, test, and build", "Run the committed bundle"],
+      "requireCodeqlResults": true,
+      "mergeMethods": ["squash"],
+      "codeqlLanguages": ["actions", "javascript-typescript"]
+    }
+  },
+  "scripts": {},
+  "ai": [
+    {
+      "id": "skill-calavera"
+    }
+  ]
+}

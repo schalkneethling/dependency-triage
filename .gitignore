@@ -1,0 +1,26 @@
+node_modules
+# dist/ is committed: GitHub runs dist/index.js without installing anything.
+*.log
+.DS_Store
+# calavera:stryker:start
+.stryker-tmp/
+reports/mutation/
+# calavera:stryker:end
+# calavera:artifact-cache:start
+.calavera/cache/
+.calavera/artifact-transaction.lock
+.calavera/artifact-transaction.lock.*.tmp
+.calavera/artifact-transaction.lock.*.takeover
+.calavera/apply-plan.json
+.calavera/apply-plan.json.*.tmp
+# calavera:artifact-cache:end
+
+# Varlock
+# Varlock recommends committing non-local .env.* files.
+# Review broader existing ignore rules before opting into that convention.
+# No .env file may be committed: values come from 1Password through .env.schema.
+.env
+.env.*
+!.env.schema
+.env.local
+.env.*.local

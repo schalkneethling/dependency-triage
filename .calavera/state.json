@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "profile": "default",
+  "integrations": ["editorconfig", "knip", "varlock", "github-repository-controls", "stryker"],
+  "files": [
+    ".editorconfig",
+    "knip.json",
+    "stryker.config.json",
+    ".github/repository-controls.json",
+    ".github/dependabot.yml",
+    "scripts/repository-controls.mjs",
+    "docs/repository-controls.md"
+  ],
+  "managedFiles": [
+    {
+      "path": ".editorconfig",
+      "hash": "3a15156"
+    },
+    {
+      "path": "knip.json",
+      "hash": "f88e48a"
+    },
+    {
+      "path": "stryker.config.json",
+      "hash": "3282388"
+    },
+    {
+      "path": ".github/repository-controls.json",
+      "hash": "fdffdc1"
+    },
+    {
+      "path": ".github/dependabot.yml",
+      "hash": "233b886"
+    },
+    {
+      "path": "scripts/repository-controls.mjs",
+      "hash": "14cf582"
+    },
+    {
+      "path": "docs/repository-controls.md",
+      "hash": "79bb0f9"
+    }
+  ],
+  "aiArtifacts": [
+    {
+      "type": "skill",
+      "name": "calavera",
+      "source": "skill-calavera",
+      "path": ".agents/skills/calavera",
+      "hash": "000fcda"
+    }
+  ],
+  "aiWiring": [],
+  "gitignoreBlocks": [
+    {
+      "integration": "stryker",
+      "lines": [".stryker-tmp/", "reports/mutation/"]
+    },
+    {
+      "integration": "artifact-cache",
+      "lines": [
+        ".calavera/cache/",
+        ".calavera/artifact-transaction.lock",
+        ".calavera/artifact-transaction.lock.*.tmp",
+        ".calavera/artifact-transaction.lock.*.takeover",
+        ".calavera/apply-plan.json",
+        ".calavera/apply-plan.json.*.tmp"
+      ]
+    }
+  ],
+  "packageScripts": {
+    "knip": {
+      "owner": "calavera",
+      "calaveraValue": "knip"
+    },
+    "env:load": {
+      "owner": "calavera",
+      "calaveraValue": "varlock load"
+    },
+    "test:mutation": {
+      "owner": "calavera",
+      "calaveraValue": "stryker run"
+    },
+    "repo:controls:check": {
+      "owner": "calavera",
+      "calaveraValue": "node scripts/repository-controls.mjs"
+    },
+    "repo:controls:apply": {
+      "owner": "calavera",
+      "calaveraValue": "node scripts/repository-controls.mjs --apply"
+    }
+  },
+  "packageCopies": {
+    "formatterInputs": "sha256-UB4xlaiBbYnsgFkTqPxxOPSLgYZfhn3VgR1eoiErwtk=",
+    "copies": [
+      {
+        "id": "skill-calavera",
+        "version": "0.3.1",
+        "hash": "sha256-eqMW3ZktuCu7XzRuXr3fAEVwtB35IzjfziAxe8QXlE8="
+      }
+    ]
+  }
+}

@@ -4,25 +4,25 @@
 
 The owner's live run on 2026-12-21 (run `2026-12-21T17-40-32-329Z`, recordings in `tests/fixtures/recorded/snap/`) sent all 203 planned requests with no retries and no early stop. SubQ reported 115,510 input tokens, which is $0.0046 at $0.04 per 1M input tokens. The key appears in no recorded file.
 
-| Part of the question | Answer |
-| --- | --- |
-| Is the question set right? | Yes, with one rule: ask all five questions in one request, never `breaking` alone. Against the owner-reviewed labels at 0.5, Snap agreed on `breaking` 30 of 30, `kind` 29, `fixed_workaround` 29, `security` 28 and `touches_usage` 28. Asked alone, `breaking` for a release note that starts "breaking:" came back 0.01; with the other four questions it was 0.84. |
-| Price | Free for now. The SubQ console showed $0.00 total spend for the last 7 days across all models, over 1.4M tokens and 250 requests, which include this run's 203. At $0.04 per 1M those 1.4M tokens would show as $0.06, so the free reading holds. The pricing page calls this free "for a limited time", so the Action should still plan for $0.04 per 1M. |
-| `confidence` on a `choice` answer | It is not the top probability. It was below it on all 191 `kind` and all 191 `fixed_workaround` answers, by 0.027 on average and by up to 0.25, while `choice` was always the option with the top probability. The two move together (correlation 1.00), so the Action can read `probabilities` and ignore `confidence`. |
-| Repeat-call spread | None. All 20 repeats of each item returned the same probabilities to every digit, on every `noul` and `choice` question. Snap is deterministic for an identical request, so the uncertain band has to come from how wording and context move an answer, not from repeats. |
+| Part of the question              | Answer                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is the question set right?        | Yes, with one rule: ask all five questions in one request, never `breaking` alone. Against the owner-reviewed labels at 0.5, Snap agreed on `breaking` 30 of 30, `kind` 29, `fixed_workaround` 29, `security` 28 and `touches_usage` 28. Asked alone, `breaking` for a release note that starts "breaking:" came back 0.01; with the other four questions it was 0.84. |
+| Price                             | Free for now. The SubQ console showed $0.00 total spend for the last 7 days across all models, over 1.4M tokens and 250 requests, which include this run's 203. At $0.04 per 1M those 1.4M tokens would show as $0.06, so the free reading holds. The pricing page calls this free "for a limited time", so the Action should still plan for $0.04 per 1M.             |
+| `confidence` on a `choice` answer | It is not the top probability. It was below it on all 191 `kind` and all 191 `fixed_workaround` answers, by 0.027 on average and by up to 0.25, while `choice` was always the option with the top probability. The two move together (correlation 1.00), so the Action can read `probabilities` and ignore `confidence`.                                               |
+| Repeat-call spread                | None. All 20 repeats of each item returned the same probabilities to every digit, on every `noul` and `choice` question. Snap is deterministic for an identical request, so the uncertain band has to come from how wording and context move an answer, not from repeats.                                                                                              |
 
 The question says "seven-question set", but the issue's scope and this probe use five questions: `kind`, `breaking`, `security`, `touches_usage`, and `fixed_workaround`. The owner should confirm that five is the intended number.
 
 ## How the probe works
 
-The probe (`spikes/2/probe.mjs`) builds a fixed plan of 203 requests and sends them one after another to `POST /v1/systemone`. It records each HTTP attempt as one JSON file and then runs the analysis (`spikes/2/analyze.mjs`) over the recordings. Each part of the plan is a *phase*:
+The probe (`spikes/2/probe.mjs`) builds a fixed plan of 203 requests and sends them one after another to `POST /v1/systemone`. It records each HTTP attempt as one JSON file and then runs the analysis (`spikes/2/analyze.mjs`) over the recordings. Each part of the plan is a _phase_:
 
-| Phase | What it sends | Requests |
-| --- | --- | --- |
-| `labelled` | Each of the 30 labelled items once, with all five questions | 30 |
-| `repeat` | Each of three items 20 times, with all five questions | 60 |
-| `granularity` | 10 rounds. In each round, five items are each sent *alone* (only `breaking`), then *full* (all five questions), and then all five go in one *batch* request (25 questions) | 110 |
-| `invalid` | 257 questions, an empty `state`, and an invalid key, once each | 3 |
+| Phase         | What it sends                                                                                                                                                              | Requests |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `labelled`    | Each of the 30 labelled items once, with all five questions                                                                                                                | 30       |
+| `repeat`      | Each of three items 20 times, with all five questions                                                                                                                      | 60       |
+| `granularity` | 10 rounds. In each round, five items are each sent _alone_ (only `breaking`), then _full_ (all five questions), and then all five go in one _batch_ request (25 questions) | 110      |
+| `invalid`     | 257 questions, an empty `state`, and an invalid key, once each                                                                                                             | 3        |
 
 The first three phases are the counted run of 200 requests that the price criterion asks for.
 
@@ -36,7 +36,13 @@ A single-item request has this shape. The `alone` mode keeps the same `state` an
     "project_usage": "The project calls `stringify` and `parse` ...",
     "item": "9ec5130: fix: reject non-string null-prototype object keys in `parse` ..."
   },
-  "questions": { "kind": {}, "breaking": {}, "security": {}, "touches_usage": {}, "fixed_workaround": {} }
+  "questions": {
+    "kind": {},
+    "breaking": {},
+    "security": {},
+    "touches_usage": {},
+    "fixed_workaround": {}
+  }
 }
 ```
 
@@ -62,38 +68,38 @@ Two parts of the item set are synthetic, because the fixtures cannot supply them
 
 The set has two gaps. No item in the fixtures is a deprecation, so the `deprecation` option has no clean positive example. The closest item is `v6.0.0-1`, which adds the `js` tagged template and removes the nested-`uneval` replacer style; it is the one item labelled with two kinds (`new_feature` and `deprecation`). The Dependabot commit bodies in the Calavera history were the other planned source, but they hold only links, not release-note text, so no items come from them.
 
-| Item | Kind | Breaking | Security | Touches usage | Fixed workaround |
-| --- | --- | --- | --- | --- | --- |
-| v6.0.3-1 perf: native `JSON.stringify` for strings | other | no | no | no | none |
-| v6.0.3-2 chore: lower required node version to >=18 | other | no | no | no | none |
-| v6.0.3-3 fix: `.js` extension in type imports | bug_fix | no | no | no | none |
-| v6.0.2-1 chore: remove dts-buddy | other | no | no | no | none |
-| v6.0.1-1 fix: `error.path` in `stringifyAsync` | bug_fix | no | no | no | none |
-| v6.0.1-2 perf: skip escaping when nothing to escape | other | no | no | no | none |
-| v6.0.1-3 fix: `Invalid input` for malformed payloads | bug_fix | no | no | yes | none |
-| v6.0.1-4 perf: format path only on error | other | no | no | no | none |
-| v6.0.1-5 perf: cache quoted property names | other | no | no | no | none |
-| v6.0.1-6 fix: `uneval` typed array views, partial element | bug_fix | no | no | no | none |
-| v6.0.0-1 breaking: tagged template `js` for replacers | new_feature + deprecation | yes | no | no | none |
-| v6.0.0-2 breaking: require Node 22.17 or newer | other | yes | no | no | none |
-| v6.0.0-3 feat: cyclic custom objects | new_feature | no | no | no | none |
-| v6.0.0-4 fix: escape unpaired surrogates | bug_fix | no | no | yes | none |
-| v5.9.4-1 perf: pure `Object.freeze` for tree-shaking | other | no | no | no | none |
-| v5.9.3-1 fix: sparse array holes in `uneval` | bug_fix | no | yes | yes | none |
-| v5.9.3-2 fix: null-prototype keys bypassing `__proto__` check | bug_fix | no | yes | yes | none |
-| v5.9.3-3 fix: unhandled rejections in `stringifyAsync` | bug_fix | no | yes | no | none |
-| v5.9.3-4 fix: quadratic `uneval` output | bug_fix | no | yes | yes | none |
-| v5.9.3-5 fix: eager allocation for sparse arrays | bug_fix | no | yes | yes | none |
-| v5.9.3-6 fix: validate revived backing buffers | bug_fix | no | yes | yes | none |
-| v5.9.3-7 fix: visible bytes of Node Buffers, disclosure | bug_fix | no | yes | yes | none |
-| v5.9.2-1 fix: reject out-of-bounds indices | bug_fix | no | yes | yes | w2 |
-| v5.9.1-1 fix: `uneval` over 65534 repeated references | bug_fix | no | no | yes | none |
-| v5.9.1-2 fix: valid JS for Node `Buffer` in `uneval` | bug_fix | no | no | yes | w1 |
-| v5.9.1-3 fix: `-0` in float typed arrays | bug_fix | no | no | no | none |
-| v5.9.0-1 feat: export `filterArrayIndices` | new_feature | no | no | no | none |
-| v5.9.0-2 feat: `operations` option for `parse` | new_feature | no | no | no | none |
-| v5.9.0-3 feat: `operations` option for `stringify` | new_feature | no | no | no | none |
-| v5.8.2-3 fix: repeated empty `Map` or `Set` in `uneval` | bug_fix | no | no | yes | none |
+| Item                                                          | Kind                      | Breaking | Security | Touches usage | Fixed workaround |
+| ------------------------------------------------------------- | ------------------------- | -------- | -------- | ------------- | ---------------- |
+| v6.0.3-1 perf: native `JSON.stringify` for strings            | other                     | no       | no       | no            | none             |
+| v6.0.3-2 chore: lower required node version to >=18           | other                     | no       | no       | no            | none             |
+| v6.0.3-3 fix: `.js` extension in type imports                 | bug_fix                   | no       | no       | no            | none             |
+| v6.0.2-1 chore: remove dts-buddy                              | other                     | no       | no       | no            | none             |
+| v6.0.1-1 fix: `error.path` in `stringifyAsync`                | bug_fix                   | no       | no       | no            | none             |
+| v6.0.1-2 perf: skip escaping when nothing to escape           | other                     | no       | no       | no            | none             |
+| v6.0.1-3 fix: `Invalid input` for malformed payloads          | bug_fix                   | no       | no       | yes           | none             |
+| v6.0.1-4 perf: format path only on error                      | other                     | no       | no       | no            | none             |
+| v6.0.1-5 perf: cache quoted property names                    | other                     | no       | no       | no            | none             |
+| v6.0.1-6 fix: `uneval` typed array views, partial element     | bug_fix                   | no       | no       | no            | none             |
+| v6.0.0-1 breaking: tagged template `js` for replacers         | new_feature + deprecation | yes      | no       | no            | none             |
+| v6.0.0-2 breaking: require Node 22.17 or newer                | other                     | yes      | no       | no            | none             |
+| v6.0.0-3 feat: cyclic custom objects                          | new_feature               | no       | no       | no            | none             |
+| v6.0.0-4 fix: escape unpaired surrogates                      | bug_fix                   | no       | no       | yes           | none             |
+| v5.9.4-1 perf: pure `Object.freeze` for tree-shaking          | other                     | no       | no       | no            | none             |
+| v5.9.3-1 fix: sparse array holes in `uneval`                  | bug_fix                   | no       | yes      | yes           | none             |
+| v5.9.3-2 fix: null-prototype keys bypassing `__proto__` check | bug_fix                   | no       | yes      | yes           | none             |
+| v5.9.3-3 fix: unhandled rejections in `stringifyAsync`        | bug_fix                   | no       | yes      | no            | none             |
+| v5.9.3-4 fix: quadratic `uneval` output                       | bug_fix                   | no       | yes      | yes           | none             |
+| v5.9.3-5 fix: eager allocation for sparse arrays              | bug_fix                   | no       | yes      | yes           | none             |
+| v5.9.3-6 fix: validate revived backing buffers                | bug_fix                   | no       | yes      | yes           | none             |
+| v5.9.3-7 fix: visible bytes of Node Buffers, disclosure       | bug_fix                   | no       | yes      | yes           | none             |
+| v5.9.2-1 fix: reject out-of-bounds indices                    | bug_fix                   | no       | yes      | yes           | w2               |
+| v5.9.1-1 fix: `uneval` over 65534 repeated references         | bug_fix                   | no       | no       | yes           | none             |
+| v5.9.1-2 fix: valid JS for Node `Buffer` in `uneval`          | bug_fix                   | no       | no       | yes           | w1               |
+| v5.9.1-3 fix: `-0` in float typed arrays                      | bug_fix                   | no       | no       | no            | none             |
+| v5.9.0-1 feat: export `filterArrayIndices`                    | new_feature               | no       | no       | no            | none             |
+| v5.9.0-2 feat: `operations` option for `parse`                | new_feature               | no       | no       | no            | none             |
+| v5.9.0-3 feat: `operations` option for `stringify`            | new_feature               | no       | no       | no            | none             |
+| v5.8.2-3 fix: repeated empty `Map` or `Set` in `uneval`       | bug_fix                   | no       | no       | yes           | none             |
 
 Six of the eight `security` labels are inferred, not stated: the item text reads as a plain fix, but the upstream commit is a "Merge commit from fork", which is how GitHub merges a private security advisory (`pr-view.json`, "Commits"). The model sees only the text, so a low `security` probability on those six is a finding about the release notes as much as about Snap.
 
@@ -105,23 +111,23 @@ Six of the eight `security` labels are inferred, not stated: the item text reads
 
 The `repeat` phase sends 20 identical requests for each of three items: `v6.0.0-1` (breaking, two kinds), `v5.9.3-2` (a security fix), and `v5.9.1-2` (fixes `w1`). For each item and each `noul` question, the analysis reports the count, minimum, maximum, mean, sample standard deviation (dividing by n − 1), and range.
 
-The *uncertain band* is the range of probabilities around a threshold where a single answer cannot be trusted, because repeating the same request could land on either side. The analysis states its minimum width as the larger of two numbers: the widest range seen on any `noul` question, and four times the largest standard deviation (plus or minus two standard deviations). The first covers what was actually observed; the second covers what 20 samples may have missed. The test "gives min, max, and standard deviation for each noul over 20 repeats" checks this against the stub.
+The _uncertain band_ is the range of probabilities around a threshold where a single answer cannot be trusted, because repeating the same request could land on either side. The analysis states its minimum width as the larger of two numbers: the widest range seen on any `noul` question, and four times the largest standard deviation (plus or minus two standard deviations). The first covers what was actually observed; the second covers what 20 samples may have missed. The test "gives min, max, and standard deviation for each noul over 20 repeats" checks this against the stub.
 
 ### Alone, with four more questions, and in a batch
 
 **Met: ask all five questions together, one item per request.** Mean `breaking` probability in each mode (every mode's 10 answers were identical):
 
-| Item | Label | Alone | With four more | In a batch |
-| --- | --- | --- | --- | --- |
-| v6.0.0-1 breaking: tagged template `js` | breaking | 0.010 | 0.837 | 0.928 |
-| v6.0.0-2 breaking: require Node 22.17 | breaking | 0.784 | 0.989 | 0.994 |
-| v5.9.3-2 null-prototype keys fix | not breaking | 0.036 | 0.086 | 0.075 |
-| v5.9.1-2 valid JS for `Buffer` | not breaking | 0.001 | 0.000 | 0.001 |
-| v6.0.3-2 lower Node version to >=18 | not breaking | 0.002 | 0.009 | 0.015 |
+| Item                                    | Label        | Alone | With four more | In a batch |
+| --------------------------------------- | ------------ | ----- | -------------- | ---------- |
+| v6.0.0-1 breaking: tagged template `js` | breaking     | 0.010 | 0.837          | 0.928      |
+| v6.0.0-2 breaking: require Node 22.17   | breaking     | 0.784 | 0.989          | 0.994      |
+| v5.9.3-2 null-prototype keys fix        | not breaking | 0.036 | 0.086          | 0.075      |
+| v5.9.1-2 valid JS for `Buffer`          | not breaking | 0.001 | 0.000          | 0.001      |
+| v6.0.3-2 lower Node version to >=18     | not breaking | 0.002 | 0.009          | 0.015      |
 
 Asked alone, `breaking` missed the first item outright, which shows the other questions give Snap context it needs. Batching changed answers by at most 0.09 against the full set and crossed 0.5 for no item. Because the repeat spread is zero, any difference counts as "moved", so the analysis recommends per-item requests, the issue's default. Batching stays an option if cost matters later, with the 0.1 band from the section above.
 
-The `granularity` phase gives 10 `breaking` answers per item in each of three modes. For each item, the analysis compares the mean of each pair of modes with that item's *spread*: the widest range of its `breaking` answers in the `repeat` phase or within any one mode. A difference larger than the spread counts as "moved".
+The `granularity` phase gives 10 `breaking` answers per item in each of three modes. For each item, the analysis compares the mean of each pair of modes with that item's _spread_: the widest range of its `breaking` answers in the `repeat` phase or within any one mode. A difference larger than the spread counts as "moved".
 
 The recommendation follows the issue's default. If batching moves `breaking` for any item, the analysis recommends per-item requests; otherwise it reports that batching is safe for `breaking`. If adding the other four questions moves `breaking`, the analysis says so too, because that would argue for asking `breaking` in its own request. The test "compares `breaking` alone, with four more questions, and in a batch" checks this against the stub.
 
@@ -133,10 +139,10 @@ SubQ reported 115,510 input tokens and 0 output tokens for the 202 requests it a
 
 The saved docs give two readings:
 
-| Reading | Source |
-| --- | --- |
-| Free | Models page: Snap 1.3 "Text input (Free), Image input (Free), Output (Free)". The pricing page says Savant and Snap are "free for a limited time", with no end date. |
-| $0.04 per 1M input tokens | Release notes, December 7, 2026: "Text input stays at $0.04 per 1M tokens, and output is free." The Snap 1.3 blog post says the same. |
+| Reading                   | Source                                                                                                                                                               |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Free                      | Models page: Snap 1.3 "Text input (Free), Image input (Free), Output (Free)". The pricing page says Savant and Snap are "free for a limited time", with no end date. |
+| $0.04 per 1M input tokens | Release notes, December 7, 2026: "Text input stays at $0.04 per 1M tokens, and output is free." The Snap 1.3 blog post says the same.                                |
 
 The probe prints the cost under both readings before it sends anything. After the run, the owner reads the charge in the SubQ console and passes it to the analysis with `--charge-usd`. The analysis divides it by the input tokens of every successful request and multiplies by 1 million. Where the console shows the charge is unverified, because the saved docs do not say.
 
@@ -156,19 +162,19 @@ For the item labelled with two kinds (`v6.0.0-1`), the analysis lists every `kin
 
 **Met.**
 
-| Case | Status | Body |
-| --- | --- | --- |
-| 257 questions | 422 | `validation_error`, "questions: must have at most 256 questions" |
-| Empty `state` | 200 | Accepted and answered, with 411 input tokens in `usage`, so it would be billed if Snap is priced. The Action must not send an empty state. |
-| Invalid key | 401 | `authentication_error`, "Missing API key. Provide it as `Authorization: Bearer sk-...` or the `X-API-Key` header." The request did carry an `authorization` header with a deliberately invalid key, so the message does not tell a missing key from a wrong one. |
+| Case          | Status | Body                                                                                                                                                                                                                                                             |
+| ------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 257 questions | 422    | `validation_error`, "questions: must have at most 256 questions"                                                                                                                                                                                                 |
+| Empty `state` | 200    | Accepted and answered, with 411 input tokens in `usage`, so it would be billed if Snap is priced. The Action must not send an empty state.                                                                                                                       |
+| Invalid key   | 401    | `authentication_error`, "Missing API key. Provide it as `Authorization: Bearer sk-...` or the `X-API-Key` header." The request did carry an `authorization` header with a deliberately invalid key, so the message does not tell a missing key from a wrong one. |
 
 All three error bodies use `{ "detail": { "error_type", "message" } }`. The `invalid` phase sends each case once and records the status, the top-level keys of the body, the keys of `detail`, `error_type`, and `message`. The saved docs predict part of the answer:
 
-| Case | What the docs predict |
-| --- | --- |
+| Case          | What the docs predict                                                          |
+| ------------- | ------------------------------------------------------------------------------ |
 | 257 questions | `422` `validation_error`: "more images, questions, or options than the limits" |
-| Empty `state` | Not documented. It may be accepted and billed. |
-| Invalid key | `401`, "missing or invalid credentials". The body is not shown. |
+| Empty `state` | Not documented. It may be accepted and billed.                                 |
+| Invalid key   | `401`, "missing or invalid credentials". The body is not shown.                |
 
 Every documented error uses `{ "detail": { "error_type", "message" } }`. The stub answers the two undocumented cases with `error_type` values that start with `stub_`, so no one mistakes them for SubQ's.
 
@@ -182,26 +188,26 @@ The probe writes to `tests/fixtures/recorded/snap/<run-id>/`: one file per HTTP 
 
 **Final.** The live run kept this wording: the misses below are about what the release-note text says, not about how the questions read. The descriptions of the `kind` options, other than the `null` for `other`, are the spike's own wording.
 
-| Key | Type | Instructions | Criteria |
-| --- | --- | --- | --- |
-| `kind` | `choice` | Which kind of change does `item` describe? | `new_feature`: Adds a new function, option, or capability. `bug_fix`: Corrects behavior that was wrong. `deprecation`: Marks an existing function, option, or behavior as deprecated or removes it. `other`: `null` |
-| `breaking` | `noul` | Does `item` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade? | `true`: The upgrade breaks a project that does not change. `false`: A project keeps working without changes. |
-| `security` | `noul` | Does `item` fix or mitigate a security weakness, such as prototype pollution, denial of service, code injection, or disclosure of data? | none |
-| `touches_usage` | `noul` | Does `item` change the behavior of a function, option, or value type that `project_usage` says the project uses? | none |
-| `fixed_workaround` | `choice` | Which of the project's workarounds does `item` make unnecessary, because it fixes the problem the workaround avoids? | `none`: It makes none of these workarounds unnecessary. `w1`, `w2`: the workaround text. |
+| Key                | Type     | Instructions                                                                                                                                          | Criteria                                                                                                                                                                                                            |
+| ------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`             | `choice` | Which kind of change does `item` describe?                                                                                                            | `new_feature`: Adds a new function, option, or capability. `bug_fix`: Corrects behavior that was wrong. `deprecation`: Marks an existing function, option, or behavior as deprecated or removes it. `other`: `null` |
+| `breaking`         | `noul`   | Does `item` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade? | `true`: The upgrade breaks a project that does not change. `false`: A project keeps working without changes.                                                                                                        |
+| `security`         | `noul`   | Does `item` fix or mitigate a security weakness, such as prototype pollution, denial of service, code injection, or disclosure of data?               | none                                                                                                                                                                                                                |
+| `touches_usage`    | `noul`   | Does `item` change the behavior of a function, option, or value type that `project_usage` says the project uses?                                      | none                                                                                                                                                                                                                |
+| `fixed_workaround` | `choice` | Which of the project's workarounds does `item` make unnecessary, because it fixes the problem the workaround avoids?                                  | `none`: It makes none of these workarounds unnecessary. `w1`, `w2`: the workaround text.                                                                                                                            |
 
 Granularity: one item per request with all five questions. Never ask `breaking` on its own.
 
 The six misses against the labels, at 0.5:
 
-| Item | Question | Label | Snap | Why |
-| --- | --- | --- | --- | --- |
-| v6.0.0-1 | `kind` | `new_feature` + `deprecation` | `other` (0.61) | The two-kind item; see the `confidence` section. |
-| v6.0.1-6 | `fixed_workaround` | `none` | `w1` (confidence 0.26) | A typed-array `uneval` fix near w1's `Buffer` and `uneval`; the low confidence marks it. |
-| v5.9.3-1 | `security` | yes | 0.38 | The text reads as a performance fix; the label comes from the upstream advisory merge. |
-| v5.9.3-3 | `security` | yes | 0.02 | The same: an unhandled-rejection fix whose text does not mention security. |
-| v6.0.1-3 | `touches_usage` | yes | 0.45 | The label notes called this one debatable. |
-| v6.0.1-6 | `touches_usage` | no | 0.81 | Snap does not apply the reasoning that a one-byte `Buffer` element cannot be partial. |
+| Item     | Question           | Label                         | Snap                   | Why                                                                                      |
+| -------- | ------------------ | ----------------------------- | ---------------------- | ---------------------------------------------------------------------------------------- |
+| v6.0.0-1 | `kind`             | `new_feature` + `deprecation` | `other` (0.61)         | The two-kind item; see the `confidence` section.                                         |
+| v6.0.1-6 | `fixed_workaround` | `none`                        | `w1` (confidence 0.26) | A typed-array `uneval` fix near w1's `Buffer` and `uneval`; the low confidence marks it. |
+| v5.9.3-1 | `security`         | yes                           | 0.38                   | The text reads as a performance fix; the label comes from the upstream advisory merge.   |
+| v5.9.3-3 | `security`         | yes                           | 0.02                   | The same: an unhandled-rejection fix whose text does not mention security.               |
+| v6.0.1-3 | `touches_usage`    | yes                           | 0.45                   | The label notes called this one debatable.                                               |
+| v6.0.1-6 | `touches_usage`    | no                            | 0.81                   | Snap does not apply the reasoning that a one-byte `Buffer` element cannot be partial.    |
 
 Two of the six inferred security labels were missed, so release notes that hide a security fix will sometimes hide it from Snap too; the investigation step and its provenance check have to cover that. The owner's label review on 2026-12-21, done before the run, changed five labels, and Snap agreed with all five changes.
 
