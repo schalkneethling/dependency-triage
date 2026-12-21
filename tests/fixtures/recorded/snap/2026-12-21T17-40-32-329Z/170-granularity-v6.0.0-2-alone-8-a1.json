@@ -1,0 +1,61 @@
+{
+  "sequence": 170,
+  "phase": "granularity",
+  "mode": "alone",
+  "round": 8,
+  "label": "v6.0.0-2-alone-8",
+  "itemIds": [
+    "v6.0.0-2"
+  ],
+  "attempt": 1,
+  "request": {
+    "method": "POST",
+    "url": "https://api.subq.ai/v1/systemone",
+    "headers": {
+      "authorization": "[removed]",
+      "content-type": "application/json"
+    },
+    "keyKind": "owner key",
+    "estimatedInputTokens": 296,
+    "body": {
+      "model": "subq-snap-1.3",
+      "state": {
+        "package": "devalue",
+        "project_usage": "The project calls `stringify` and `parse` from devalue to send data from the server to the browser, and calls `uneval` to inline data into HTML. The values are plain objects, arrays, strings, numbers, `Date`, `Map`, `Set`, and Node `Buffer` values. The project does not call `stringifyAsync` or `unflatten`, does not pass typed arrays other than `Buffer`, and does not use custom `operations`, reducers, revivers, or replacers.",
+        "item": "3100507: breaking: require Node 22.17 or newer"
+      },
+      "questions": {
+        "breaking": {
+          "type": "noul",
+          "instructions": "Does `item` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade?",
+          "criteria": {
+            "true": "The upgrade breaks a project that does not change",
+            "false": "A project keeps working without changes"
+          }
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "x-request-id": "req_proxy_mxxkaqrd_xcnuoz"
+    },
+    "body": {
+      "model": "subq-snap-1.3",
+      "answers": {
+        "breaking": {
+          "type": "noul",
+          "noul": 0.78404301404953
+        }
+      },
+      "usage": {
+        "input_tokens": 258,
+        "output_tokens": 0
+      }
+    },
+    "networkError": null
+  },
+  "durationMs": 344
+}
