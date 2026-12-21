@@ -1,0 +1,441 @@
+check	Set up job	﻿2026-12-20T18:42:18.9382177Z Current runner version: '2.338.2'
+check	Set up job	2026-12-20T18:42:18.9406864Z ##[group]Runner Image Provisioner
+check	Set up job	2026-12-20T18:42:18.9407729Z Hosted Compute Agent
+check	Set up job	2026-12-20T18:42:18.9408458Z Version: 20261207.648
+check	Set up job	2026-12-20T18:42:18.9409048Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+check	Set up job	2026-12-20T18:42:18.9409704Z Build Date: 2026-12-07T12:11:09Z
+check	Set up job	2026-12-20T18:42:18.9410330Z Worker ID: {7a6548a2-94f2-4bde-a058-2d696b7dda7a}
+check	Set up job	2026-12-20T18:42:18.9411059Z Region: westus3
+check	Set up job	2026-12-20T18:42:18.9411540Z Cloud: Azure
+check	Set up job	2026-12-20T18:42:18.9412047Z ##[endgroup]
+check	Set up job	2026-12-20T18:42:18.9413267Z ##[group]Operating System
+check	Set up job	2026-12-20T18:42:18.9413801Z Ubuntu
+check	Set up job	2026-12-20T18:42:18.9414385Z 26.04.1
+check	Set up job	2026-12-20T18:42:18.9414820Z LTS
+check	Set up job	2026-12-20T18:42:18.9415286Z ##[endgroup]
+check	Set up job	2026-12-20T18:42:18.9415767Z ##[group]Runner Image
+check	Set up job	2026-12-20T18:42:18.9416268Z Image: ubuntu-26.04
+check	Set up job	2026-12-20T18:42:18.9416848Z Version: 20261214.36.1
+check	Set up job	2026-12-20T18:42:18.9417815Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+check	Set up job	2026-12-20T18:42:18.9419516Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+check	Set up job	2026-12-20T18:42:18.9420376Z ##[endgroup]
+check	Set up job	2026-12-20T18:42:18.9421420Z ##[group]GITHUB_TOKEN Permissions
+check	Set up job	2026-12-20T18:42:18.9423080Z Contents: read
+check	Set up job	2026-12-20T18:42:18.9423665Z Metadata: read
+check	Set up job	2026-12-20T18:42:18.9424134Z ##[endgroup]
+check	Set up job	2026-12-20T18:42:18.9425962Z Secret source: Dependabot
+check	Set up job	2026-12-20T18:42:18.9426829Z Cache mode: write
+check	Set up job	2026-12-20T18:42:18.9427459Z Prepare workflow directory
+check	Set up job	2026-12-20T18:42:18.9696517Z Prepare all required actions
+check	Set up job	2026-12-20T18:42:18.9739202Z Getting action download info
+check	Set up job	2026-12-20T18:42:19.2963776Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+check	Set up job	2026-12-20T18:42:19.6734863Z Complete job name: check
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	﻿2026-12-20T18:42:19.7231567Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7232086Z with:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7232353Z   persist-credentials: false
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7232651Z   repository: schalkneethling/dt-spike-1
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7234922Z   token: ***
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7235170Z   ssh-strict: true
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7235419Z   ssh-user: git
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7235657Z   clean: true
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7235908Z   sparse-checkout-cone-mode: true
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7236195Z   fetch-depth: 1
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7236439Z   fetch-tags: false
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7236695Z   show-progress: true
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7236952Z   lfs: false
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7237183Z   submodules: false
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7237436Z   set-safe-directory: true
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7237721Z   allow-unsafe-pr-checkout: false
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7238084Z ##[endgroup]
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7883197Z Syncing repository: schalkneethling/dt-spike-1
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7884774Z ##[group]Getting Git version info
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7885478Z Working directory is '/home/runner/work/dt-spike-1/dt-spike-1'
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7886359Z [command]/usr/bin/git version
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7886817Z git version 2.56.1
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7888347Z ##[endgroup]
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7891837Z Temporarily overriding HOME='/home/runner/work/_temp/bfc2edac-dbaf-455a-996a-99a9f7f1d707' before making global git config changes
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7893003Z Adding repository directory to the temporary git global config as a safe directory
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.7893991Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8247262Z Deleting the contents of '/home/runner/work/dt-spike-1/dt-spike-1'
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8249695Z ##[group]Determining repository object format
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8250925Z ##[endgroup]
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8251528Z ##[group]Initializing the repository
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8254284Z [command]/usr/bin/git init /home/runner/work/dt-spike-1/dt-spike-1
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8651344Z hint: Using 'master' as the name for the initial branch. This default branch name
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8652341Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8653539Z hint: to use in all of your new repositories, which will suppress this warning,
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8654174Z hint: call:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8654519Z hint:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8654940Z hint: 	git config --global init.defaultBranch <name>
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8655436Z hint:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8655809Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8656302Z hint: 'development'. The just-created branch can be renamed via this command:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8656700Z hint:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8656937Z hint: 	git branch -m <name>
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8657194Z hint:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8657530Z hint: Disable this message with "git config set advice.defaultBranchName false"
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8758483Z Initialized empty Git repository in /home/runner/work/dt-spike-1/dt-spike-1/.git/
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8767575Z [command]/usr/bin/git remote add origin https://github.com/schalkneethling/dt-spike-1
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8959460Z ##[endgroup]
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8960115Z ##[group]Disabling automatic garbage collection
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8961957Z [command]/usr/bin/git config --local gc.auto 0
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8989933Z ##[endgroup]
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8990380Z ##[group]Setting up auth
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8990707Z Removing SSH command configuration
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.8993875Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:19.9019214Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.0672253Z Removing HTTP extra header
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.0676988Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.0712352Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.0955776Z Removing includeIf entries pointing to credentials config files
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.0959820Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.0985797Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.1194022Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.1223315Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path /home/runner/work/_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.1247926Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.1594119Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.1621347Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.1645289Z ##[endgroup]
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.1645727Z ##[group]Fetching the repository
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.1650027Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +3cc9cc4854e87b80cbecddd5092d7a79579a8145:refs/remotes/pull/1/merge
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6657217Z From https://github.com/schalkneethling/dt-spike-1
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6658648Z  * [new ref]         3cc9cc4854e87b80cbecddd5092d7a79579a8145 -> pull/1/merge
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6669161Z ##[endgroup]
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6689401Z ##[group]Determining the checkout info
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6690028Z ##[endgroup]
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6690337Z [command]/usr/bin/git sparse-checkout disable
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6817663Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6846162Z ##[group]Checking out the ref
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6847897Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/1/merge
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6938708Z Note: switching to 'refs/remotes/pull/1/merge'.
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6939363Z 
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6939770Z You are in 'detached HEAD' state. You can look around, make experimental
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6940824Z changes and commit them, and you can discard any commits you make in this
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6941852Z state without impacting any branches by switching back to a branch.
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6942528Z 
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6942972Z If you want to create a new branch to retain commits you create, you may
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6943944Z do so (now or later) by using -c with the switch command. Example:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6944496Z 
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6944713Z   git switch -c <new-branch-name>
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6945095Z 
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6945323Z Or undo this operation with:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6945670Z 
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6945867Z   git switch -
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6946137Z 
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6946596Z Turn off this advice by setting config variable advice.detachedHead to false
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6947301Z 
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6948053Z HEAD is now at 3cc9cc4 Merge 342c5e54c9a21be5d54459087dc42fd93e80e640 into dc275b37e422b0137c822dbb9b78a49d068a0f53
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.6982248Z ##[endgroup]
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7018139Z [command]/usr/bin/git log -1 --format=%H
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7039380Z 3cc9cc4854e87b80cbecddd5092d7a79579a8145
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7045873Z ##[group]Removing auth
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7046873Z Removing SSH command configuration
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7048137Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7072846Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7284983Z Removing HTTP extra header
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7286398Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7310915Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7513948Z Removing includeIf entries pointing to credentials config files
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7515328Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7533864Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7535271Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7536455Z includeif.gitdir:/github/workspace/.git.path
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7537409Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7540412Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7559168Z /home/runner/work/_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7567700Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-2a5e7c36\-a4db\-4cc3\-8c7e\-2c9b306ac508\.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7598492Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7622347Z /home/runner/work/_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7628745Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-2a5e7c36\-a4db\-4cc3\-8c7e\-2c9b306ac508\.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7654273Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7673213Z /github/runner_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7678943Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-2a5e7c36\-a4db\-4cc3\-8c7e\-2c9b306ac508\.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7705755Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7725279Z /github/runner_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7732509Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-2a5e7c36\-a4db\-4cc3\-8c7e\-2c9b306ac508\.config
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7758833Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7963549Z Removing credentials config '/home/runner/work/_temp/git-credentials-2a5e7c36-a4db-4cc3-8c7e-2c9b306ac508.config'
+check	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.7970384Z ##[endgroup]
+check	Report the store PROBE came from, never its value	﻿2026-12-20T18:42:20.8144148Z ##[group]Run case "${PROBE:-}" in
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8144865Z ^[[36;1mcase "${PROBE:-}" in^[[0m
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8145474Z ^[[36;1m  actions*) store="actions" ;;^[[0m
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8146184Z ^[[36;1m  dependabot*) store="dependabot" ;;^[[0m
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8146932Z ^[[36;1m  environment*) store="environment" ;;^[[0m
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8147668Z ^[[36;1m  "") store="none (empty value)" ;;^[[0m
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8148500Z ^[[36;1m  *) store="unrecognized prefix" ;;^[[0m
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8149165Z ^[[36;1mesac^[[0m
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8149851Z ^[[36;1mecho "event=${EVENT_NAME} actor=${ACTOR} PROBE store=${store}"^[[0m
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8182175Z shell: /usr/bin/bash -e {0}
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8182738Z env:
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8183346Z   PROBE: ***
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8183816Z   EVENT_NAME: pull_request
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8184361Z   ACTOR: dependabot[bot]
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8184881Z ##[endgroup]
+check	Report the store PROBE came from, never its value	2026-12-20T18:42:20.8249100Z event=pull_request actor=dependabot[bot] PROBE store=dependabot
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	﻿2026-12-20T18:42:20.8448122Z Post job cleanup.
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9009723Z [command]/usr/bin/git version
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9045674Z git version 2.56.1
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9069862Z Temporarily overriding HOME='/home/runner/work/_temp/dc852f55-733e-4080-8cc1-9f53cc346b71' before making global git config changes
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9071563Z Adding repository directory to the temporary git global config as a safe directory
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9073105Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9106157Z Removing SSH command configuration
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9110019Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9142378Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9407467Z Removing HTTP extra header
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9412189Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9445876Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9689017Z Removing includeIf entries pointing to credentials config files
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9693471Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+check	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:20.9721937Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+check	Complete job	﻿2026-12-20T18:42:21.0049067Z Cleaning up orphan processes
+oidc-claims	Set up job	﻿2026-12-20T18:42:14.1119701Z Current runner version: '2.338.2'
+oidc-claims	Set up job	2026-12-20T18:42:14.1145843Z ##[group]Runner Image Provisioner
+oidc-claims	Set up job	2026-12-20T18:42:14.1146589Z Hosted Compute Agent
+oidc-claims	Set up job	2026-12-20T18:42:14.1147163Z Version: 20261207.648
+oidc-claims	Set up job	2026-12-20T18:42:14.1147774Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+oidc-claims	Set up job	2026-12-20T18:42:14.1148413Z Build Date: 2026-12-07T12:11:09Z
+oidc-claims	Set up job	2026-12-20T18:42:14.1149074Z Worker ID: {102e30b8-3866-4dde-a18d-1daedd931c73}
+oidc-claims	Set up job	2026-12-20T18:42:14.1149732Z Region: centralus
+oidc-claims	Set up job	2026-12-20T18:42:14.1150400Z Cloud: Azure
+oidc-claims	Set up job	2026-12-20T18:42:14.1151018Z ##[endgroup]
+oidc-claims	Set up job	2026-12-20T18:42:14.1152342Z ##[group]Operating System
+oidc-claims	Set up job	2026-12-20T18:42:14.1152997Z Ubuntu
+oidc-claims	Set up job	2026-12-20T18:42:14.1153492Z 26.04.1
+oidc-claims	Set up job	2026-12-20T18:42:14.1153947Z LTS
+oidc-claims	Set up job	2026-12-20T18:42:14.1154555Z ##[endgroup]
+oidc-claims	Set up job	2026-12-20T18:42:14.1155051Z ##[group]Runner Image
+oidc-claims	Set up job	2026-12-20T18:42:14.1155636Z Image: ubuntu-26.04
+oidc-claims	Set up job	2026-12-20T18:42:14.1156164Z Version: 20261214.36.1
+oidc-claims	Set up job	2026-12-20T18:42:14.1157142Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+oidc-claims	Set up job	2026-12-20T18:42:14.1158829Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+oidc-claims	Set up job	2026-12-20T18:42:14.1159778Z ##[endgroup]
+oidc-claims	Set up job	2026-12-20T18:42:14.1160822Z ##[group]GITHUB_TOKEN Permissions
+oidc-claims	Set up job	2026-12-20T18:42:14.1163157Z Contents: read
+oidc-claims	Set up job	2026-12-20T18:42:14.1163768Z Metadata: read
+oidc-claims	Set up job	2026-12-20T18:42:14.1164281Z ##[endgroup]
+oidc-claims	Set up job	2026-12-20T18:42:14.1166149Z Secret source: Dependabot
+oidc-claims	Set up job	2026-12-20T18:42:14.1166945Z Cache mode: write
+oidc-claims	Set up job	2026-12-20T18:42:14.1167888Z Prepare workflow directory
+oidc-claims	Set up job	2026-12-20T18:42:14.1398047Z Prepare all required actions
+oidc-claims	Set up job	2026-12-20T18:42:14.1448687Z Getting action download info
+oidc-claims	Set up job	2026-12-20T18:42:14.4495283Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+oidc-claims	Set up job	2026-12-20T18:42:14.5521549Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+oidc-claims	Set up job	2026-12-20T18:42:14.6809208Z Complete job name: oidc-claims
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	﻿2026-12-20T18:42:14.7391416Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7392042Z with:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7392316Z   persist-credentials: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7392657Z   repository: schalkneethling/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7395258Z   token: ***
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7395526Z   ssh-strict: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7395801Z   ssh-user: git
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7396068Z   clean: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7396349Z   sparse-checkout-cone-mode: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7396672Z   fetch-depth: 1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7396942Z   fetch-tags: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7397221Z   show-progress: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7397503Z   lfs: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7397762Z   submodules: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7398046Z   set-safe-directory: true
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7398360Z   allow-unsafe-pr-checkout: false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.7398788Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8136027Z Syncing repository: schalkneethling/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8137638Z ##[group]Getting Git version info
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8138245Z Working directory is '/home/runner/work/dt-spike-1/dt-spike-1'
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8139001Z [command]/usr/bin/git version
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8165755Z git version 2.56.1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8180869Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8189958Z Temporarily overriding HOME='/home/runner/work/_temp/80e07814-90df-4b80-824f-f7ec32c3b38a' before making global git config changes
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8191110Z Adding repository directory to the temporary git global config as a safe directory
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8195789Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8265603Z Deleting the contents of '/home/runner/work/dt-spike-1/dt-spike-1'
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8269530Z ##[group]Determining repository object format
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8271501Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8272215Z ##[group]Initializing the repository
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8276536Z [command]/usr/bin/git init /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8414461Z hint: Using 'master' as the name for the initial branch. This default branch name
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8415525Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8416715Z hint: to use in all of your new repositories, which will suppress this warning,
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8417553Z hint: call:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8417812Z hint:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8418139Z hint: 	git config --global init.defaultBranch <name>
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8418514Z hint:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8418876Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8419430Z hint: 'development'. The just-created branch can be renamed via this command:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8419873Z hint:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8420169Z hint: 	git branch -m <name>
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8420459Z hint:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8420838Z hint: Disable this message with "git config set advice.defaultBranchName false"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8434733Z Initialized empty Git repository in /home/runner/work/dt-spike-1/dt-spike-1/.git/
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8446326Z [command]/usr/bin/git remote add origin https://github.com/schalkneethling/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8509067Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8509822Z ##[group]Disabling automatic garbage collection
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8512843Z [command]/usr/bin/git config --local gc.auto 0
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8559150Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8559872Z ##[group]Setting up auth
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8560374Z Removing SSH command configuration
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8573028Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.8620509Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9039058Z Removing HTTP extra header
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9053917Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9074127Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9315464Z Removing includeIf entries pointing to credentials config files
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9320365Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9351596Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9596319Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9634468Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path /home/runner/work/_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9665101Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9697920Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9780670Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9807537Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9808047Z ##[group]Fetching the repository
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:14.9812756Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +3cc9cc4854e87b80cbecddd5092d7a79579a8145:refs/remotes/pull/1/merge
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2492860Z From https://github.com/schalkneethling/dt-spike-1
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2493885Z  * [new ref]         3cc9cc4854e87b80cbecddd5092d7a79579a8145 -> pull/1/merge
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2498464Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2499188Z ##[group]Determining the checkout info
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2499908Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2504692Z [command]/usr/bin/git sparse-checkout disable
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2557317Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2585470Z ##[group]Checking out the ref
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2587914Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/1/merge
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2648001Z Note: switching to 'refs/remotes/pull/1/merge'.
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2648518Z 
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2648867Z You are in 'detached HEAD' state. You can look around, make experimental
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2649603Z changes and commit them, and you can discard any commits you make in this
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2650118Z state without impacting any branches by switching back to a branch.
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2650478Z 
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2650753Z If you want to create a new branch to retain commits you create, you may
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2651398Z do so (now or later) by using -c with the switch command. Example:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2651711Z 
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2651852Z   git switch -c <new-branch-name>
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2652046Z 
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2652176Z Or undo this operation with:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2652359Z 
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2652478Z   git switch -
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2652620Z 
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2652860Z Turn off this advice by setting config variable advice.detachedHead to false
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2653193Z 
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2653561Z HEAD is now at 3cc9cc4 Merge 342c5e54c9a21be5d54459087dc42fd93e80e640 into dc275b37e422b0137c822dbb9b78a49d068a0f53
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2658817Z ##[endgroup]
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2700565Z [command]/usr/bin/git log -1 --format=%H
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2723843Z 3cc9cc4854e87b80cbecddd5092d7a79579a8145
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2731553Z ##[group]Removing auth
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2732371Z Removing SSH command configuration
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2734676Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.2763690Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3008076Z Removing HTTP extra header
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3011759Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3042689Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3273662Z Removing includeIf entries pointing to credentials config files
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3276337Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3303145Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3310018Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3317898Z includeif.gitdir:/github/workspace/.git.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3318770Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3320635Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3333733Z /home/runner/work/_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3343308Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-4ae9d081\-de95\-4505\-9800\-821b357ba660\.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3380349Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3402256Z /home/runner/work/_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3409848Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-4ae9d081\-de95\-4505\-9800\-821b357ba660\.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3439997Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3461159Z /github/runner_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3468091Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-4ae9d081\-de95\-4505\-9800\-821b357ba660\.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3500542Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3522147Z /github/runner_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3528209Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-4ae9d081\-de95\-4505\-9800\-821b357ba660\.config
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3557824Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3794318Z Removing credentials config '/home/runner/work/_temp/git-credentials-4ae9d081-de95-4505-9800-821b357ba660.config'
+oidc-claims	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:15.3795665Z ##[endgroup]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	﻿2026-12-20T18:42:15.3957113Z ##[group]Run node .github/scripts/oidc-claims.mjs --out oidc-claims.json || {
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.3957775Z ^[[36;1mnode .github/scripts/oidc-claims.mjs --out oidc-claims.json || {^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.3958192Z ^[[36;1m  code=$?^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.3958502Z ^[[36;1m  echo "oidc-claims.mjs exited with code ${code}"^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.3958870Z ^[[36;1m  exit "$code"^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.3959145Z ^[[36;1m}^[[0m
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.4066771Z shell: /usr/bin/bash -e {0}
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.4067138Z ##[endgroup]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8003139Z OIDC token for audience https://api.anthropic.com: succeeded
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8004312Z request host: run-actions-2-azure-eastus.actions.githubusercontent.com, HTTP 200
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8005398Z sub format: immutable (repo:OWNER@OWNER-ID/REPO@REPO-ID:CONTEXT)
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8006159Z rule inputs (JSON type in brackets):
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8007011Z   sub = "repo:schalkneethling@10350960/dt-spike-1@1504708485:pull_request" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8007933Z   aud = "https://api.anthropic.com" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8009135Z   ref = "refs/pull/1/merge" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8009829Z   event_name = "pull_request" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8010834Z   workflow_ref = "schalkneethling/dt-spike-1/.github/workflows/ci-a.yml@refs/pull/1/merge" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8012140Z   repository_id = "1504708485" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8012924Z   repository_owner_id = "10350960" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8013929Z   runner_environment = "github-hosted" [string]
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8014906Z claims (signature dropped, token not printed):
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8015711Z {
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8016258Z   "actor": "dependabot[bot]",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8016974Z   "actor_id": "49699333",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8017607Z   "aud": "https://api.anthropic.com",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8018312Z   "base_ref": "main",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8018863Z   "check_run_id": "156335195051",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8019462Z   "event_name": "pull_request",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8020008Z   "exp": 1797792435,
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8020674Z   "head_ref": "dependabot/github_actions/actions/checkout-7.0.1",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8021714Z   "iat": 1797792135,
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8022375Z   "iss": "https://token.actions.githubusercontent.com",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8023669Z   "job_workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/ci-a.yml@refs/pull/1/merge",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8025414Z   "job_workflow_sha": "3cc9cc4854e87b80cbecddd5092d7a79579a8145",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8026398Z   "jti": "3af7562e-3c76-4735-a5b2-bbf7a98c3d41",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8027154Z   "nbf": 1797791835,
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8027698Z   "ref": "refs/pull/1/merge",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8028378Z   "ref_protected": "false",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8029063Z   "ref_type": "branch",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8029489Z   "repository": "schalkneethling/dt-spike-1",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8029993Z   "repository_id": "1504708485",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8030439Z   "repository_owner": "schalkneethling",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8031185Z   "repository_owner_id": "10350960",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8032063Z   "repository_visibility": "public",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8032756Z   "run_attempt": "1",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8033343Z   "run_id": "50664732906",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8033935Z   "run_number": "3",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8034581Z   "runner_environment": "github-hosted",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8035428Z   "sha": "3cc9cc4854e87b80cbecddd5092d7a79579a8145",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8036515Z   "sub": "repo:schalkneethling@10350960/dt-spike-1@1504708485:pull_request",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8037521Z   "workflow": "CI A",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8038495Z   "workflow_ref": "schalkneethling/dt-spike-1/.github/workflows/ci-a.yml@refs/pull/1/merge",
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8039754Z   "workflow_sha": "3cc9cc4854e87b80cbecddd5092d7a79579a8145"
+oidc-claims	Request an OIDC token for https://api.anthropic.com and print only its claims	2026-12-20T18:42:15.8040584Z }
+oidc-claims	Upload the claims	﻿2026-12-20T18:42:15.8209521Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+oidc-claims	Upload the claims	2026-12-20T18:42:15.8210500Z with:
+oidc-claims	Upload the claims	2026-12-20T18:42:15.8210919Z   name: oidc-claims-ci-a-pull_request-attempt-1
+oidc-claims	Upload the claims	2026-12-20T18:42:15.8211800Z   path: oidc-claims.json
+oidc-claims	Upload the claims	2026-12-20T18:42:15.8212257Z   if-no-files-found: warn
+oidc-claims	Upload the claims	2026-12-20T18:42:15.8212712Z   compression-level: 6
+oidc-claims	Upload the claims	2026-12-20T18:42:15.8213116Z   overwrite: false
+oidc-claims	Upload the claims	2026-12-20T18:42:15.8213521Z   include-hidden-files: false
+oidc-claims	Upload the claims	2026-12-20T18:42:15.8213992Z   archive: true
+oidc-claims	Upload the claims	2026-12-20T18:42:15.8214338Z ##[endgroup]
+oidc-claims	Upload the claims	2026-12-20T18:42:15.9338034Z With the provided path, there will be 1 file uploaded
+oidc-claims	Upload the claims	2026-12-20T18:42:15.9353772Z Artifact name is valid!
+oidc-claims	Upload the claims	2026-12-20T18:42:15.9362303Z Root directory input is valid!
+oidc-claims	Upload the claims	2026-12-20T18:42:16.1963470Z Uploading artifact: oidc-claims-ci-a-pull_request-attempt-1.zip
+oidc-claims	Upload the claims	2026-12-20T18:42:16.1990416Z Beginning upload of artifact content to blob storage
+oidc-claims	Upload the claims	2026-12-20T18:42:16.3536107Z Uploaded bytes 1022
+oidc-claims	Upload the claims	2026-12-20T18:42:16.3927508Z Finished uploading artifact content to blob storage!
+oidc-claims	Upload the claims	2026-12-20T18:42:16.3929455Z SHA256 digest of uploaded artifact is ad74fb4d184377eb66358a89d27b8bc73eff35104e180757a5de81fd9a74e031
+oidc-claims	Upload the claims	2026-12-20T18:42:16.3930755Z Finalizing artifact upload
+oidc-claims	Upload the claims	2026-12-20T18:42:16.7804686Z Artifact oidc-claims-ci-a-pull_request-attempt-1 successfully finalized. Artifact ID 17381487029
+oidc-claims	Upload the claims	2026-12-20T18:42:16.7805536Z Artifact oidc-claims-ci-a-pull_request-attempt-1 has been successfully uploaded! Final size is 1022 bytes. Artifact ID is 17381487029
+oidc-claims	Upload the claims	2026-12-20T18:42:16.7807734Z Artifact download URL: https://github.com/schalkneethling/dt-spike-1/actions/runs/50664732906/artifacts/17381487029
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	﻿2026-12-20T18:42:16.8039745Z Post job cleanup.
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.8685120Z [command]/usr/bin/git version
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.8745100Z git version 2.56.1
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.8773139Z Temporarily overriding HOME='/home/runner/work/_temp/f4068715-eb2e-4f0f-ab01-eafb014518c9' before making global git config changes
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.8773947Z Adding repository directory to the temporary git global config as a safe directory
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.8777471Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.8809060Z Removing SSH command configuration
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.8813781Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.8846779Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.9120188Z Removing HTTP extra header
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.9125844Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.9159589Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.9446793Z Removing includeIf entries pointing to credentials config files
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.9452975Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+oidc-claims	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1	2026-12-20T18:42:16.9485779Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+oidc-claims	Complete job	﻿2026-12-20T18:42:16.9875822Z Cleaning up orphan processes

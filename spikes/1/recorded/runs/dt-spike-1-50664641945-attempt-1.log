@@ -1,0 +1,147 @@
+local-action	UNKNOWN STEP	﻿2026-12-20T18:41:33.4086892Z Current runner version: '2.338.2'
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4104429Z ##[group]Runner Image Provisioner
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4105107Z Hosted Compute Agent
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4105515Z Version: 20261207.648
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4105964Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4106526Z Build Date: 2026-12-07T12:11:09Z
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4107009Z Worker ID: {a524e4e6-f3ea-43f1-ab8c-5376bada9cc8}
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4107521Z Region: us-west-2
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4107959Z Cloud: AWS
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4108340Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4109322Z ##[group]Operating System
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4109745Z Ubuntu
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4110109Z 26.04.1
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4110475Z LTS
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4110847Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4111237Z ##[group]Runner Image
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4111682Z Image: ubuntu-26.04
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4112077Z Version: 20261214.36.1
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4112986Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4114244Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4114936Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4115711Z ##[group]GITHUB_TOKEN Permissions
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4117439Z Contents: read
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4117850Z Metadata: read
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4118308Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4119757Z Secret source: Actions
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4120593Z Cache mode: write
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4121065Z Prepare workflow directory
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4346281Z Prepare all required actions
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.4396824Z Getting action download info
+local-action	UNKNOWN STEP	2026-12-20T18:41:33.8299627Z Download action repository 'actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8' (SHA:08c6903cd8c0fde910a37f88322edcfb5dd907a8)
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0029179Z Complete job name: local-action
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0742087Z ##[group]Run actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0743525Z with:
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0744705Z   persist-credentials: false
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0745672Z   repository: schalkneethling/dt-spike-1
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0753029Z   token: ***
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0753912Z   ssh-strict: true
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0754740Z   ssh-user: git
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0755513Z   clean: true
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0756303Z   sparse-checkout-cone-mode: true
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0757248Z   fetch-depth: 1
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0758074Z   fetch-tags: false
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0758879Z   show-progress: true
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0759679Z   lfs: false
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0760425Z   submodules: false
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0761230Z   set-safe-directory: true
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.0762294Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.1593666Z Syncing repository: schalkneethling/dt-spike-1
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.1600063Z ##[group]Getting Git version info
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.1602039Z Working directory is '/home/runner/work/dt-spike-1/dt-spike-1'
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.1604945Z [command]/usr/bin/git version
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.1606323Z git version 2.56.1
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.1610363Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.1617591Z Temporarily overriding HOME='/home/runner/work/_temp/b2fd6165-04f1-4bf9-b081-0bf0ea0c36e5' before making global git config changes
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.1620630Z Adding repository directory to the temporary git global config as a safe directory
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.1623100Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2091083Z Deleting the contents of '/home/runner/work/dt-spike-1/dt-spike-1'
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2099171Z ##[group]Initializing the repository
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2101543Z [command]/usr/bin/git init /home/runner/work/dt-spike-1/dt-spike-1
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2912996Z hint: Using 'master' as the name for the initial branch. This default branch name
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2915302Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2917005Z hint: to use in all of your new repositories, which will suppress this warning,
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2918459Z hint: call:
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2919171Z hint:
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2920267Z hint: 	git config --global init.defaultBranch <name>
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2921328Z hint:
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2922356Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2924172Z hint: 'development'. The just-created branch can be renamed via this command:
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2925559Z hint:
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2926334Z hint: 	git branch -m <name>
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2927240Z hint:
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2928554Z hint: Disable this message with "git config set advice.defaultBranchName false"
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2930560Z Initialized empty Git repository in /home/runner/work/dt-spike-1/dt-spike-1/.git/
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2939180Z [command]/usr/bin/git remote add origin https://github.com/schalkneethling/dt-spike-1
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2997559Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.2998948Z ##[group]Disabling automatic garbage collection
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.3000138Z [command]/usr/bin/git config --local gc.auto 0
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.3022400Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.3023642Z ##[group]Setting up auth
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.3026506Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.3049460Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.5848012Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.5872360Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.6051100Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.6539265Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.6540797Z ##[group]Fetching the repository
+local-action	UNKNOWN STEP	2026-12-20T18:41:35.6545981Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +dc275b37e422b0137c822dbb9b78a49d068a0f53:refs/remotes/origin/main
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0557563Z From https://github.com/schalkneethling/dt-spike-1
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0558231Z  * [new ref]         dc275b37e422b0137c822dbb9b78a49d068a0f53 -> origin/main
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0560802Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0561404Z ##[group]Determining the checkout info
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0563040Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0567278Z [command]/usr/bin/git sparse-checkout disable
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0616521Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0634962Z ##[group]Checking out the ref
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0638278Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0701870Z Switched to a new branch 'main'
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0709816Z branch 'main' set up to track 'origin/main'.
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0712883Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0749042Z [command]/usr/bin/git log -1 --format=%H
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0767292Z dc275b37e422b0137c822dbb9b78a49d068a0f53
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0773260Z ##[group]Removing auth
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0776309Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0797343Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0978826Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0994227Z http.https://github.com/.extraheader
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.0998429Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.1018593Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.1187419Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.1328988Z ##[group]Run if [ -e node_modules ]; then echo "node_modules present"; else echo "node_modules absent"; fi
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.1329705Z ^[[36;1mif [ -e node_modules ]; then echo "node_modules present"; else echo "node_modules absent"; fi^[[0m
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.1330215Z ^[[36;1mls -la^[[0m
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2724955Z shell: /usr/bin/bash -e {0}
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2725455Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2798093Z node_modules absent
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2825501Z total 112
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2825897Z drwxr-xr-x 6 runner runner  4096 Dec 20 18:41 .
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2826356Z drwxr-xr-x 3 runner runner  4096 Dec 20 18:41 ..
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2826738Z drwxr-xr-x 7 runner runner  4096 Dec 20 18:41 .git
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2827091Z drwxr-xr-x 4 runner runner  4096 Dec 20 18:41 .github
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2827501Z -rw-r--r-- 1 runner runner    13 Dec 20 18:41 .gitignore
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2827937Z -rw-r--r-- 1 runner runner   190 Dec 20 18:41 action.yml
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2828399Z drwxr-xr-x 2 runner runner  4096 Dec 20 18:41 dist
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2828766Z -rw-r--r-- 1 runner runner   515 Dec 20 18:41 package.json
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2829196Z -rw-r--r-- 1 runner runner 65020 Dec 20 18:41 pnpm-lock.yaml
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2829903Z -rw-r--r-- 1 runner runner   188 Dec 20 18:41 pnpm-workspace.yaml
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2830435Z drwxr-xr-x 3 runner runner  4096 Dec 20 18:41 src
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2830832Z -rw-r--r-- 1 runner runner   476 Dec 20 18:41 tsconfig.json
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2831347Z -rw-r--r-- 1 runner runner   662 Dec 20 18:41 vite.config.ts
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2868261Z ##[group]Run ./
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.2868570Z ##[endgroup]
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3073564Z dependency-triage runtime probe: core/probe.ts loaded
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3074581Z node=v24.22.1
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3074999Z action root=/home/runner/work/dt-spike-1/dt-spike-1
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3075377Z node_modules next to the action=false
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3187957Z Post job cleanup.
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3808355Z [command]/usr/bin/git version
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3837111Z git version 2.56.1
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3862085Z Temporarily overriding HOME='/home/runner/work/_temp/b889d359-b26c-4583-869a-cb5142da2a1a' before making global git config changes
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3863095Z Adding repository directory to the temporary git global config as a safe directory
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3866226Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3896308Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.3920586Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.4106481Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.4128258Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+local-action	UNKNOWN STEP	2026-12-20T18:41:36.4443262Z Cleaning up orphan processes

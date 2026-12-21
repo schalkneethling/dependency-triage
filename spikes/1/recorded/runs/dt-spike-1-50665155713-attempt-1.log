@@ -1,0 +1,339 @@
+Dependabot	UNKNOWN STEP	﻿2026-12-20T18:46:16.5504904Z Current runner version: '2.338.2'
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5524961Z ##[group]Runner Image Provisioner
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5525773Z Hosted Compute Agent
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5526277Z Version: 20261207.648
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5526890Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5527548Z Build Date: 2026-12-07T12:11:09Z
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5528248Z Worker ID: {d5bdc4a2-2e17-4974-a0b4-08b2090f6b1e}
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5528951Z Region: westus3
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5529422Z Cloud: Azure
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5529953Z ##[endgroup]
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5531121Z ##[group]Operating System
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5531712Z Ubuntu
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5532176Z 26.04.1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5532691Z LTS
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5533322Z ##[endgroup]
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5533819Z ##[group]Runner Image
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5534382Z Image: ubuntu-26.04
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5534918Z Version: 20261214.36.1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5536061Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5537326Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5538221Z ##[endgroup]
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5539235Z ##[group]GITHUB_TOKEN Permissions
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5540836Z Contents: read
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5541423Z Metadata: read
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5542283Z Packages: read
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5542775Z ##[endgroup]
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5545161Z Secret source: None
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5545952Z Cache mode: read
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5546598Z Prepare workflow directory
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5811595Z Prepare all required actions
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.5867183Z Getting action download info
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:16.9246502Z Download action repository 'github/dependabot-action@main' (SHA:d2cc5de30c2d9fd70730ccd8e8c7b0d90297a6b6)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.6134933Z Complete job name: Dependabot
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.6874453Z ##[group]Run sudo -n rm -rf -- /usr/local/lib/android /usr/share/dotnet > /dev/null 2>&1 &
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.6875567Z ^[[36;1msudo -n rm -rf -- /usr/local/lib/android /usr/share/dotnet > /dev/null 2>&1 &^[[0m
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.6912094Z shell: /usr/bin/bash -e {0}
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.6912799Z ##[endgroup]
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7114905Z ##[group]Run mkdir -p  ./dependabot-job-1804435697-1797792366
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7115692Z ^[[36;1mmkdir -p  ./dependabot-job-1804435697-1797792366^[[0m
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7146023Z shell: /usr/bin/bash -e {0}
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7146520Z ##[endgroup]
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7327340Z ##[group]Run github/dependabot-action@main
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7327937Z env:
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7328358Z   DEPENDABOT_DISABLE_CLEANUP: 1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7328874Z   DEPENDABOT_ENABLE_CONNECTIVITY_CHECK: 0
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7332223Z   GITHUB_TOKEN: ***
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7333167Z   GITHUB_DEPENDABOT_JOB_TOKEN: ***
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7334025Z   GITHUB_DEPENDABOT_CRED_TOKEN: ***
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7334554Z   GITHUB_REGISTRIES_PROXY: 
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.7335015Z ##[endgroup]
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.8712050Z 🤖 ~ starting update ~
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:17.8731953Z Fetching job details
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:18.6886701Z 🤖 ~ Failed to parse GITHUB_REGISTRIES_PROXY environment variable ~
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:18.7117039Z ##[group]Pulling updater images
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:18.7187413Z Pulling image ghcr.io/dependabot/dependabot-updater-github-actions:68fa0bf36e52e516f94afe7ea1861449a6913188 (attempt 1)...
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:19.0003477Z Successfully sent metric (dependabot.action.ghcr_image_pull) to remote API endpoint
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:28.6336475Z Pulled image ghcr.io/dependabot/dependabot-updater-github-actions:68fa0bf36e52e516f94afe7ea1861449a6913188
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:28.6351826Z Pulling image ghcr.io/dependabot/proxy:v2.0.20261209165351@sha256:34a3aa26d6030d26d0332063667f5ab5e61c86865ab4fef297c8bd376738353b (attempt 1)...
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:28.9343447Z Successfully sent metric (dependabot.action.ghcr_image_pull) to remote API endpoint
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:30.7424325Z Pulled image ghcr.io/dependabot/proxy:v2.0.20261209165351@sha256:34a3aa26d6030d26d0332063667f5ab5e61c86865ab4fef297c8bd376738353b
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:30.7427369Z ##[endgroup]
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:30.7428280Z Starting update process
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:37.2017033Z Created proxy container: 2ee2b2d7bc8eee9fd7f846b69cea0df5c6fbcadb2d9fcb10af39d833b03e710e
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:38.4051263Z   proxy | 2026/12/20 18:46:38 proxy starting, commit: e4f3a32cbca2fefba56a608b08b08b4380317ca3
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:38.4063843Z   proxy | 2026/12/20 18:46:38 Listening (:1080)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:38.6240276Z Created container: 9378465fb1e1df8160ccfcd0eb3bdd86ee0f23973fc8611fc52b5976431aad64
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:38.7434607Z Started container 9378465fb1e1df8160ccfcd0eb3bdd86ee0f23973fc8611fc52b5976431aad64
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:38.7780615Z updater | Updating certificates in /etc/ssl/certs...
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:39.2370678Z updater | rehash: warning: skipping ca-certificates.crt,it does not contain exactly one certificate or CRL
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:39.2403619Z updater | 1 added, 0 removed; done.
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:39.2404167Z updater | Running hooks in /etc/ca-certificates/update.d...
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:39.2413589Z updater | done.
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:39.5142674Z updater | fetch_files command is no longer used directly
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.0382818Z updater | 2026/12/20 18:46:41 INFO <job_1804435697> Starting job processing
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.0388736Z updater | 2026/12/20 18:46:41 INFO <job_1804435697> Job definition: {"job":{"command":"recreate","allowed-updates":[{"dependency-type":"direct","update-type":"all"}],"commit-message-options":{"prefix":null,"prefix-development":null,"include-scope":null},"credentials-metadata":[{"type":"git_source","host":"github.com"}],"debug":null,"dependencies":["actions/checkout"],"dependency-groups":[],"dependency-group-to-refresh":null,"existing-pull-requests":[{"pr-number":1,"dependencies":[{"dependency-name":"actions/checkout","dependency-version":"7.0.1","directory":"/"}]}],"existing-group-pull-requests":[],"experiments":{"record-ecosystem-versions":true,"record-update-job-unknown-error":true,"github-actions-lockfile":true,"async-retry":true,"automatic-github-packages-auth":true,"azure-registry-backup":true,"blocked-versions":true,"enable-npmrc-credential-generation":true,"enable-yarn-berry-conflicting-dependencies":true,"maven-wrapper-updater":true,"prioritize-scm-source":true,"proxy-egress-enforce":true,"proxy-egress-observe":true,"workflow-job-summary":true},"ignore-conditions":[],"lockfile-only":false,"package-manager":"github_actions","requirements-update-strategy":null,"reject-external-code":false,"security-advisories":[],"security-updates-only":false,"source":{"provider":"github","repo":"schalkneethling/dt-spike-1","branch":null,"api-endpoint":"https://api.github.com/","hostname":"github.com","directories":["/"]},"updating-a-pull-request":true,"update-subdependencies":false,"vendor-dependencies":false,"enable-beta-ecosystems":false,"repo-private":false,"cooldown":{"default-days":7,"semver-major-days":0,"semver-minor-days":0,"semver-patch-days":0,"include":[],"exclude":[]},"multi-ecosystem-update":false,"exclude-paths":null,"runner-type":"actions"}}
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.1416604Z   proxy | 2026/12/20 18:46:41 [002] GET https://github.com:443/schalkneethling/dt-spike-1.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.1417760Z   proxy | 2026/12/20 18:46:41 [002] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.6558586Z   proxy | 2026/12/20 18:46:41 [002] 200 https://github.com:443/schalkneethling/dt-spike-1.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.7538769Z updater | 2026/12/20 18:46:41 INFO <job_1804435697> Started process PID: 938 with command: {} git clone --no-tags --depth 1 --recurse-submodules --shallow-submodules https://github.com/schalkneethling/dt-spike-1 /home/dependabot/dependabot-updater/repo {}
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.7873734Z   proxy | 2026/12/20 18:46:41 [004] GET https://github.com:443/schalkneethling/dt-spike-1/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.7874629Z 2026/12/20 18:46:41 [004] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.8937878Z   proxy | 2026/12/20 18:46:41 [004] 200 https://github.com:443/schalkneethling/dt-spike-1/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.8956321Z   proxy | 2026/12/20 18:46:41 [005] POST https://github.com:443/schalkneethling/dt-spike-1/git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.8957554Z 2026/12/20 18:46:41 [005] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.9898279Z   proxy | 2026/12/20 18:46:41 [005] 200 https://github.com:443/schalkneethling/dt-spike-1/git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.9917256Z   proxy | 2026/12/20 18:46:41 [006] POST https://github.com:443/schalkneethling/dt-spike-1/git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:41.9933113Z   proxy | 2026/12/20 18:46:41 [006] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.1408559Z   proxy | 2026/12/20 18:46:42 [006] 200 https://github.com:443/schalkneethling/dt-spike-1/git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.2025392Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Process PID: 938 completed with status: pid 938 exit 0
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.2026741Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Total execution time: 0.45 seconds
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.2033636Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Started process PID: 980 with command: {} git -C /home/dependabot/dependabot-updater/repo ls-files --stage {}
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.2075809Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Process PID: 980 completed with status: pid 980 exit 0
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.2084206Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Total execution time: 0.0 seconds
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.3762384Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Started process PID: 1076 with command: {} git rev-parse HEAD {}
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.3788872Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Process PID: 1076 completed with status: pid 1076 exit 0
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.3791045Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Total execution time: 0.0 seconds
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.3812456Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> DEBUG filter_excluded: entries=6, exclude_paths=[]
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.3823557Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Base commit SHA: ad7b671347ae1aca864be3ff3796f20b9fbc8b35
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.3824403Z 2026/12/20 18:46:42 INFO <job_1804435697> Finished job processing
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.3834679Z updater | 2026/12/20 18:46:42 INFO <job_1804435697> Starting job processing
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.4654132Z   proxy | 2026/12/20 18:46:42 [008] GET /update_jobs/1804435697/blocked_versions?package-manager=github_actions
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.7314829Z   proxy | 2026/12/20 18:46:42 [008] 200 /update_jobs/1804435697/blocked_versions?package-manager=github_actions
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.8069260Z   proxy | 2026/12/20 18:46:42 [010] GET https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.8069982Z 2026/12/20 18:46:42 [010] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:42.9104868Z   proxy | 2026/12/20 18:46:42 [010] 200 https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.0339906Z   proxy | 2026/12/20 18:46:43 [012] GET https://github.com:443/actions/upload-artifact.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.0340495Z 2026/12/20 18:46:43 [012] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.1317755Z   proxy | 2026/12/20 18:46:43 [012] 200 https://github.com:443/actions/upload-artifact.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.2120477Z   proxy | 2026/12/20 18:46:43 [014] GET https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.2121224Z 2026/12/20 18:46:43 [014] 200 https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.2889521Z   proxy | 2026/12/20 18:46:43 [016] GET https://github.com:443/github/codeql-action.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.2890298Z 2026/12/20 18:46:43 [016] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.4018322Z   proxy | 2026/12/20 18:46:43 [016] 200 https://github.com:443/github/codeql-action.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.5909051Z   proxy | 2026/12/20 18:46:43 [018] GET https://github.com:443/github/codeql-action.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.5910001Z 2026/12/20 18:46:43 [018] 200 https://github.com:443/github/codeql-action.git/info/refs?service=git-upload-pack (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.6869713Z   proxy | 2026/12/20 18:46:43 [020] GET https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.6870628Z 2026/12/20 18:46:43 [020] 200 https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.7639372Z   proxy | 2026/12/20 18:46:43 [022] GET https://github.com:443/actions/upload-artifact.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.7640475Z 2026/12/20 18:46:43 [022] 200 https://github.com:443/actions/upload-artifact.git/info/refs?service=git-upload-pack (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.8358622Z   proxy | 2026/12/20 18:46:43 [024] GET https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.8359586Z 2026/12/20 18:46:43 [024] 200 https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.8755768Z   proxy | 2026/12/20 18:46:43 [026] POST /update_jobs/1804435697/update_dependency_list
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:43.9744719Z   proxy | 2026/12/20 18:46:43 [026] 204 /update_jobs/1804435697/update_dependency_list
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.0499189Z   proxy | 2026/12/20 18:46:44 [028] POST /update_jobs/1804435697/increment_metric
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.1398800Z   proxy | 2026/12/20 18:46:44 [028] 204 /update_jobs/1804435697/increment_metric
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.1406625Z updater | 2026/12/20 18:46:44 INFO <job_1804435697> Starting update job for schalkneethling/dt-spike-1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.1407465Z 2026/12/20 18:46:44 INFO <job_1804435697> Checking and updating versions pull requests...
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.1415143Z updater | 2026/12/20 18:46:44 INFO <job_1804435697> Checking if actions/checkout 5.0.0 needs updating
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.2129525Z   proxy | 2026/12/20 18:46:44 [030] GET https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.2130167Z 2026/12/20 18:46:44 [030] 200 https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.3259399Z   proxy | 2026/12/20 18:46:44 [032] GET https://api.github.com:443/repos/actions/checkout/releases?per_page=100
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.3260115Z   proxy | 2026/12/20 18:46:44 [032] * authenticating github api request with token for api.github.com
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.7722133Z   proxy | 2026/12/20 18:46:44 [032] 200 https://api.github.com:443/repos/actions/checkout/releases?per_page=100
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.8609670Z updater | 2026/12/20 18:46:44 INFO <job_1804435697> Available release version/ref is 7.0.1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.8610422Z updater | 2026/12/20 18:46:44 INFO <job_1804435697> Initializing cooldown filter
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.9072210Z   proxy | 2026/12/20 18:46:44 [034] GET https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:44.9073351Z 2026/12/20 18:46:44 [034] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.0055284Z   proxy | 2026/12/20 18:46:45 [034] 200 https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.0058928Z   proxy | 2026/12/20 18:46:45 [035] POST https://github.com:443/actions/checkout.git/git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.0059588Z   proxy | 2026/12/20 18:46:45 [035] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.1123039Z   proxy | 2026/12/20 18:46:45 [035] 200 https://github.com:443/actions/checkout.git/git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.1265652Z   proxy | 2026/12/20 18:46:45 [036] POST https://github.com:443/actions/checkout.git/git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.1266855Z   proxy | 2026/12/20 18:46:45 [036] * authenticating git server request (host: github.com)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.2346937Z   proxy | 2026/12/20 18:46:45 [036] 200 https://github.com:443/actions/checkout.git/git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5055300Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5055989Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 186 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5058002Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5059567Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5060488Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 201 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5061490Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 344 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5062385Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 383 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5063381Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 395 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5064069Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5064697Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5065292Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 401 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5065887Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 496 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5066518Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5067167Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5067593Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 401 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5068038Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 496 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5068452Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 788 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5068881Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 804 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5069313Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 816 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5070320Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 921 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5070951Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 948 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5071589Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 964 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5072079Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 970 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5072495Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 975 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5073560Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1013 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5074183Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1160 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5074812Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1185 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5075444Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1160 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5076071Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5076525Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5076903Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1214 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5077287Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1290 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5077661Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1347 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5078427Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1348 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5078910Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1367 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5079276Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1375 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5079650Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1452 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5080040Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1468 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5080408Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1538 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5080772Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1704 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5081149Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1711 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5081515Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1755 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5081891Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5082266Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5082634Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1367 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5083232Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1468 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5083633Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1529 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5084273Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1704 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5084791Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1711 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5085330Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1875 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5086053Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1893 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5086699Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2238 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5087359Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2279 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5087948Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2326 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5088785Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2376 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5089420Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2378 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5090009Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2398 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5090559Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2406 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5091105Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2459 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5091701Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2564 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5092238Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5092810Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2586 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5093593Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2609 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5094203Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2704 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5094789Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2586 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5095405Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2704 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5096008Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Latest version is 7.0.1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5239416Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Available release version/ref is 7.0.1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5240385Z 2026/12/20 18:46:45 INFO <job_1804435697> Initializing cooldown filter
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5326834Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5327587Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 186 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5328289Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5328988Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5331240Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 201 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5331917Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 344 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5332541Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 383 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5333301Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 395 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5333902Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5334489Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5335271Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 401 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5336640Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 496 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5337333Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5337983Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5338682Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 401 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5339328Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 496 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5339997Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 788 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5340653Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 804 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5341254Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 816 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5341842Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 921 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5343006Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 948 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5343798Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 964 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5344748Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 970 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5345704Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 975 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5346943Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1013 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5348245Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1160 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5349067Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1185 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5349725Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1160 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5350423Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5351108Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5351780Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1214 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5352450Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1290 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5353242Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1347 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5354121Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1348 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5354777Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1367 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5355405Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1375 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5356047Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1452 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5356733Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1468 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5357404Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1538 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5358075Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1704 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5358510Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1711 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5358960Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1755 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5359416Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5359823Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5360232Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1367 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5360685Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1468 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5361094Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1529 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5361498Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1704 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5361920Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1711 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5362340Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1875 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5362755Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 1893 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5363442Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2238 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5363843Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2279 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5364522Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2326 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5364981Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2376 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5365397Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2378 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5365804Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2398 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5366210Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2406 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5366643Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2459 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5367055Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2564 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5367465Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 156 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5367872Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2586 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5368270Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2609 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5368673Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2704 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5369066Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2586 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5369434Z 2026/12/20 18:46:45 INFO <job_1804435697> Days since release : 2704 (cooldown days 7)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5604259Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Requirements to unlock own
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.5606096Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Requirements update strategy 
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.6047733Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Updating actions/checkout from 5.0.0 to 7.0.1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.6779227Z   proxy | 2026/12/20 18:46:45 [038] GET https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.6780226Z 2026/12/20 18:46:45 [038] 200 https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.6860287Z updater | 2026/12/20 18:46:45 INFO <job_1804435697> Submitting actions/checkout pull request for update
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.7047423Z   proxy | 2026/12/20 18:46:45 [040] GET https://api.github.com:443/repos/schalkneethling/dt-spike-1/commits?per_page=100
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.7048000Z 2026/12/20 18:46:45 [040] * authenticating github api request with token for api.github.com
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.9191234Z   proxy | 2026/12/20 18:46:45 [040] 200 https://api.github.com:443/repos/schalkneethling/dt-spike-1/commits?per_page=100
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.9412112Z   proxy | 2026/12/20 18:46:45 [042] GET https://api.github.com:443/repos/actions/checkout/releases?per_page=100
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.9412726Z 2026/12/20 18:46:45 [042] 200 https://api.github.com:443/repos/actions/checkout/releases?per_page=100 (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.9954024Z   proxy | 2026/12/20 18:46:45 [044] GET https://api.github.com:443/repos/actions/checkout/contents/
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:45.9954569Z 2026/12/20 18:46:45 [044] * authenticating github api request with token for api.github.com
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.1666136Z   proxy | 2026/12/20 18:46:46 [044] 200 https://api.github.com:443/repos/actions/checkout/contents/
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.1884415Z   proxy | 2026/12/20 18:46:46 [046] GET https://api.github.com:443/repos/actions/checkout/contents/CHANGELOG.md?ref=main
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.1885007Z   proxy | 2026/12/20 18:46:46 [046] * authenticating github api request with token for api.github.com
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.3351685Z   proxy | 2026/12/20 18:46:46 [046] 200 https://api.github.com:443/repos/actions/checkout/contents/CHANGELOG.md?ref=main
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.3550804Z   proxy | 2026/12/20 18:46:46 [048] GET https://api.github.com:443/repos/actions/checkout/contents/?ref=3d3c42e5aac5ba805825da76410c181273ba90b1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.3551977Z   proxy | 2026/12/20 18:46:46 [048] * authenticating github api request with token for api.github.com
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.5121591Z   proxy | 2026/12/20 18:46:46 [048] 200 https://api.github.com:443/repos/actions/checkout/contents/?ref=3d3c42e5aac5ba805825da76410c181273ba90b1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.5319248Z   proxy | 2026/12/20 18:46:46 [050] GET https://api.github.com:443/repos/actions/checkout/contents/CHANGELOG.md?ref=3d3c42e5aac5ba805825da76410c181273ba90b1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.5319985Z   proxy | 2026/12/20 18:46:46 [050] * authenticating github api request with token for api.github.com
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.6784420Z   proxy | 2026/12/20 18:46:46 [050] 200 https://api.github.com:443/repos/actions/checkout/contents/CHANGELOG.md?ref=3d3c42e5aac5ba805825da76410c181273ba90b1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.7588589Z   proxy | 2026/12/20 18:46:46 [052] GET https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.7589538Z 2026/12/20 18:46:46 [052] 200 https://github.com:443/actions/checkout.git/info/refs?service=git-upload-pack (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.8161705Z   proxy | 2026/12/20 18:46:46 [054] GET https://api.github.com:443/repos/actions/checkout/commits?sha=v5
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:46.8162324Z 2026/12/20 18:46:46 [054] * authenticating github api request with token for api.github.com
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.0627777Z   proxy | 2026/12/20 18:46:47 [054] 200 https://api.github.com:443/repos/actions/checkout/commits?sha=v5
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.0957911Z   proxy | 2026/12/20 18:46:47 [056] GET https://api.github.com:443/repos/actions/checkout/commits?sha=3d3c42e5aac5ba805825da76410c181273ba90b1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.0958568Z 2026/12/20 18:46:47 [056] * authenticating github api request with token for api.github.com
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.3874311Z   proxy | 2026/12/20 18:46:47 [056] 200 https://api.github.com:443/repos/actions/checkout/commits?sha=3d3c42e5aac5ba805825da76410c181273ba90b1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.4112553Z   proxy | 2026/12/20 18:46:47 [058] GET https://api.github.com:443/repos/actions/checkout/commits?sha=v5
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.4113665Z   proxy | 2026/12/20 18:46:47 [058] 200 https://api.github.com:443/repos/actions/checkout/commits?sha=v5 (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.4365810Z   proxy | 2026/12/20 18:46:47 [060] GET https://api.github.com:443/repos/actions/checkout/commits?sha=3d3c42e5aac5ba805825da76410c181273ba90b1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.4367140Z 2026/12/20 18:46:47 [060] 200 https://api.github.com:443/repos/actions/checkout/commits?sha=3d3c42e5aac5ba805825da76410c181273ba90b1 (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.4605605Z   proxy | 2026/12/20 18:46:47 [062] GET https://api.github.com:443/repos/actions/checkout/commits?sha=v5
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.4606717Z 2026/12/20 18:46:47 [062] 200 https://api.github.com:443/repos/actions/checkout/commits?sha=v5 (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.4854297Z   proxy | 2026/12/20 18:46:47 [064] GET https://api.github.com:443/repos/actions/checkout/commits?sha=3d3c42e5aac5ba805825da76410c181273ba90b1
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.4855286Z   proxy | 2026/12/20 18:46:47 [064] 200 https://api.github.com:443/repos/actions/checkout/commits?sha=3d3c42e5aac5ba805825da76410c181273ba90b1 (cached)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:47.5458075Z   proxy | 2026/12/20 18:46:47 [066] POST /update_jobs/1804435697/update_pull_request
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.1708721Z   proxy | 2026/12/20 18:46:48 [066] 204 /update_jobs/1804435697/update_pull_request
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.2398513Z   proxy | 2026/12/20 18:46:48 [068] POST /update_jobs/1804435697/record_ecosystem_meta
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.3391226Z   proxy | 2026/12/20 18:46:48 [068] 204 /update_jobs/1804435697/record_ecosystem_meta
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.4088702Z   proxy | 2026/12/20 18:46:48 [070] POST /update_jobs/1804435697/record_cooldown_meta
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.5081147Z   proxy | 2026/12/20 18:46:48 [070] 204 /update_jobs/1804435697/record_cooldown_meta
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.5778567Z   proxy | 2026/12/20 18:46:48 [072] PATCH /update_jobs/1804435697/mark_as_processed
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.8163156Z   proxy | 2026/12/20 18:46:48 [072] 204 /update_jobs/1804435697/mark_as_processed
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.8167363Z updater | 2026/12/20 18:46:48 INFO <job_1804435697> Finished job processing
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.8175819Z updater | 2026/12/20 18:46:48 INFO Results:
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.8176251Z +----------------------------------------------------+
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.8176621Z |        Changes to Dependabot Pull Requests         |
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.8176907Z +---------+------------------------------------------+
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.8177332Z | updated | actions/checkout ( from 5.0.0 to 7.0.1 ) |
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:48.8177734Z +---------+------------------------------------------+
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:49.2813979Z Cleaned up container 9378465fb1e1df8160ccfcd0eb3bdd86ee0f23973fc8611fc52b5976431aad64
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:49.3388251Z   proxy | 2026/12/20 18:46:49 13/38 calls cached (34%)
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:49.3388769Z 2026/12/20 18:46:49 Posting metrics to remote API endpoint
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:49.5145329Z 🤖 ~ finished ~
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:49.5287392Z Post job cleanup.
+Dependabot	UNKNOWN STEP	2026-12-20T18:46:49.6445427Z Cleaning up orphan processes

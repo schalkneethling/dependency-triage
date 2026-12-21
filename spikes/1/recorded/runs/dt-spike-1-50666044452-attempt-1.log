@@ -1,0 +1,94 @@
+environment-secret-without-deployment	UNKNOWN STEP	﻿2026-12-20T18:54:43.3742290Z Current runner version: '2.338.2'
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3758895Z ##[group]Runner Image Provisioner
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3759539Z Hosted Compute Agent
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3760031Z Version: 20261207.648
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3760498Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3761035Z Build Date: 2026-12-07T12:11:09Z
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3761547Z Worker ID: {4e3b10a6-6187-40c0-a200-9d70237d7b78}
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3762062Z Region: us-west-2
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3762459Z Cloud: AWS
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3762848Z ##[endgroup]
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3763824Z ##[group]Operating System
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3764299Z Ubuntu
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3764689Z 26.04.1
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3765061Z LTS
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3765440Z ##[endgroup]
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3765831Z ##[group]Runner Image
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3766270Z Image: ubuntu-26.04
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3766722Z Version: 20261214.36.1
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3767629Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3768959Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3769682Z ##[endgroup]
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3770419Z ##[group]GITHUB_TOKEN Permissions
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3771988Z Metadata: read
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3772400Z ##[endgroup]
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3773835Z Secret source: Actions
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3774522Z Cache mode: write
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3775015Z Prepare workflow directory
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.3996515Z Prepare all required actions
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4077958Z Complete job name: environment-secret-without-deployment
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4774850Z ##[group]Run case "${PROBE:-}" in
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4775420Z ^[[36;1mcase "${PROBE:-}" in^[[0m
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4775949Z ^[[36;1m  actions*) store="actions" ;;^[[0m
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4776496Z ^[[36;1m  dependabot*) store="dependabot" ;;^[[0m
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4777127Z ^[[36;1m  environment*) store="environment" ;;^[[0m
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4777855Z ^[[36;1m  "") store="none (empty value)" ;;^[[0m
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4778663Z ^[[36;1m  *) store="unrecognized prefix" ;;^[[0m
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4779185Z ^[[36;1mesac^[[0m
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:43.4779702Z ^[[36;1mecho "event=${EVENT_NAME} ref=${REF} PROBE store=${store}"^[[0m
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:44.3455777Z shell: /usr/bin/bash -e {0}
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:44.3456603Z env:
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:44.3457225Z   PROBE: ***
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:44.3457675Z   EVENT_NAME: workflow_run
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:44.3458396Z   REF: refs/heads/main
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:44.3458887Z ##[endgroup]
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:44.3599596Z event=workflow_run ref=refs/heads/main PROBE store=environment
+environment-secret-without-deployment	UNKNOWN STEP	2026-12-20T18:54:44.3716935Z Cleaning up orphan processes
+environment-secret	UNKNOWN STEP	﻿2026-12-20T18:54:43.3967648Z Current runner version: '2.338.2'
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3988806Z ##[group]Runner Image Provisioner
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3989518Z Hosted Compute Agent
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3990079Z Version: 20261207.648
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3990649Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3991301Z Build Date: 2026-12-07T12:11:09Z
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3992188Z Worker ID: {ec1edeb9-99e9-4a17-af87-40222f538e40}
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3992779Z Region: centralus
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3993310Z Cloud: Azure
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3993870Z ##[endgroup]
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3995291Z ##[group]Operating System
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3995818Z Ubuntu
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3996377Z 26.04.1
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3996913Z LTS
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3997347Z ##[endgroup]
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3997858Z ##[group]Runner Image
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3998435Z Image: ubuntu-26.04
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.3998912Z Version: 20261214.36.1
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4000021Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4001386Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4002376Z ##[endgroup]
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4003269Z ##[group]GITHUB_TOKEN Permissions
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4005061Z Metadata: read
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4005581Z ##[endgroup]
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4007320Z Secret source: Actions
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4008095Z Cache mode: write
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4008924Z Prepare workflow directory
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4274465Z Prepare all required actions
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.4364442Z Complete job name: environment-secret
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5253415Z ##[group]Run case "${PROBE:-}" in
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5254140Z ^[[36;1mcase "${PROBE:-}" in^[[0m
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5254694Z ^[[36;1m  actions*) store="actions" ;;^[[0m
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5255339Z ^[[36;1m  dependabot*) store="dependabot" ;;^[[0m
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5256166Z ^[[36;1m  environment*) store="environment" ;;^[[0m
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5256806Z ^[[36;1m  "") store="none (empty value)" ;;^[[0m
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5257461Z ^[[36;1m  *) store="unrecognized prefix" ;;^[[0m
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5258065Z ^[[36;1mesac^[[0m
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5258983Z ^[[36;1mecho "event=${EVENT_NAME} ref=${REF} trigger_head_branch=${TRIGGER_HEAD_BRANCH} trigger_event=${TRIGGER_EVENT} PROBE store=${store}"^[[0m
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5527890Z shell: /usr/bin/bash -e {0}
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5528919Z env:
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5529687Z   PROBE: ***
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5530171Z   EVENT_NAME: workflow_run
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5530753Z   REF: refs/heads/main
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5531263Z   TRIGGER_HEAD_BRANCH: main
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5611326Z   TRIGGER_EVENT: push
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5612228Z ##[endgroup]
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5819165Z event=workflow_run ref=refs/heads/main trigger_head_branch=main trigger_event=push PROBE store=environment
+environment-secret	UNKNOWN STEP	2026-12-20T18:54:43.5949524Z Cleaning up orphan processes

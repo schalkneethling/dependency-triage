@@ -1,0 +1,1255 @@
+analyze	UNKNOWN STEP	﻿2026-12-20T18:47:04.8120852Z Current runner version: '2.338.2'
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8151186Z ##[group]Runner Image Provisioner
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8152140Z Hosted Compute Agent
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8152953Z Version: 20261207.648
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8153770Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8154770Z Build Date: 2026-12-07T12:11:09Z
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8155601Z Worker ID: {a1241283-68d3-4f95-b421-bfbb4a990aaf}
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8156506Z Region: eastus2
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8157188Z Cloud: Azure
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8157811Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8159820Z ##[group]Operating System
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8160613Z Ubuntu
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8161365Z 26.04.1
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8162012Z LTS
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8162751Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8163409Z ##[group]Runner Image
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8164301Z Image: ubuntu-26.04
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8165006Z Version: 20261214.36.1
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8166603Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8168748Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8170044Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8171550Z ##[group]GITHUB_TOKEN Permissions
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8174168Z Contents: read
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8174868Z Metadata: read
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8175675Z SecurityEvents: write
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8176379Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8179004Z Secret source: Dependabot
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8180228Z Cache mode: write
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8181221Z Prepare workflow directory
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8561670Z Prepare all required actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:04.8642873Z Getting action download info
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.0964649Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.2326353Z Download action repository 'github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c' (SHA:536ab0cf61cdc964bbc218ac93b5274e7c297b2c)
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.5608766Z Complete job name: analyze
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6296118Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6296955Z with:
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6297324Z   persist-credentials: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6297765Z   repository: schalkneethling/dt-spike-1
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6300927Z   token: ***
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6301292Z   ssh-strict: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6301665Z   ssh-user: git
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6302020Z   clean: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6302388Z   sparse-checkout-cone-mode: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6302809Z   fetch-depth: 1
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6303171Z   fetch-tags: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6303535Z   show-progress: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6303903Z   lfs: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6304243Z   submodules: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6304609Z   set-safe-directory: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6305027Z   allow-unsafe-pr-checkout: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.6305606Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7138896Z Syncing repository: schalkneethling/dt-spike-1
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7141400Z ##[group]Getting Git version info
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7142453Z Working directory is '/home/runner/work/dt-spike-1/dt-spike-1'
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7143963Z [command]/usr/bin/git version
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7162773Z git version 2.56.1
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7178922Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7188979Z Temporarily overriding HOME='/home/runner/work/_temp/86e2c047-b1f5-48e7-a611-f84bcfcc643e' before making global git config changes
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7190856Z Adding repository directory to the temporary git global config as a safe directory
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7192992Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7560034Z Deleting the contents of '/home/runner/work/dt-spike-1/dt-spike-1'
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7562696Z ##[group]Determining repository object format
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7564320Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7565351Z ##[group]Initializing the repository
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7569022Z [command]/usr/bin/git init /home/runner/work/dt-spike-1/dt-spike-1
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7682178Z hint: Using 'master' as the name for the initial branch. This default branch name
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7683899Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7685303Z hint: to use in all of your new repositories, which will suppress this warning,
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7686322Z hint: call:
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7686963Z hint:
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7687706Z hint: 	git config --global init.defaultBranch <name>
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7688760Z hint:
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7689670Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7690936Z hint: 'development'. The just-created branch can be renamed via this command:
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7692004Z hint:
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7692632Z hint: 	git branch -m <name>
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7693348Z hint:
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7694277Z hint: Disable this message with "git config set advice.defaultBranchName false"
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7695780Z Initialized empty Git repository in /home/runner/work/dt-spike-1/dt-spike-1/.git/
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7709768Z [command]/usr/bin/git remote add origin https://github.com/schalkneethling/dt-spike-1
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7797857Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7799420Z ##[group]Disabling automatic garbage collection
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7800566Z [command]/usr/bin/git config --local gc.auto 0
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7825281Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7826543Z ##[group]Setting up auth
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7830484Z Removing SSH command configuration
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7834781Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.7863127Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8287783Z Removing HTTP extra header
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8293697Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8326577Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8579034Z Removing includeIf entries pointing to credentials config files
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8584587Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8615579Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8865449Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8899074Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path /home/runner/work/_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8926409Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8957080Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.8986244Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.9014772Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.9016004Z ##[group]Fetching the repository
+analyze	UNKNOWN STEP	2026-12-20T18:47:05.9021610Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +97f1fc7a5c946c58972d1379fd9c5e913e0553e0:refs/remotes/pull/1/merge
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1129391Z From https://github.com/schalkneethling/dt-spike-1
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1131001Z  * [new ref]         97f1fc7a5c946c58972d1379fd9c5e913e0553e0 -> pull/1/merge
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1134252Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1135310Z ##[group]Determining the checkout info
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1136490Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1198222Z [command]/usr/bin/git sparse-checkout disable
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1202686Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1220963Z ##[group]Checking out the ref
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1227377Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/1/merge
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1434985Z Note: switching to 'refs/remotes/pull/1/merge'.
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1435949Z 
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1436752Z You are in 'detached HEAD' state. You can look around, make experimental
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1438836Z changes and commit them, and you can discard any commits you make in this
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1440854Z state without impacting any branches by switching back to a branch.
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1441878Z 
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1442468Z If you want to create a new branch to retain commits you create, you may
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1443875Z do so (now or later) by using -c with the switch command. Example:
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1444730Z 
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1445106Z   git switch -c <new-branch-name>
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1445602Z 
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1445977Z Or undo this operation with:
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1446531Z 
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1446924Z   git switch -
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1447385Z 
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1448045Z Turn off this advice by setting config variable advice.detachedHead to false
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1449215Z 
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1450457Z HEAD is now at 97f1fc7 Merge 1ff656fc224b05355077ace787015251f0c4443e into ad7b671347ae1aca864be3ff3796f20b9fbc8b35
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1453996Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1544755Z [command]/usr/bin/git log -1 --format=%H
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1569434Z 97f1fc7a5c946c58972d1379fd9c5e913e0553e0
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1578622Z ##[group]Removing auth
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1580127Z Removing SSH command configuration
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1581935Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.1614065Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2008177Z Removing HTTP extra header
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2010597Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2048466Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2293251Z Removing includeIf entries pointing to credentials config files
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2295847Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2319029Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2320885Z includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2322466Z includeif.gitdir:/github/workspace/.git.path
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2323731Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2327660Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2349540Z /home/runner/work/_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2361719Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-d038b9f7\-ae11\-40cc\-9b90\-bb17aae2eb96\.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2397646Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2421382Z /home/runner/work/_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2431747Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/dt-spike-1/dt-spike-1/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-d038b9f7\-ae11\-40cc\-9b90\-bb17aae2eb96\.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2462049Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2483226Z /github/runner_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2490694Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-d038b9f7\-ae11\-40cc\-9b90\-bb17aae2eb96\.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2528895Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2552325Z /github/runner_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2560644Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-d038b9f7\-ae11\-40cc\-9b90\-bb17aae2eb96\.config
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2592851Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2829845Z Removing credentials config '/home/runner/work/_temp/git-credentials-d038b9f7-ae11-40cc-9b90-bb17aae2eb96.config'
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.2838423Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3172800Z ##[group]Run github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3174099Z with:
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3174717Z   languages: actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3175410Z   build-mode: none
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3176117Z   analysis-kinds: code-scanning
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3183253Z   token: ***
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3183930Z   matrix: null
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3184594Z   debug: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3185280Z   check-run-id: 156336816574
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3186056Z   job-status: success
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.3186747Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:06.5639605Z Job run UUID is b2a19c41-d422-4d76-8fd4-7c2689ae4a70.
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4112083Z ##[group]Setup CodeQL tools
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4138507Z [command]/usr/bin/tar --version
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4174605Z tar (GNU tar) 1.35
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4175049Z Copyright (C) 2023 Free Software Foundation, Inc.
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4175771Z License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4176654Z This is free software: you are free to change and redistribute it.
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4177256Z There is NO WARRANTY, to the extent permitted by law.
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4177594Z 
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4177804Z Written by John Gilmore and Jay Fenlason.
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.4178690Z Found gnu tar version 1.35.
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.6947790Z No overlay-base databases found in Actions cache.
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.6963809Z Found CodeQL tools version 2.27.7 in the toolcache.
+analyze	UNKNOWN STEP	2026-12-20T18:47:07.6964395Z Using CodeQL CLI version 2.27.7 from toolcache at /opt/hostedtoolcache/CodeQL/2.27.7/x64
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7857233Z {
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7857640Z   "productName": "CodeQL",
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7858027Z   "vendor": "GitHub",
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7858511Z   "version": "2.27.7",
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7858853Z   "sha": "f04a867048320276218e1eb3f1d5c376540de039",
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7859219Z   "branches": [
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7859546Z     "codeql-cli-2.27.7"
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7859796Z   ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7860184Z   "copyright": "Copyright (C) 2019-2026 GitHub, Inc.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7860689Z   "unpackedLocation": "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql",
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7861279Z   "configFileLocation": "/home/runner/.config/codeql/config",
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7861688Z   "configFileFound": false,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7861966Z   "overlayVersion": 4,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7862805Z   "features": {
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7863029Z     "analysisSummaryV2Default": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7863259Z     "buildModeOption": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7863538Z     "bundleSupportsIncludeDiagnostics": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7863807Z     "bundleSupportsIncludeLogs": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7864077Z     "bundleSupportsOverlay": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7864413Z     "databaseInterpretResultsSupportsSarifRunProperty": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7864717Z     "featuresInVersionResult": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7864973Z     "indirectTracingSupportsStaticBinaries": false,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7865280Z     "informsAboutUnsupportedPathFilters": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7865543Z     "supportsPython312": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7865754Z     "mrvaPackCreate": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7865964Z     "threatModelOption": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7866172Z     "traceCommandUseBuildMode": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7866391Z     "v2ramSizing": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7866604Z     "mrvaPackCreateMultipleQueries": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7866838Z     "setsCodeqlRunnerEnvVar": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7867073Z     "sarifMergeRunsFromEqualCategory": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7867304Z     "forceOverwrite": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7867504Z     "generateSummarySymbolMap": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7867744Z     "pythonDefaultIsToNotExtractStdlib": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7867992Z     "queryServerRunQueries": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7868225Z     "queryServerTrimCacheWithMode": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7869223Z     "builtinExtractorsSpecifyDefaultQueries": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7869688Z     "bqrsDiffResultSets": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7869915Z     "bundleSupportsIncludeOption": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7870173Z     "suppressesMissingFileBaselineWarning": true,
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7870429Z     "jsonDataExtensions": true
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7870620Z   }
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7870766Z }
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7871282Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:08.7871580Z ##[group]Validating workflow
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.0057951Z Detected no issues with the code scanning workflow.
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.0058826Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.0063107Z ##[group]Load language configuration
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.0126369Z [command]/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/codeql resolve languages --format=betterjson --extractor-options-verbosity=4 --extractor-include-aliases --filter-to-languages-with-queries
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9319950Z {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9345161Z   "aliases" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9360998Z     "c" : "cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9361370Z     "c++" : "cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9361655Z     "c-c++" : "cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9361967Z     "c-cpp" : "cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9362241Z     "c#" : "csharp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9362519Z     "java-kotlin" : "java",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9362820Z     "kotlin" : "java",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9363135Z     "javascript-typescript" : "javascript",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9363531Z     "typescript" : "javascript"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9363836Z   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9364078Z   "extractors" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9364322Z     "rust" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9364534Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9364891Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/rust",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9365353Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9365644Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9365965Z             "title" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9366367Z             "description" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9366723Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9367007Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9367301Z               "compression" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9367752Z                 "title" : "Controls compression for the TRAP files written by the extractor.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9369302Z                 "description" : "This option is only intended for use in debugging the extractor. Accepted values are 'gzip' (to write gzip-compressed TRAP) 'zstd' (the default, to write Zstandard-compressed TRAP) and 'none' (to write uncompressed TRAP).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9370911Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9371250Z                 "pattern" : "^(none|gzip|zstd)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9371599Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9371840Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9372080Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9372327Z           "cargo_target_dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9372708Z             "title" : "Directory to use for cargo output files.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9374848Z             "description" : "This value is an optional path to use as `CARGO_TARGET_DIR` for the internal cargo commands the extractor uses. Pointing it to a persistent directory may reduce execution time of consecutive extractor runs. By default, a new scratch directory is used for each extraction, while qltests use the test's `target` directory so artifacts can be reused across runs.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9376641Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9376937Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9377183Z           "cargo_target" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9377505Z             "title" : "Target architecture",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9378426Z             "description" : "Target architecture to use for analysis, analogous to `cargo --target`. By default the host architecture is used.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9379209Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9379490Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9379747Z           "cargo_features" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9380075Z             "title" : "Cargo features to turn on",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9381719Z             "description" : "Comma-separated list of features to turn on. By default all features are enabled. If any features are specified, then only those features are enabled. The `default` feature must be explicitly specified if only default features are desired. Can be repeated.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9383088Z             "type" : "array"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9383374Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9383624Z           "cargo_cfg_overrides" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9383963Z             "title" : "Cargo cfg overrides",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9384638Z             "description" : "Comma-separated list of cfg settings to enable, or disable if prefixed with `-`. Can be repeated.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9385296Z             "type" : "array"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9385574Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9385827Z           "logging" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9386136Z             "title" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9386556Z             "description" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9386927Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9387215Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9387485Z               "verbosity" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9387808Z                 "title" : "Extractor logging verbosity level.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9389368Z                 "description" : "Controls the level of verbosity of the extractor. The supported levels are (in order of increasing verbosity):\n  - off\n  - errors\n  - warnings\n  - info or progress\n  - debug or progress+\n  - trace or progress++\n  - progress+++\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9390570Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9391180Z                 "pattern" : "^(off|errors|warnings|(info|progress)|(debug|progress\\+)|(trace|progress\\+\\+)|progress\\+\\+\\+)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9391770Z               },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9392011Z               "flamegraph" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9392394Z                 "title" : "[Experimental] File path for write flame graph log",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9393508Z                 "description" : "Collect flame graph data using the `tracing-flame` crate. To render a flame graph or chart, run the `inferno-flamegraph` command. See also: https://crates.io/crates/tracing-flame\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9394474Z                 "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9394798Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9395120Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9395342Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9395784Z           "extract_dependencies_as_source" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9396190Z             "title" : "Extract dependencies as source code",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9396833Z             "description" : "Extract the full source code of dependencies instead of only extracting signatures.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9397436Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9397745Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9398054Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9398390Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9398609Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9398824Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9399043Z     "python" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9399296Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9399673Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/python",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9400171Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9400468Z           "logging" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9400784Z             "title" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9401232Z             "description" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9401654Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9401949Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9402228Z               "verbosity" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9402612Z                 "title" : "Python extractor logging verbosity level.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9403994Z                 "description" : "Controls the level of verbosity of the CodeQL Python extractor.\nThe supported levels are (in order of increasing verbosity):\n\n  - off\n  - errors\n  - warnings\n  - info or progress\n  - debug or progress+\n  - trace or progress++\n  - progress+++\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9405444Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9406089Z                 "pattern" : "^(off|errors|warnings|(info|progress)|(debug|progress\\+)|(trace|progress\\+\\+)|progress\\+\\+\\+)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9406599Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9406806Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9407029Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9407258Z           "python_executable_name" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9407762Z             "title" : "Controls the name of the Python executable used by the Python extractor.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9409668Z             "description" : "The Python extractor uses platform-dependent heuristics to determine the name of the Python executable to use. Specifying a value for this option overrides the name of the Python executable used by the extractor. Accepted values are py, python and python3. Use this setting with caution, the Python extractor requires Python 3 to run.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9410851Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9411170Z             "pattern" : "^(py|python|python3)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9411479Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9411701Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9411895Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9412091Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9412311Z     "csharp" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9412558Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9412864Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/csharp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9413180Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9413381Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9413581Z             "title" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9413854Z             "description" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9414097Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9414295Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9414488Z               "compression" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9414788Z                 "title" : "Controls compression for the TRAP files written by the extractor.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9415535Z                 "description" : "This option is only intended for use in debugging the extractor. Accepted values are 'brotli' (the default, to write brotli-compressed TRAP), 'gzip', and 'none' (to write uncompressed TRAP).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9416195Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9416428Z                 "pattern" : "^(none|gzip|brotli)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9416907Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9417068Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9417221Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9417378Z           "buildless" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9417668Z             "title" : "DEPRECATED - Whether to use buildless (standalone) extraction.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9419843Z             "description" : "DEPRECATED: Use `--build-mode none` instead.\nA value indicating, which type of extraction the autobuilder should perform. If 'true', then the standalone extractor will be used, otherwise tracing extraction will be performed. The default is 'false'. Note that buildless extraction will generally yield less accurate analysis results, and should only be used in cases where it is not possible to build the code (for example if it uses inaccessible dependencies).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9421990Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9422304Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9422624Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9422860Z           "logging" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9423180Z             "title" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9423616Z             "description" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9423982Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9424276Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9424557Z               "verbosity" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9424899Z                 "title" : "Extractor logging verbosity level.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9426846Z                 "description" : "Controls the level of verbosity of the extractor. The supported levels are (in order of increasing verbosity):\n  - off\n  - errors\n  - warnings\n  - info or progress\n  - debug or progress+\n  - trace or progress++\n  - progress+++\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9428144Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9429082Z                 "pattern" : "^(off|errors|warnings|(info|progress)|(debug|progress\\+)|(trace|progress\\+\\+)|progress\\+\\+\\+)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9429704Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9429947Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9430164Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9430404Z           "binlog" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9430683Z             "title" : "Binlog",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9431607Z             "description" : "[EXPERIMENTAL] The value is a path to the MsBuild binary log file that should be extracted. This option only works when `--build-mode none` is also specified.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9432527Z             "type" : "array"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9432817Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9433084Z           "buildless_dependency_dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9433650Z             "title" : "The path where buildless (standalone) extraction should keep dependencies.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9434515Z             "description" : "If set, the buildless (standalone) extractor will store dependencies in this directory.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9435164Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9435453Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9435689Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9435920Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9436141Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9436370Z     "cpp" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9436606Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9436986Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9437469Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9437778Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9438055Z             "title" : "TRAP options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9438700Z             "description" : "Options about how the extractor handles TRAP files",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9439184Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9439494Z             "visibility" : 3,
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9439813Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9440107Z               "cache" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9440395Z                 "title" : "TRAP cache options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9440910Z                 "description" : "Options about how the extractor handles its TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9441423Z                 "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9445010Z                 "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9445311Z                   "dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9445634Z                     "title" : "TRAP cache directory",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9446105Z                     "description" : "The directory of the TRAP cache to use",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9446547Z                     "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9446844Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9447106Z                   "bound" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9447421Z                     "title" : "TRAP cache bound",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9447913Z                     "description" : "A soft limit (in MB) on the size of the TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9448595Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9448932Z                     "pattern" : "[0-9]+"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9449252Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9449512Z                   "write" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9449838Z                     "title" : "TRAP cache writeable",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9450435Z                     "description" : "Whether to write to the TRAP cache as well as reading it",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9450990Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9451347Z                     "pattern" : "(true|TRUE|false|FALSE)"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9451706Z                   }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9451953Z                 }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9452203Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9452444Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9452674Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9452916Z           "scale_timeouts" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9464321Z             "title" : "Value to scale compiler introspection timeouts with",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9465583Z             "description" : "The extractor attempts to determine what compiler the source code being extracted is compiled with. To this end the extractor makes additional calls to the compiler, some of which are expected to return within a certain fixed time (either 10s or 15s). On some systems that are under high load this time might be too short, and can be scaled up using this option.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9466637Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9466847Z             "pattern" : "[0-9]+"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9467075Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9467245Z           "log_verbosity" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9467476Z             "title" : "Verbosity of the extractor logging",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9467986Z             "description" : "Set the verbosity of the extractor logging to 'quiet' (0), 'normal' (1), 'chatty' (2), or 'noisy' (3). The default is 'normal'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9468624Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9468837Z             "pattern" : "[0-3]"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9469029Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9469202Z           "frontend_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9469441Z             "title" : "C/C++ extractor frontend options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9469846Z             "description" : "Set additional options that should be passed to the C/C++ extractor frontend.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9470229Z             "type" : "array",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9470427Z             "visibility" : 3
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9470613Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9470769Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9470937Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9471101Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9471250Z     "java" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9471401Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9471638Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/java",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9471939Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9472137Z           "exclude" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9472355Z             "title" : "A glob excluding files from analysis.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9472936Z             "description" : "A glob indicating what files to exclude from the analysis. This accepts glob patterns that are supported by Java's 'getPathMatcher' implementation.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9473464Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9473651Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9473818Z           "add_prefer_source" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9474241Z             "title" : "Whether to always prefer source files over class files.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9475131Z             "description" : "A value indicating whether source files should be preferred over class files. If set to 'true', the extraction adds '-Xprefer:source' to the javac command line. If set to 'false', the extraction uses the default javac behavior ('-Xprefer:newer'). The default is 'true'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9475927Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9476123Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9476326Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9476490Z           "buildless" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9476771Z             "title" : "Whether to use buildless (standalone) extraction (experimental).",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9478061Z             "description" : "A value indicating, which type of extraction the autobuilder should perform. If 'true', then the standalone extractor will be used, otherwise tracing extraction will be performed. The default is 'false'. Note that buildless extraction will generally yield less accurate analysis results, and should only be used in cases where it is not possible to build the code (for example if it uses inaccessible dependencies).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9479398Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9479600Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9479807Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9479977Z           "buildless_dependency_dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9480314Z             "title" : "The path where buildless (standalone) extraction should keep dependencies.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9480968Z             "description" : "If set, the buildless (standalone) extractor will store dependencies in this directory.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9481364Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9481552Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9481724Z           "minimize_dependency_jars" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9482061Z             "title" : "Whether to rewrite and minimize downloaded JAR dependencies (experimental).",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9482732Z             "description" : "If 'true', JAR dependencies downloaded during extraction will be rewritten to remove unneeded data, such as method bodies. The default is 'false'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9483247Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9483451Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9483657Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9483818Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9483967Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9484122Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9484273Z     "go" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9484427Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9484670Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/go",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9484976Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9485177Z           "extract_tests" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9485445Z             "title" : "Whether to include Go test files in the CodeQL database.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9485955Z             "description" : "A value indicating whether Go test files should be included in the CodeQL database. The default is 'false'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9486393Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9486595Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9486797Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9507524Z           "extract_vendor_dirs" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9507916Z             "title" : "Whether to include Go vendor directories in the CodeQL database.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9508676Z             "description" : "A value indicating whether Go vendor directories should be included in the CodeQL database. The default is 'false'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9509166Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9509385Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9509599Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9509750Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9509894Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9510039Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9510204Z     "actions" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9510368Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9510815Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/actions",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9511131Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9511351Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9511536Z             "title" : "TRAP options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9511822Z             "description" : "Options about how the extractor handles TRAP files",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9512117Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9512314Z             "visibility" : 3,
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9512515Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9512717Z               "cache" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9512927Z                 "title" : "TRAP cache options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9513252Z                 "description" : "Options about how the extractor handles its TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9513567Z                 "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9513777Z                 "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9513980Z                   "dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9514188Z                     "title" : "TRAP cache directory",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9514474Z                     "description" : "The directory of the TRAP cache to use",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9514781Z                     "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9514980Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9515156Z                   "bound" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9515386Z                     "title" : "TRAP cache bound",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9515684Z                     "description" : "A soft limit (in MB) on the size of the TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9515985Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9516304Z                     "pattern" : "[0-9]+"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9516512Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9516682Z                   "write" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9516882Z                     "title" : "TRAP cache writeable",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9517235Z                     "description" : "Whether to write to the TRAP cache as well as reading it",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9517550Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9517784Z                     "pattern" : "(true|TRUE|false|FALSE)"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9518008Z                   }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9518168Z                 }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9518493Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9518696Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9518859Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9519005Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9519148Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9519290Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9519884Z     "javascript" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9520128Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9520508Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/javascript",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9521002Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9521285Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9521541Z             "title" : "TRAP options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9521971Z             "description" : "Options about how the extractor handles TRAP files",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9522355Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9522557Z             "visibility" : 3,
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9522750Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9522936Z               "cache" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9523134Z                 "title" : "TRAP cache options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9523458Z                 "description" : "Options about how the extractor handles its TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9523772Z                 "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9523972Z                 "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9524161Z                   "dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9524369Z                     "title" : "TRAP cache directory",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9524816Z                     "description" : "The directory of the TRAP cache to use",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9525197Z                     "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9525465Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9525701Z                   "bound" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9525976Z                     "title" : "TRAP cache bound",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9526349Z                     "description" : "A soft limit (in MB) on the size of the TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9526801Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9527019Z                     "pattern" : "[0-9]+"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9527220Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9527469Z                   "write" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9527704Z                     "title" : "TRAP cache writeable",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9528028Z                     "description" : "Whether to write to the TRAP cache as well as reading it",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9528597Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9528968Z                     "pattern" : "(true|TRUE|false|FALSE)"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9529255Z                   }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9529485Z                 }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9529645Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9529803Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9529953Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9530114Z           "skip_types" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9530336Z             "title" : "Skip type extraction for TypeScript",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9530704Z             "description" : "Whether to skip the extraction of types in a TypeScript application",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9531035Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9531232Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9531430Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9531588Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9531738Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9531878Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9532025Z     "ruby" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9532178Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9532412Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/ruby",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9532823Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9533015Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9533206Z             "title" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9533470Z             "description" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9533711Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9533909Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9534104Z               "compression" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9534397Z                 "title" : "Controls compression for the TRAP files written by the extractor.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9535221Z                 "description" : "This option is only intended for use in debugging the extractor. Accepted values are 'gzip' (the default, to write gzip-compressed TRAP) 'zstd' (to write Zstandard-compressed TRAP) and 'none' (to write uncompressed TRAP).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9535923Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9536167Z                 "pattern" : "^(none|gzip|zstd)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9536495Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9536724Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9536948Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9537197Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9537421Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9537627Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9537847Z     "swift" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9538004Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9538229Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/swift"
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9538808Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9538955Z     ]
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9539118Z   }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9539264Z }
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9546691Z Languages from configuration: actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9603400Z Using Git version 2.56.1
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9606393Z Using overlay database mode: none without caching.
+analyze	UNKNOWN STEP	2026-12-20T18:47:09.9615766Z Computing PR diff ranges...
+analyze	UNKNOWN STEP	2026-12-20T18:47:10.2593870Z Persisted 4 diff range(s) across 3 file(s).
+analyze	UNKNOWN STEP	2026-12-20T18:47:10.2597398Z [command]/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/codeql resolve languages --format=betterjson --extractor-options-verbosity=4 --extractor-include-aliases
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0382281Z {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0382934Z   "aliases" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0383356Z     "c" : "cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0383745Z     "c++" : "cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0384155Z     "c-c++" : "cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0384540Z     "c-cpp" : "cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0384934Z     "c#" : "csharp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0385733Z     "java-kotlin" : "java",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0386127Z     "kotlin" : "java",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0386584Z     "javascript-typescript" : "javascript",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0387109Z     "typescript" : "javascript"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0387535Z   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0387900Z   "extractors" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0388594Z     "go" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0388974Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0393420Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/go",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0394064Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0394478Z           "extract_tests" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0394998Z             "title" : "Whether to include Go test files in the CodeQL database.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0396027Z             "description" : "A value indicating whether Go test files should be included in the CodeQL database. The default is 'false'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0401281Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0401873Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0402317Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0402659Z           "extract_vendor_dirs" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0403239Z             "title" : "Whether to include Go vendor directories in the CodeQL database.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0404237Z             "description" : "A value indicating whether Go vendor directories should be included in the CodeQL database. The default is 'false'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0405115Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0405513Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0405955Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0406264Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0406572Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0407135Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0407477Z     "csv" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0407768Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0408220Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/csv"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0408933Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0409224Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0409521Z     "yaml" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0409859Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0410300Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/yaml"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0410838Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0411142Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0411439Z     "ruby" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0411736Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0412135Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/ruby",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0412660Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0413048Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0413423Z             "title" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0413956Z             "description" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0414428Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0414792Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0415172Z               "compression" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0415855Z                 "title" : "Controls compression for the TRAP files written by the extractor.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0417331Z                 "description" : "This option is only intended for use in debugging the extractor. Accepted values are 'gzip' (the default, to write gzip-compressed TRAP) 'zstd' (to write Zstandard-compressed TRAP) and 'none' (to write uncompressed TRAP).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0418815Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0419228Z                 "pattern" : "^(none|gzip|zstd)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0419664Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0420021Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0420368Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0420593Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0420821Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0421032Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0421265Z     "swift" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0421498Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0421858Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/swift"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0422304Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0422462Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0422614Z     "html" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0422771Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0423011Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/html"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0423541Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0423692Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0423844Z     "xml" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0424001Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0424241Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/xml"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0424532Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0424673Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0424826Z     "properties" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0424995Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0425244Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/properties"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0425538Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0425678Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0425830Z     "python" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0425993Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0426224Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/python",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0426521Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0426721Z           "logging" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0426972Z             "title" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0427247Z             "description" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0427499Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0427694Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0427881Z               "verbosity" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0428118Z                 "title" : "Python extractor logging verbosity level.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0429732Z                 "description" : "Controls the level of verbosity of the CodeQL Python extractor.\nThe supported levels are (in order of increasing verbosity):\n\n  - off\n  - errors\n  - warnings\n  - info or progress\n  - debug or progress+\n  - trace or progress++\n  - progress+++\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0431035Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0431674Z                 "pattern" : "^(off|errors|warnings|(info|progress)|(debug|progress\\+)|(trace|progress\\+\\+)|progress\\+\\+\\+)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0432308Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0432544Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0432764Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0433018Z           "python_executable_name" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0433538Z             "title" : "Controls the name of the Python executable used by the Python extractor.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0435378Z             "description" : "The Python extractor uses platform-dependent heuristics to determine the name of the Python executable to use. Specifying a value for this option overrides the name of the Python executable used by the extractor. Accepted values are py, python and python3. Use this setting with caution, the Python extractor requires Python 3 to run.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0437098Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0437421Z             "pattern" : "^(py|python|python3)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0437766Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0438000Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0438210Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0438581Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0438803Z     "csharp" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0439033Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0439426Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/csharp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0439914Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0440211Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0440516Z             "title" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0440932Z             "description" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0441294Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0441592Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0441797Z               "compression" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0442101Z                 "title" : "Controls compression for the TRAP files written by the extractor.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0442854Z                 "description" : "This option is only intended for use in debugging the extractor. Accepted values are 'brotli' (the default, to write brotli-compressed TRAP), 'gzip', and 'none' (to write uncompressed TRAP).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0443498Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0444448Z                 "pattern" : "^(none|gzip|brotli)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0444718Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0444877Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0445026Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0445181Z           "buildless" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0445461Z             "title" : "DEPRECATED - Whether to use buildless (standalone) extraction.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0447191Z             "description" : "DEPRECATED: Use `--build-mode none` instead.\nA value indicating, which type of extraction the autobuilder should perform. If 'true', then the standalone extractor will be used, otherwise tracing extraction will be performed. The default is 'false'. Note that buildless extraction will generally yield less accurate analysis results, and should only be used in cases where it is not possible to build the code (for example if it uses inaccessible dependencies).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0448693Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0448904Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0449119Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0449272Z           "logging" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0449471Z             "title" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0449740Z             "description" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0449997Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0450201Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0450394Z               "verbosity" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0450616Z                 "title" : "Extractor logging verbosity level.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0451513Z                 "description" : "Controls the level of verbosity of the extractor. The supported levels are (in order of increasing verbosity):\n  - off\n  - errors\n  - warnings\n  - info or progress\n  - debug or progress+\n  - trace or progress++\n  - progress+++\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0452252Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0452656Z                 "pattern" : "^(off|errors|warnings|(info|progress)|(debug|progress\\+)|(trace|progress\\+\\+)|progress\\+\\+\\+)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0453047Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0453203Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0453352Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0453514Z           "binlog" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0453687Z             "title" : "Binlog",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0454228Z             "description" : "[EXPERIMENTAL] The value is a path to the MsBuild binary log file that should be extracted. This option only works when `--build-mode none` is also specified.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0454770Z             "type" : "array"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0454947Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0455114Z           "buildless_dependency_dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0455451Z             "title" : "The path where buildless (standalone) extraction should keep dependencies.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0455958Z             "description" : "If set, the buildless (standalone) extractor will store dependencies in this directory.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0456406Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0456599Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0456748Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0456896Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0457044Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0457195Z     "actions" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0457352Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0457600Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/actions",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0457905Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0458115Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0458446Z             "title" : "TRAP options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0458758Z             "description" : "Options about how the extractor handles TRAP files",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0459070Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0459261Z             "visibility" : 3,
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0459448Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0459631Z               "cache" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0459826Z                 "title" : "TRAP cache options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0460140Z                 "description" : "Options about how the extractor handles its TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0460598Z                 "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0460834Z                 "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0461026Z                   "dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0461230Z                     "title" : "TRAP cache directory",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0461521Z                     "description" : "The directory of the TRAP cache to use",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0461796Z                     "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0461988Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0462158Z                   "bound" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0462360Z                     "title" : "TRAP cache bound",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0462667Z                     "description" : "A soft limit (in MB) on the size of the TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0462959Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0463165Z                     "pattern" : "[0-9]+"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0463361Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0463518Z                   "write" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0463734Z                     "title" : "TRAP cache writeable",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0464061Z                     "description" : "Whether to write to the TRAP cache as well as reading it",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0464370Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0464593Z                     "pattern" : "(true|TRUE|false|FALSE)"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0464814Z                   }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0464970Z                 }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0465122Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0465275Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0465425Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0465572Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0465715Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0465969Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0466121Z     "javascript" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0466286Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0466531Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/javascript",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0466839Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0467029Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0467204Z             "title" : "TRAP options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0467483Z             "description" : "Options about how the extractor handles TRAP files",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0467777Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0467962Z             "visibility" : 3,
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0468153Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0468521Z               "cache" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0468716Z                 "title" : "TRAP cache options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0469017Z                 "description" : "Options about how the extractor handles its TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0469318Z                 "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0469521Z                 "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0469712Z                   "dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0469904Z                     "title" : "TRAP cache directory",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0470177Z                     "description" : "The directory of the TRAP cache to use",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0470446Z                     "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0470644Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0470810Z                   "bound" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0471002Z                     "title" : "TRAP cache bound",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0471287Z                     "description" : "A soft limit (in MB) on the size of the TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0471573Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0471778Z                     "pattern" : "[0-9]+"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0471976Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0472134Z                   "write" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0472328Z                     "title" : "TRAP cache writeable",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0472656Z                     "description" : "Whether to write to the TRAP cache as well as reading it",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0472974Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0473194Z                     "pattern" : "(true|TRUE|false|FALSE)"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0473412Z                   }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0473568Z                 }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0474324Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0474478Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0474629Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0474786Z           "skip_types" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0475006Z             "title" : "Skip type extraction for TypeScript",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0475369Z             "description" : "Whether to skip the extraction of types in a TypeScript application",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0475697Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0475900Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0476100Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0476241Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0476384Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0476531Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0476678Z     "cpp" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0476828Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0477058Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/cpp",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0477345Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0477534Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0477717Z             "title" : "TRAP options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0478012Z             "description" : "Options about how the extractor handles TRAP files",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0478434Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0478623Z             "visibility" : 3,
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0478815Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0479002Z               "cache" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0479197Z                 "title" : "TRAP cache options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0479501Z                 "description" : "Options about how the extractor handles its TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0479800Z                 "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0480111Z                 "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0480304Z                   "dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0480509Z                     "title" : "TRAP cache directory",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0480791Z                     "description" : "The directory of the TRAP cache to use",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0481059Z                     "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0481252Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0481413Z                   "bound" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0481611Z                     "title" : "TRAP cache bound",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0481895Z                     "description" : "A soft limit (in MB) on the size of the TRAP cache",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0482181Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0482395Z                     "pattern" : "[0-9]+"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0482599Z                   },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0482774Z                   "write" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0482977Z                     "title" : "TRAP cache writeable",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0483319Z                     "description" : "Whether to write to the TRAP cache as well as reading it",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0483630Z                     "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0483853Z                     "pattern" : "(true|TRUE|false|FALSE)"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0484075Z                   }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0484229Z                 }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0484385Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0484543Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0484691Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0484896Z           "scale_timeouts" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0485187Z             "title" : "Value to scale compiler introspection timeouts with",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0486316Z             "description" : "The extractor attempts to determine what compiler the source code being extracted is compiled with. To this end the extractor makes additional calls to the compiler, some of which are expected to return within a certain fixed time (either 10s or 15s). On some systems that are under high load this time might be too short, and can be scaled up using this option.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0487339Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0487531Z             "pattern" : "[0-9]+"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0487713Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0487874Z           "log_verbosity" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0488092Z             "title" : "Verbosity of the extractor logging",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0488829Z             "description" : "Set the verbosity of the extractor logging to 'quiet' (0), 'normal' (1), 'chatty' (2), or 'noisy' (3). The default is 'normal'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0489278Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0489471Z             "pattern" : "[0-3]"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0489657Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0489826Z           "frontend_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0490051Z             "title" : "C/C++ extractor frontend options",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0490444Z             "description" : "Set additional options that should be passed to the C/C++ extractor frontend.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0490809Z             "type" : "array",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0491003Z             "visibility" : 3
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0491185Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0491331Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0491475Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0491619Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0491767Z     "rust" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0491921Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0492155Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/rust",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0492449Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0492638Z           "trap" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0492829Z             "title" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0493091Z             "description" : "Options pertaining to TRAP.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0493333Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0493524Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0493713Z               "compression" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0494004Z                 "title" : "Controls compression for the TRAP files written by the extractor.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0495027Z                 "description" : "This option is only intended for use in debugging the extractor. Accepted values are 'gzip' (to write gzip-compressed TRAP) 'zstd' (the default, to write Zstandard-compressed TRAP) and 'none' (to write uncompressed TRAP).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0495734Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0495947Z                 "pattern" : "^(none|gzip|zstd)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0496167Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0496323Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0496479Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0496639Z           "cargo_target_dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0496878Z             "title" : "Directory to use for cargo output files.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0497964Z             "description" : "This value is an optional path to use as `CARGO_TARGET_DIR` for the internal cargo commands the extractor uses. Pointing it to a persistent directory may reduce execution time of consecutive extractor runs. By default, a new scratch directory is used for each extraction, while qltests use the test's `target` directory so artifacts can be reused across runs.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0499127Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0499318Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0499481Z           "cargo_target" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0499682Z             "title" : "Target architecture",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0500145Z             "description" : "Target architecture to use for analysis, analogous to `cargo --target`. By default the host architecture is used.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0500585Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0500761Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0500929Z           "cargo_features" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0501134Z             "title" : "Cargo features to turn on",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0501937Z             "description" : "Comma-separated list of features to turn on. By default all features are enabled. If any features are specified, then only those features are enabled. The `default` feature must be explicitly specified if only default features are desired. Can be repeated.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0502706Z             "type" : "array"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0502920Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0503096Z           "cargo_cfg_overrides" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0503308Z             "title" : "Cargo cfg overrides",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0503714Z             "description" : "Comma-separated list of cfg settings to enable, or disable if prefixed with `-`. Can be repeated.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0504240Z             "type" : "array"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0504423Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0504589Z           "logging" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0504797Z             "title" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0505069Z             "description" : "Options pertaining to logging.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0505315Z             "type" : "object",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0505507Z             "properties" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0505696Z               "verbosity" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0505919Z                 "title" : "Extractor logging verbosity level.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0506715Z                 "description" : "Controls the level of verbosity of the extractor. The supported levels are (in order of increasing verbosity):\n  - off\n  - errors\n  - warnings\n  - info or progress\n  - debug or progress+\n  - trace or progress++\n  - progress+++\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0507423Z                 "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0507824Z                 "pattern" : "^(off|errors|warnings|(info|progress)|(debug|progress\\+)|(trace|progress\\+\\+)|progress\\+\\+\\+)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0508211Z               },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0508541Z               "flamegraph" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0508806Z                 "title" : "[Experimental] File path for write flame graph log",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0509534Z                 "description" : "Collect flame graph data using the `tracing-flame` crate. To render a flame graph or chart, run the `inferno-flamegraph` command. See also: https://crates.io/crates/tracing-flame\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0510271Z                 "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0510464Z               }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0510620Z             }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0510770Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0510946Z           "extract_dependencies_as_source" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0511203Z             "title" : "Extract dependencies as source code",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0511607Z             "description" : "Extract the full source code of dependencies instead of only extracting signatures.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0511986Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0512180Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0512380Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0512526Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0512671Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0512820Z     ],
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0512963Z     "java" : [
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0513112Z       {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0513341Z         "extractor_root" : "/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/java",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0513634Z         "extractor_options" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0513822Z           "exclude" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0514030Z             "title" : "A glob excluding files from analysis.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0514608Z             "description" : "A glob indicating what files to exclude from the analysis. This accepts glob patterns that are supported by Java's 'getPathMatcher' implementation.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0515136Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0515342Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0515513Z           "add_prefer_source" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0515779Z             "title" : "Whether to always prefer source files over class files.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0516656Z             "description" : "A value indicating whether source files should be preferred over class files. If set to 'true', the extraction adds '-Xprefer:source' to the javac command line. If set to 'false', the extraction uses the default javac behavior ('-Xprefer:newer'). The default is 'true'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0517446Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0517648Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0517846Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0517996Z           "buildless" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0518451Z             "title" : "Whether to use buildless (standalone) extraction (experimental).",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0519811Z             "description" : "A value indicating, which type of extraction the autobuilder should perform. If 'true', then the standalone extractor will be used, otherwise tracing extraction will be performed. The default is 'false'. Note that buildless extraction will generally yield less accurate analysis results, and should only be used in cases where it is not possible to build the code (for example if it uses inaccessible dependencies).\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0521110Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0521303Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0521507Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0521675Z           "buildless_dependency_dir" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0522008Z             "title" : "The path where buildless (standalone) extraction should keep dependencies.",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0522508Z             "description" : "If set, the buildless (standalone) extractor will store dependencies in this directory.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0522888Z             "type" : "string"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0523065Z           },
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0523231Z           "minimize_dependency_jars" : {
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0523562Z             "title" : "Whether to rewrite and minimize downloaded JAR dependencies (experimental).",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0524208Z             "description" : "If 'true', JAR dependencies downloaded during extraction will be rewritten to remove unneeded data, such as method bodies. The default is 'false'.\n",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0524735Z             "type" : "string",
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0524935Z             "pattern" : "^(false|true)$"
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0525141Z           }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0525291Z         }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0525438Z       }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0525683Z     ]
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0525832Z   }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.0525976Z }
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.1746762Z Found 1 languages that support TRAP caching
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2229419Z Looking in Actions cache for TRAP cache with key codeql-trap-1-2.27.7-actions-ad7b671347ae1aca864be3ff3796f20b9fbc8b35
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2886403Z No TRAP cache found in Actions cache for actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2887154Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2899630Z While resolving threads, found a cgroup CPUs file with 4 CPUs in /sys/fs/cgroup/cpuset.cpus.effective.
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2911378Z Writing augmented user configuration file to /home/runner/work/_temp/user-config.yaml
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2912339Z ##[group]Augmented user configuration file contents
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2929715Z query-filters:
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2930175Z   - exclude:
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2930738Z       tags: exclude-from-incremental
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2931005Z 
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2931322Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:11.2935961Z [command]/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/codeql database init --force-overwrite --db-cluster /home/runner/work/_temp/codeql_databases --source-root=/home/runner/work/dt-spike-1/dt-spike-1 --no-calculate-baseline --extractor-include-aliases --language=actions --codescanning-config=/home/runner/work/_temp/user-config.yaml --build-mode=none
+analyze	UNKNOWN STEP	2026-12-20T18:47:12.4085669Z Package install location: /home/runner/.codeql/packages
+analyze	UNKNOWN STEP	2026-12-20T18:47:12.4089498Z Nothing downloaded.
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.5080264Z Resolving extractor actions.
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.5117038Z Successfully loaded extractor GitHub Actions (actions) from /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/actions.
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.5343060Z Created skeleton CodeQL database at /home/runner/work/_temp/codeql_databases/actions. This in-progress database is ready to be populated by an extractor.
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8161289Z ##[group]Run github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8161626Z with:
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8161801Z   category: /language:actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8162004Z   output: ../results
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8162179Z   upload: always
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8162355Z   skip-queries: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8162590Z   checkout_path: /home/runner/work/dt-spike-1/dt-spike-1
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8162853Z   upload-database: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8163041Z   wait-for-processing: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8165017Z   token: ***
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8165185Z   matrix: null
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8165363Z   expect-error: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8165559Z env:
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8165781Z   CODEQL_ACTION_JOB_RUN_UUID: b2a19c41-d422-4d76-8fd4-7c2689ae4a70
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8166074Z   CODEQL_ACTION_FEATURE_MULTI_LANGUAGE: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8166313Z   CODEQL_ACTION_FEATURE_SANDWICH: false
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8166577Z   CODEQL_ACTION_FEATURE_SARIF_COMBINE: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8166812Z   CODEQL_ACTION_FEATURE_WILL_UPLOAD: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8167036Z   CODEQL_ACTION_VERSION: 4.39.7
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8167244Z   CODEQL_ACTION_INIT_HAS_RUN: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8167502Z   CODEQL_ACTION_ANALYSIS_KEY: .github/workflows/codeql.yml:analyze
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8167797Z   CODEQL_WORKFLOW_STARTED_AT: 2026-12-20T18:47:06.563Z
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8168047Z   CODEQL_ACTION_HAS_SET_UP_CODEQL: true
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8168391Z   CODEQL_RAM: 14569
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8168570Z   CODEQL_THREADS: 4
+analyze	UNKNOWN STEP	2026-12-20T18:47:13.8168738Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:14.0594811Z Existing job run UUID is b2a19c41-d422-4d76-8fd4-7c2689ae4a70.
+analyze	UNKNOWN STEP	2026-12-20T18:47:14.2895470Z While resolving threads, found a cgroup CPUs file with 4 CPUs in /sys/fs/cgroup/cpuset.cpus.effective.
+analyze	UNKNOWN STEP	2026-12-20T18:47:14.3023867Z ##[group]Generating diff range extension pack
+analyze	UNKNOWN STEP	2026-12-20T18:47:14.3053112Z Successfully created diff range extension pack at /home/runner/work/_temp/pr-diff-range.
+analyze	UNKNOWN STEP	2026-12-20T18:47:14.3054277Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:14.3105413Z ##[group]Extracting actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:14.3109164Z [command]/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/codeql database trace-command --use-build-mode --working-dir /home/runner/work/dt-spike-1/dt-spike-1 /home/runner/work/_temp/codeql_databases/actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:15.0297009Z Running command in /home/runner/work/dt-spike-1/dt-spike-1: [/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/actions/tools/autobuild.sh]
+analyze	UNKNOWN STEP	2026-12-20T18:47:15.0435399Z [2026-12-20 18:47:15] [build-stdout] LGTM_INDEX_FILTERS not set. Using the default filters, and passing through to the JavaScript extractor.
+analyze	UNKNOWN STEP	2026-12-20T18:47:15.8000924Z [2026-12-20 18:47:15] [build-stdout] Found JavaScript extractor at '/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/javascript'.
+analyze	UNKNOWN STEP	2026-12-20T18:47:15.8009809Z [2026-12-20 18:47:15] [build-stdout] Running JavaScript autobuilder at '/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/javascript/tools/autobuild.sh'.
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.4872663Z [2026-12-20 18:47:16] [build-stdout] Parallel extraction with 4 threads.
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.5202762Z [2026-12-20 18:47:16] [build-stdout] Extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/ci-a.yml
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.5206515Z [2026-12-20 18:47:16] [build-stdout] Extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/ci-b.yml
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.5207477Z [2026-12-20 18:47:16] [build-stdout] Extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/codeql.yml
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.5212462Z [2026-12-20 18:47:16] [build-stdout] Extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/probe-environment.yml
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7134874Z [2026-12-20 18:47:16] [build-stdout] Done extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/probe-environment.yml (184 ms)
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7164146Z [2026-12-20 18:47:16] [build-stdout] Done extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/codeql.yml (187 ms)
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7179407Z [2026-12-20 18:47:16] [build-stdout] Done extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/ci-b.yml (186 ms)
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7180595Z [2026-12-20 18:47:16] [build-stdout] Extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/probe.yml
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7199088Z [2026-12-20 18:47:16] [build-stdout] Extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/runtime-local.yml
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7201573Z [2026-12-20 18:47:16] [build-stdout] Extracting /home/runner/work/dt-spike-1/dt-spike-1/action.yml
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7228620Z [2026-12-20 18:47:16] [build-stdout] Done extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/ci-a.yml (190 ms)
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7229813Z [2026-12-20 18:47:16] [build-stdout] Done extracting /home/runner/work/dt-spike-1/dt-spike-1/action.yml (6 ms)
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7230934Z [2026-12-20 18:47:16] [build-stdout] Done extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/runtime-local.yml (7 ms)
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7368242Z [2026-12-20 18:47:16] [build-stdout] Done extracting /home/runner/work/dt-spike-1/dt-spike-1/.github/workflows/probe.yml (27 ms)
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7582298Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7587686Z ##[group]Finalizing actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:16.7589425Z [command]/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/codeql database finalize --finalize-dataset --threads=4 --ram=14569 /home/runner/work/_temp/codeql_databases/actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:17.4253592Z Running TRAP import for CodeQL database at /home/runner/work/_temp/codeql_databases/actions...
+analyze	UNKNOWN STEP	2026-12-20T18:47:18.2554735Z Importing TRAP files
+analyze	UNKNOWN STEP	2026-12-20T18:47:18.5511838Z Merging relations
+analyze	UNKNOWN STEP	2026-12-20T18:47:18.6902073Z Finished writing database (relations: 11.60 KiB; string pool: 2.05 MiB).
+analyze	UNKNOWN STEP	2026-12-20T18:47:18.7139554Z TRAP import complete (1.3s).
+analyze	UNKNOWN STEP	2026-12-20T18:47:18.8667000Z Finished zipping source archive (8.68 KiB).
+analyze	UNKNOWN STEP	2026-12-20T18:47:18.8791185Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:18.8804901Z ##[group]Running queries for actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:18.8806483Z [command]/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/codeql database run-queries --ram=14569 --threads=4 --expect-discarded-cache --additional-packs=/home/runner/work/_temp/pr-diff-range --extension-packs=codeql-action/pr-diff-range /home/runner/work/_temp/codeql_databases/actions --min-disk-free=1024 -v
+analyze	UNKNOWN STEP	2026-12-20T18:47:19.5357746Z Writing logs to /home/runner/work/_temp/codeql_databases/actions/log/database-run-queries-20261220.184719.533.log.
+analyze	UNKNOWN STEP	2026-12-20T18:47:20.1629819Z Writing logs to /home/runner/work/_temp/codeql_databases/actions/log/execute-queries-20261220.184720.159.log.
+analyze	UNKNOWN STEP	2026-12-20T18:47:20.3689470Z Recording pack reference codeql/actions-queries at /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41.
+analyze	UNKNOWN STEP	2026-12-20T18:47:20.5324069Z Resolving data extensions.
+analyze	UNKNOWN STEP	2026-12-20T18:47:21.6969490Z Finished resolving data extensions.
+analyze	UNKNOWN STEP	2026-12-20T18:47:21.7654469Z Merging data extensions.
+analyze	UNKNOWN STEP	2026-12-20T18:47:21.7748474Z Finished merging data extensions.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.6006042Z [1/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-349/CachePoisoningViaCodeInjection.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.6074550Z [2/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-367/UntrustedCheckoutTOCTOUCritical.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.6106189Z [3/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-349/CachePoisoningViaPoisonableStep.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.6116759Z [4/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-349/CachePoisoningViaDirectCache.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.7210073Z [5/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-094/CodeInjectionCritical.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.7425146Z [6/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-367/UntrustedCheckoutTOCTOUHigh.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.7895657Z [7/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-829/UntrustedCheckoutHigh.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.7961928Z [8/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-285/ImproperAccessControl.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.8069918Z [9/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-1395/UseOfKnownVulnerableAction.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.8749945Z [10/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-829/ArtifactPoisoningCritical.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.8999946Z [11/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-312/ExcessiveSecretsExposure.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.9059369Z [12/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-829/UntrustedCheckoutCritical.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.9285499Z [13/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-312/UnmaskedSecretExposure.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.9312974Z [14/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-312/SecretsInArtifacts.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.9376002Z [15/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Diagnostics/SuccessfullyExtractedFiles.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:22.9461694Z [16/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-275/MissingActionsPermissions.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.0059775Z [17/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-077/EnvPathInjectionCritical.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.0077596Z [18/18] Loaded /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-077/EnvVarInjectionCritical.qlx.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.2309820Z Starting evaluation of codeql/actions-queries/Diagnostics/SuccessfullyExtractedFiles.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.2332379Z Starting evaluation of codeql/actions-queries/Security/CWE-077/EnvPathInjectionCritical.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.2359108Z Starting evaluation of codeql/actions-queries/Security/CWE-077/EnvVarInjectionCritical.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.3329540Z Starting evaluation of codeql/actions-queries/Security/CWE-094/CodeInjectionCritical.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.3522759Z Starting evaluation of codeql/actions-queries/Security/CWE-1395/UseOfKnownVulnerableAction.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.4479702Z [1/18 eval 210ms] Evaluation done; writing results to codeql/actions-queries/Diagnostics/SuccessfullyExtractedFiles.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.6310207Z Starting evaluation of codeql/actions-queries/Security/CWE-275/MissingActionsPermissions.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.6353672Z Starting evaluation of codeql/actions-queries/Security/CWE-285/ImproperAccessControl.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:23.6447837Z Starting evaluation of codeql/actions-queries/Security/CWE-312/ExcessiveSecretsExposure.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.1870393Z [2/18 eval 552ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-312/ExcessiveSecretsExposure.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.3181752Z [3/18 eval 966ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-1395/UseOfKnownVulnerableAction.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6009811Z [4/18 eval 972ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-275/MissingActionsPermissions.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6114188Z Starting evaluation of codeql/actions-queries/Security/CWE-312/SecretsInArtifacts.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6141360Z Starting evaluation of codeql/actions-queries/Security/CWE-312/UnmaskedSecretExposure.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6216732Z Starting evaluation of codeql/actions-queries/Security/CWE-349/CachePoisoningViaCodeInjection.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6255350Z Starting evaluation of codeql/actions-queries/Security/CWE-349/CachePoisoningViaDirectCache.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6289617Z [5/18 eval 9ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-312/UnmaskedSecretExposure.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6290675Z [6/18 eval 11ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-312/SecretsInArtifacts.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6407816Z Starting evaluation of codeql/actions-queries/Security/CWE-349/CachePoisoningViaPoisonableStep.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6529142Z Starting evaluation of codeql/actions-queries/Security/CWE-367/UntrustedCheckoutTOCTOUCritical.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.6579675Z [7/18 eval 33ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-349/CachePoisoningViaDirectCache.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.7139625Z Starting evaluation of codeql/actions-queries/Security/CWE-367/UntrustedCheckoutTOCTOUHigh.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.7321002Z Starting evaluation of codeql/actions-queries/Security/CWE-829/ArtifactPoisoningCritical.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.7350983Z Starting evaluation of codeql/actions-queries/Security/CWE-829/UntrustedCheckoutCritical.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.7432323Z Starting evaluation of codeql/actions-queries/Security/CWE-829/UntrustedCheckoutHigh.ql.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.8582829Z [8/18 eval 115ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-829/UntrustedCheckoutHigh.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.8650581Z [9/18 eval 210ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-367/UntrustedCheckoutTOCTOUCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.8652057Z [10/18 eval 150ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-367/UntrustedCheckoutTOCTOUHigh.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.8679364Z [11/18 eval 1.2s] Evaluation done; writing results to codeql/actions-queries/Security/CWE-285/ImproperAccessControl.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.9479840Z [12/18 eval 213ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-829/UntrustedCheckoutCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.9569476Z [13/18 eval 1.7s] Evaluation done; writing results to codeql/actions-queries/Security/CWE-077/EnvPathInjectionCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.9679559Z [14/18 eval 1.6s] Evaluation done; writing results to codeql/actions-queries/Security/CWE-094/CodeInjectionCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.9709450Z [15/18 eval 349ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-349/CachePoisoningViaCodeInjection.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.9869633Z [16/18 eval 1.8s] Evaluation done; writing results to codeql/actions-queries/Security/CWE-077/EnvVarInjectionCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:24.9959631Z [17/18 eval 347ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-349/CachePoisoningViaPoisonableStep.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:25.0019053Z [18/18 eval 272ms] Evaluation done; writing results to codeql/actions-queries/Security/CWE-829/ArtifactPoisoningCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:25.0023038Z Shutting down query evaluator.
+analyze	UNKNOWN STEP	2026-12-20T18:47:25.0838233Z Interpreting code scanning results for actions
+analyze	UNKNOWN STEP	2026-12-20T18:47:25.6970860Z Writing logs to /home/runner/work/_temp/codeql_databases/actions/log/database-interpret-results-20261220.184725.694.log.
+analyze	UNKNOWN STEP	2026-12-20T18:47:25.8235879Z Recording pack reference codeql/actions-queries at /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41.
+analyze	UNKNOWN STEP	2026-12-20T18:47:25.8527254Z Resolving extensions
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.2460980Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-349/CachePoisoningViaDirectCache.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.2687796Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-349/CachePoisoningViaDirectCache.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.2850029Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-349/CachePoisoningViaCodeInjection.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.2935574Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-349/CachePoisoningViaCodeInjection.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.2960082Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-349/CachePoisoningViaPoisonableStep.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3029871Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-349/CachePoisoningViaPoisonableStep.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3048694Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-367/UntrustedCheckoutTOCTOUCritical.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3119724Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-367/UntrustedCheckoutTOCTOUCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3121400Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-367/UntrustedCheckoutTOCTOUHigh.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3179560Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-367/UntrustedCheckoutTOCTOUHigh.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3195669Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-094/CodeInjectionCritical.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3245551Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-094/CodeInjectionCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3253403Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-285/ImproperAccessControl.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3319566Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-285/ImproperAccessControl.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3322629Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-829/UntrustedCheckoutHigh.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3381251Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-829/UntrustedCheckoutHigh.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3387458Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-829/ArtifactPoisoningCritical.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3511210Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-829/ArtifactPoisoningCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3534582Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-829/UntrustedCheckoutCritical.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3581015Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-829/UntrustedCheckoutCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3609783Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-1395/UseOfKnownVulnerableAction.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3643931Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-1395/UseOfKnownVulnerableAction.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3669629Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-077/EnvVarInjectionCritical.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3730921Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-077/EnvVarInjectionCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3732585Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-077/EnvPathInjectionCritical.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3770941Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-077/EnvPathInjectionCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3779895Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-312/ExcessiveSecretsExposure.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3855637Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-312/ExcessiveSecretsExposure.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3862779Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-312/SecretsInArtifacts.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3899554Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-312/SecretsInArtifacts.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3905307Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-312/UnmaskedSecretExposure.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3961416Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-312/UnmaskedSecretExposure.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.3969482Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Security/CWE-275/MissingActionsPermissions.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.4019448Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-275/MissingActionsPermissions.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.4029406Z Interpreting /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/qlpacks/codeql/actions-queries/0.6.41/Diagnostics/SuccessfullyExtractedFiles.ql...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.4076396Z  ... found results file at /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Diagnostics/SuccessfullyExtractedFiles.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5262714Z Interpreted pathproblem query "Cache Poisoning via caching of untrusted files" (actions/cache-poisoning/direct-cache) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-349/CachePoisoningViaDirectCache.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5270938Z Interpreted pathproblem query "Cache Poisoning via code injection" (actions/cache-poisoning/code-injection) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-349/CachePoisoningViaCodeInjection.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5307251Z Interpreted pathproblem query "Cache Poisoning via execution of untrusted code" (actions/cache-poisoning/poisonable-step) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-349/CachePoisoningViaPoisonableStep.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5310915Z Interpreted pathproblem query "Untrusted Checkout TOCTOU" (actions/untrusted-checkout-toctou/critical) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-367/UntrustedCheckoutTOCTOUCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5313440Z Interpreted problem query "Untrusted Checkout TOCTOU" (actions/untrusted-checkout-toctou/high) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-367/UntrustedCheckoutTOCTOUHigh.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5315678Z Interpreted pathproblem query "Code injection" (actions/code-injection/critical) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-094/CodeInjectionCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5317683Z Interpreted problem query "Improper Access Control" (actions/improper-access-control) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-285/ImproperAccessControl.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5319984Z Interpreted problem query "Checkout of untrusted code in a privileged context" (actions/untrusted-checkout/high) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-829/UntrustedCheckoutHigh.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5323292Z Interpreted pathproblem query "Artifact poisoning" (actions/artifact-poisoning/critical) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-829/ArtifactPoisoningCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5325711Z Interpreted pathproblem query "Checkout of untrusted code in a privileged context" (actions/untrusted-checkout/critical) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-829/UntrustedCheckoutCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5328100Z Interpreted problem query "Use of a known vulnerable action" (actions/vulnerable-action) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-1395/UseOfKnownVulnerableAction.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5330788Z Interpreted pathproblem query "Environment variable built from user-controlled sources" (actions/envvar-injection/critical) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-077/EnvVarInjectionCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5333339Z Interpreted pathproblem query "PATH environment variable built from user-controlled sources" (actions/envpath-injection/critical) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-077/EnvPathInjectionCritical.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5335803Z Interpreted problem query "Excessive Secrets Exposure" (actions/excessive-secrets-exposure) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-312/ExcessiveSecretsExposure.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5338191Z Interpreted problem query "Storage of sensitive information in GitHub Actions artifact" (actions/secrets-in-artifacts) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-312/SecretsInArtifacts.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5340665Z Interpreted problem query "Unmasked Secret Exposure" (actions/unmasked-secret-exposure) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-312/UnmaskedSecretExposure.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5342963Z Interpreted problem query "Workflow does not contain permissions" (actions/missing-workflow-permissions) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Security/CWE-275/MissingActionsPermissions.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5345406Z Interpreted diagnostic query "Extracted files" (actions/diagnostics/successfully-extracted-files) at path /home/runner/work/_temp/codeql_databases/actions/results/codeql/actions-queries/Diagnostics/SuccessfullyExtractedFiles.bqrs.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5347021Z Reading source archive /home/runner/work/_temp/codeql_databases/actions/src.zip
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.5935932Z Interpreting diagnostic messages...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.6129216Z Found 1 raw diagnostic messages.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.6221816Z Processed diagnostic messages (removed 0 due to limits, created 0 summary diagnostics for status page).
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.6232408Z Interpreted diagnostic messages (28ms).
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.7710267Z Exporting results to SARIF...
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.9301101Z Exported results to SARIF (160ms).
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.9568156Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.9568804Z To speed up pull request analysis, file coverage information is only enabled when analyzing the default branch and protected branches.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.9577401Z Post-processing sarif files: ["/home/runner/work/dt-spike-1/results/actions.sarif"]
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.9592177Z Adding fingerprints to SARIF file. See https://docs.github.com/en/code-security/reference/code-scanning/sarif-support-for-code-scanning#data-for-preventing-duplicated-alerts for more information.
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.9593780Z ##[group]Uploading code scanning results
+analyze	UNKNOWN STEP	2026-12-20T18:47:26.9753231Z Uploading results
+analyze	UNKNOWN STEP	2026-12-20T18:47:27.5270712Z Successfully uploaded results
+analyze	UNKNOWN STEP	2026-12-20T18:47:27.5271250Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:27.5375915Z ##[group]Waiting for processing to finish
+analyze	UNKNOWN STEP	2026-12-20T18:47:32.7174400Z Analysis upload status is complete.
+analyze	UNKNOWN STEP	2026-12-20T18:47:32.7175125Z ##[endgroup]
+analyze	UNKNOWN STEP	2026-12-20T18:47:32.9361917Z Post job cleanup.
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.1989915Z Post job cleanup.
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.4550054Z Existing job run UUID is b2a19c41-d422-4d76-8fd4-7c2689ae4a70.
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.4656375Z CodeQL job status was success.
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.4704274Z Sending status report for init-post step.
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.7141487Z Status report sent for init-post step.
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.7613868Z Post job cleanup.
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8333684Z [command]/usr/bin/git version
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8372055Z git version 2.56.1
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8403785Z Temporarily overriding HOME='/home/runner/work/_temp/80e0d562-e2c2-4bbc-8197-0693ba1ec056' before making global git config changes
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8405303Z Adding repository directory to the temporary git global config as a safe directory
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8408241Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dt-spike-1/dt-spike-1
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8439975Z Removing SSH command configuration
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8445916Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8479607Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8748250Z Removing HTTP extra header
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8749158Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.8791605Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.9052226Z Removing includeIf entries pointing to credentials config files
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.9060923Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.9096295Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+analyze	UNKNOWN STEP	2026-12-20T18:47:33.9477358Z Cleaning up orphan processes

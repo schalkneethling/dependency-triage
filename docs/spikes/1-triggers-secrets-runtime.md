@@ -1,16 +1,16 @@
 # Spike #1: triggers, secrets, tokens, and a root `node24` action runtime
 
-Status on 2026-12-16: the runtime question is settled locally as far as a machine without GitHub can settle it. Every trigger, secret, and token question still needs the owner's live run in a scratch repository, and this document marks each of those results as not yet known.
+Status on 2026-12-20: the live run in `schalkneethling/dt-spike-1` and `dt-spike-1-consumer` settled every question except the scheduled runs. None of the three hourly schedules fired in the 2 hours and 20 minutes the repositories were watched (six due slots, zero `schedule` runs, with GitHub's status page reporting Actions as operational), so every `schedule` result below is still a prediction from the docs. The saved run logs and job files in `spikes/1/recorded/runs/` have the commit author's email address replaced with `<author-email>`; nothing else in them was changed.
 
 Since the owner's decision on 2026-12-16, the spike also records the GitHub OpenID Connect (OIDC) token each run can request, because the Action now reaches Anthropic through Workload Identity Federation (WIF) with no Anthropic API key anywhere. In WIF, a workflow exchanges a GitHub-signed token for a short-lived Anthropic access token, and an Anthropic federation rule decides which tokens it accepts by matching their claims. The claims this spike records are the input to that rule.
 
-## Answer to the primary review question, as far as local work settles it
+## Answer to the primary review question
 
-**The runtime half holds locally.** `vp pack` (Vite+ 1.11.0) builds `src/main.ts` and `src/core/probe.ts` into one 710-byte ESM file whose only imports are `node:fs`, `node:path`, and `node:url`. That file runs with Node.js 24.24.0 and Node.js 26.15.1 from a folder that holds nothing but `action.yml` and `dist/index.js`. Whether GitHub's runner runs it the same way as `./` and as `<owner>/<repo>@<sha>` is not yet known: owner steps 5 and 12.
+**The runtime half holds locally.** `vp pack` (Vite+ 1.11.0) builds `src/main.ts` and `src/core/probe.ts` into one 710-byte ESM file whose only imports are `node:fs`, `node:path`, and `node:url`. That file runs with Node.js 24.24.0 and Node.js 26.15.1 from a folder that holds nothing but `action.yml` and `dist/index.js`, and GitHub's runner ran it with Node.js 24.22.1 both as `./` and as `schalkneethling/dt-spike-1@<sha>` from another repository, with no `node_modules` beside it.
 
-**The trigger half is not yet known.** The saved docs predict the design will hold, but each prediction needs a live run:
+**The trigger half holds on GitHub, except that `schedule` was not observed.** The docs' predictions, with what the live run showed:
 
-- `workflow_run` is not on the list of events that Dependabot restrictions apply to, so a `workflow_run` run should read the Actions secret store and honor its own `permissions:` block ([Dependabot on Actions reference][dependabot-on-actions]).
+- `workflow_run` is not on the list of events that Dependabot restrictions apply to, so a `workflow_run` run should read the Actions secret store and honor its own `permissions:` block ([Dependabot on Actions reference][dependabot-on-actions]). Confirmed: every `workflow_run` run read the Actions store, including the three started by CI A finishing on Dependabot's pull request, and each one commented with `pull-requests: write`.
 - `check_run` was predicted not to fire, because the events reference says it does not trigger workflows when "the check suite's head SHA is associated with GitHub Actions", and every Dependabot pull request head in a repository with CI has Actions runs ([events reference][events]). The live run disproved this for check runs from other apps: see [`check_run` from an external check run](#check_run-from-an-external-check-run).
 - A `workflow_run` run fires once per completed workflow it names ([events reference][events]). The review must therefore read the head commit's check runs and statuses itself and act only when all of them are complete. The probe records what each run sees at that moment.
 - A `schedule` run reads its workflow from the default branch only ([events reference][events]), which suits it as the safety-net sweep (the scheduled pass that reviews any pull request the event-driven runs missed).
@@ -74,31 +74,57 @@ The earlier plan registered a throwaway GitHub App to create one check run, beca
 
 ### `status` from a commit status posted by hand
 
-Not run: owner step 9. The payload field that holds the commit SHA is `sha` ("The Commit SHA", OpenAPI webhook `status`), and the probe prints it alongside `state`, `context`, and `branches[].name`. Whether a `status` workflow starts on a Dependabot head is not yet known.
+**Met on GitHub.** A `success` status with context `dt-spike/external-status`, posted by hand on Dependabot's head commit `342c5e5`, started Probe run 50664882066 on `main`. The payload's `sha` ("The Commit SHA", OpenAPI webhook `status`) was `342c5e54c9a21be5d54459087dc42fd93e80e640`, and `branches[].name` listed `dependabot/github_actions/actions/checkout-7.0.1`, so the review can find the pull request from a `status` event without another call.
 
 ### Which secret store each trigger reads
 
-Not run: owner steps 2, 6, 8, and 11. Each run prints `PROBE store=actions`, `dependabot`, `environment`, or `none (empty value)`, never the value. CI A's `pull_request` run on the Dependabot pull request is the control: it should print `dependabot`, because "Secrets are not available to workflows triggered by Dependabot events" except Dependabot secrets ([using secrets][use-secrets]). The docs predict `actions` for `workflow_run`, `schedule`, and `workflow_dispatch`; the recommended single store will follow from the recorded results.
+**Met on GitHub, except `schedule`.** Each run prints `PROBE store=actions`, `dependabot`, `environment`, or `none (empty value)`, never the value. The control behaved as the docs say: CI A's `pull_request` runs on Dependabot's pull request read the Dependabot store, because "Secrets are not available to workflows triggered by Dependabot events" except Dependabot secrets ([using secrets][use-secrets]).
+
+| Trigger | Runs | Store read |
+| --- | --- | --- |
+| `pull_request` from Dependabot (CI A: first run, owner's re-run as attempt 2, run after the rebase) | 3 | `dependabot` |
+| `workflow_run` (Probe), including the 3 started by those CI A runs | 19 | `actions` |
+| `check_run` (Probe) | 13 | `actions` |
+| `status` (Probe) | 1 | `actions` |
+| `workflow_dispatch` (Probe) | 1 | `actions` |
+| `push` to `main` (CI A) | 4 | `actions` |
+| `schedule` | 0 | not observed |
+
+The owner's re-run kept the Dependabot store even though `triggering_actor` was the owner, so a human re-run does not move a Dependabot run into the Actions store. Because the review runs only on `workflow_run`, `status`, `check_run`, `schedule`, and `workflow_dispatch`, every trigger it uses read the Actions store, which makes the Actions store the single recommended home for the Action's configuration. The Dependabot store would only matter for a `pull_request` trigger, which the design does not use.
 
 ### A default-branch-only environment
 
-Not run: owner steps 3, 8, and 11. The deployment branch rule "is matched against the `GITHUB_REF` of the workflow run" ([deployments and environments][environments]), and `GITHUB_REF` is the default branch for both `workflow_run` and `schedule` ([events reference][events]). The docs therefore predict that both runs receive the environment secret, which would take precedence over the repository secret of the same name ([secrets reference][secrets-reference]). `probe-environment.yml` tests the plain `environment:` form and the `deployment: false` form, which "use[s] an environment's secrets and variables without creating a deployment object" ([environments for jobs reusable][environment-jobs]) and which actionlint 1.7.12 accepts.
+**Met on GitHub for `workflow_run` and `workflow_dispatch`; `schedule` not observed.** In all 7 `workflow_run` runs and the 1 `workflow_dispatch` run of Probe environment, both jobs (the plain `environment:` form and the `deployment: false` form) printed `PROBE store=environment`, so the environment limited to `main` released its secret, and it took precedence over the repository secret of the same name. The deployment branch rule "is matched against the `GITHUB_REF` of the workflow run" ([deployments and environments][environments]), and `GITHUB_REF` is the default branch for both `workflow_run` and `schedule` ([events reference][events]). The docs therefore predicted that both `workflow_run` and `schedule` runs receive the environment secret, which would take precedence over the repository secret of the same name ([secrets reference][secrets-reference]). `probe-environment.yml` tests the plain `environment:` form and the `deployment: false` form, which "use[s] an environment's secrets and variables without creating a deployment object" ([environments for jobs reusable][environment-jobs]) and which actionlint 1.7.12 accepts.
 
 ### Comments with `pull-requests: write` only
 
-Not run: owner step 8. The `comment-pull-requests-write` job lists comments, creates one, and updates it, printing each status code and the `x-accepted-github-permissions` header; the `comment-pull-requests-and-issues-write` job repeats the calls with `issues: write`. Both use the endpoints `GET` and `POST /repos/{owner}/{repo}/issues/{issue_number}/comments` and `PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}` (OpenAPI operations `issues/list-comments`, `issues/create-comment`, `issues/update-comment`). Before it writes, each job reads the pull request (`GET /repos/{owner}/{repo}/pulls/{pull_number}`, OpenAPI operation `pulls/get`) and skips the comment unless `user.login` is `dependabot[bot]` and `head.repo.full_name` is this repository. The `if:` tests only the branch prefix, which any branch can carry, and the lookup by head branch matches by name, so neither establishes that Dependabot opened the pull request. The production Action needs the same check before it writes. The shell functions behind these calls pass six stub tests in `spikes/1/probe-functions.test.mjs`, including a refused create, the head-branch lookup used when `pull_requests` is empty, and a call without a token.
+**Met on GitHub.** In the three Probe runs that CI A's completions on Dependabot's pull request started (50664765675, 50665038017, 50665268585), both jobs read the pull request, listed its comments (200), created one (201), and updated it (200). The `x-accepted-github-permissions` header on the create and update calls was `issues=write; pull_requests=write`, which means either permission is enough, so the production Action needs `pull-requests: write` and not `issues: write`.
+
+The `comment-pull-requests-write` job lists comments, creates one, and updates it, printing each status code and the `x-accepted-github-permissions` header; the `comment-pull-requests-and-issues-write` job repeats the calls with `issues: write`. Both use the endpoints `GET` and `POST /repos/{owner}/{repo}/issues/{issue_number}/comments` and `PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}` (OpenAPI operations `issues/list-comments`, `issues/create-comment`, `issues/update-comment`). Before it writes, each job reads the pull request (`GET /repos/{owner}/{repo}/pulls/{pull_number}`, OpenAPI operation `pulls/get`) and skips the comment unless `user.login` is `dependabot[bot]` and `head.repo.full_name` is this repository. The `if:` tests only the branch prefix, which any branch can carry, and the lookup by head branch matches by name, so neither establishes that Dependabot opened the pull request. The production Action needs the same check before it writes. The shell functions behind these calls pass six stub tests in `spikes/1/probe-functions.test.mjs`, including a refused create, the head-branch lookup used when `pull_requests` is empty, and a call without a token.
 
 ### `workflow_run` payloads for a first run, a human re-run, and a rebase
 
-Not run: owner steps 8, 10, and 11. The probe prints `pull_requests`, `actor.login`, `triggering_actor.login`, `head_sha`, `head_branch`, `event`, and `run_attempt` for each run, plus the full payload in a collapsed log group. The `dependabot-gate` job carries the prefilter exactly as the issue states it, so whether that job ran or was skipped is the evidence that the prefilter selected exactly the Dependabot runs.
+**Met on GitHub.** The three CI A completions on Dependabot's pull request #1 produced these `workflow_run` payloads:
+
+| Probe run | Case | `run_attempt` | `actor` | `triggering_actor` | `head_sha` | `pull_requests` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 50664765675 | First run | 1 | `dependabot[bot]` | `dependabot[bot]` | `342c5e5` | #1 |
+| 50665038017 | Owner's re-run | 2 | `dependabot[bot]` | `schalkneethling` | `342c5e5` | #1 |
+| 50665268585 | After `@dependabot rebase` | 1 | `dependabot[bot]` | `dependabot[bot]` | `1ff656f` | #1 |
+
+In all three, `event` was `pull_request` and `head_branch` was `dependabot/github_actions/actions/checkout-7.0.1`, and `pull_requests` was filled in, so the head-branch lookup the probe carries as a fallback was not needed. A re-run keeps `actor`, `event`, and `head_branch` and changes only `triggering_actor`. The prefilter tests `head_branch` and `event`, so it still matches re-runs, and any code that identifies Dependabot by actor must test `actor`, not `triggering_actor`.
+
+The probe prints `pull_requests`, `actor.login`, `triggering_actor.login`, `head_sha`, `head_branch`, `event`, and `run_attempt` for each run, plus the full payload in a collapsed log group. The `dependabot-gate` job carries the prefilter exactly as the issue states it, so whether that job ran or was skipped is the evidence that the prefilter selected exactly the Dependabot runs.
 
 ### The prefilter excludes CodeQL runs on `main`
 
-Not run: owner steps 5 and 11. A CodeQL push to `main` has `head_branch: main` and `event: push`, and a scheduled CodeQL run has `event: schedule`, so the expression should be false for both. The `Prefilter result` step prints the evaluated value, and `dependabot-gate` shows skipped for both.
+**Met on GitHub for pushes; scheduled CodeQL runs not observed.** The `dependabot-gate` job ran in exactly 7 of 34 Probe runs, and those were the 7 that observed a Dependabot `pull_request` run: CI A three times, CI B twice, and CodeQL twice. It was skipped for the 4 CodeQL pushes to `main`, the CI A and CI B pushes, and every `check_run`, `status`, and `workflow_dispatch` run.
+
+A CodeQL push to `main` has `head_branch: main` and `event: push`, and a scheduled CodeQL run has `event: schedule`, so the expression should be false for both. The `Prefilter result` step prints the evaluated value, and `dependabot-gate` shows skipped for both.
 
 ### The `vp pack` bundle as a root `node24` action
 
-**Met locally for the build and the bare-folder run.** Not run on GitHub: owner steps 5 and 12.
+**Met locally and on GitHub.** Runtime local (run 50664536629 and three later pushes) ran the action as `./` and printed `node=v24.22.1` and `node_modules next to the action=false`. Runtime remote (run 50665190771 in `dt-spike-1-consumer`) downloaded `schalkneethling/dt-spike-1@ad7b671347ae1aca864be3ff3796f20b9fbc8b35`, ran it from `/home/runner/work/_actions/schalkneethling/dt-spike-1/ad7b671…`, and printed the same two lines.
 
 The probe was scaffolded with `vp create vite:library --directory probe-lib --no-interactive --no-agent --no-editor --no-git --no-hooks --package-manager pnpm` (flags from `vp create --help`). Starting from the scaffold, the build needed these `pack` settings, each found by a failed or wrong build first:
 
@@ -141,7 +167,9 @@ The 100 check runs on that page had `status: completed` with `conclusion: succes
 
 ### `GITHUB_TOKEN` reading tauri releases
 
-Not run: owner step 5. The owner's own token can read the endpoint from here, but that token is not the scratch repository's `GITHUB_TOKEN`, so it was not substituted. The probe makes the call three ways: with the `observe` job's default token, with a `permissions: {}` token, and with no token. Each prints the status code and `x-ratelimit-limit`, which tells an installation token apart from an anonymous call.
+**Met on GitHub.** All 34 calls made with a token, the default one or the `permissions: {}` one, returned 200 with `x-ratelimit-limit: 5000`, so an empty-scope `GITHUB_TOKEN` can read another public repository's releases at the installation rate. The 34 calls without a token had `x-ratelimit-limit: 60`, and 5 of them returned 403 with the rate limit spent, because hosted runners share IP addresses. The Action must therefore always send its token, even for public data.
+
+The probe makes the call three ways: with the `observe` job's default token, with a `permissions: {}` token, and with no token. Each prints the status code and `x-ratelimit-limit`, which tells an installation token apart from an anonymous call.
 
 ### zizmor on a `workflow_run` workflow
 
@@ -158,7 +186,20 @@ The other findings are expected for the spike. `excessive-permissions` flags the
 
 ### A GitHub OIDC token on `workflow_run`, `schedule`, `workflow_dispatch`, and `status` runs
 
-Not run: owner steps 6, 8, 9, and 11. **Met against the stub** for the script that makes the request.
+**Met on GitHub, except `schedule`.** All 40 saved recordings (`spikes/1/recorded/oidc/`) show `outcome: succeeded`, an immutable `sub`, `runner_environment: github-hosted`, and a request host matching `run-actions-<n>-azure-eastus.actions.githubusercontent.com`. `repository_id` and `repository_owner_id` are JSON strings (`"1504708485"` and `"10350960"`), so the rule's `claims` matcher, which compares exact strings, can use them directly.
+
+| Trigger | Recordings | `event_name` | `ref` | `sub` context | `workflow_ref` |
+| --- | --- | --- | --- | --- | --- |
+| `workflow_run` | 19 | `workflow_run` | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
+| `check_run` | 13 | `check_run` | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
+| `status` | 1 | `status` | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
+| `workflow_dispatch` | 1 | `workflow_dispatch` | `refs/heads/main` | `ref:refs/heads/main` | `…/probe.yml@refs/heads/main` |
+| `push` (CI A) | 4 | `push` | `refs/heads/main` | `ref:refs/heads/main` | `…/ci-a.yml@refs/heads/main` |
+| `schedule` | 0 | not observed | | | |
+
+The full `sub` is `repo:schalkneethling@10350960/dt-spike-1@1504708485:ref:refs/heads/main`. A `check_run` token differs from a `workflow_run` token only in `event_name`, so the rule's `event_name` condition alone decides whether `check_run` runs may exchange a token: if the Action adds `check_run` as a trigger (a decision for #4), the condition must list it. The `actor` claim was `dependabot[bot]` in 15 of the main-branch tokens, so `actor` says nothing about which workflow asked and must not appear in the rule.
+
+The script that makes the request was first **met against the stub**:
 
 The Probe workflow's `oidc-claims` job runs on every Probe trigger with `permissions: contents: read, id-token: write`, and runs `node .github/scripts/oidc-claims.mjs --out oidc-claims.json`. The script makes one request: `GET $ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fapi.anthropic.com` with `Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN`, which is the request both GitHub's [OIDC reference][oidc] and Anthropic's [WIF with GitHub Actions][anthropic-wif-gha] page show. It encodes the audience with `encodeURIComponent`, as GitHub's own toolkit does ([`oidc-utils.ts`][toolkit-oidc]), and reads the JWT (JSON Web Token) from the response's `value` field. It then prints, and writes to `oidc-claims.json`:
 
@@ -171,7 +212,7 @@ The token never reaches the output. The script drops the signature segment witho
 
 `node --test spikes/1/oidc-claims.test.mjs` passes twelve tests against `spikes/1/stub-server.mjs`, which stands in for GitHub's token endpoint with a fake JWT. They cover the success path (one request, the request URL's own query kept, the audience decoded to `https://api.anthropic.com`), a 403 refusal with its error text, a request that throws, missing request variables with no request made, a 200 response without a token whose body is not printed, a refusal whose text tries to inject workflow commands, a refusal that echoes the request token (exit 2, no recording written), the `sub` formats, the error-text cleaning, and the guard. Every test that prints or records scans the text for the fake token, its signature, and the request token. The guard test and the injection test were each checked by removing the code they protect: each then failed.
 
-What the docs predict for the claims, to be compared with the recordings (none of this is recorded yet):
+What the docs predicted for the claims, before the run; every row except `schedule` matched the recordings:
 
 | Trigger | `event_name` | `ref` | `sub` context | `workflow_ref` |
 | --- | --- | --- | --- | --- |
@@ -184,7 +225,9 @@ The `ref` column follows from `GITHUB_REF`, which is the default branch for `wor
 
 ### A GitHub OIDC token on a Dependabot-triggered `pull_request` run
 
-Not run: owner step 8. CI A's `oidc-claims` job runs the same script with the same permissions on every CI A run, so the `pull_request` run that Dependabot's pull request starts records whether the request succeeded, with the error text if it did not. It is a separate job, so the `check` job's secret-store control is unchanged.
+**Met on GitHub: the token is issued.** Both saved recordings from CI A's `pull_request` runs on Dependabot's pull request show `outcome: succeeded`, `event_name: pull_request`, `ref: refs/pull/1/merge`, `sub` context `pull_request` (full `sub`: `repo:schalkneethling@10350960/dt-spike-1@1504708485:pull_request`), `workflow_ref` `schalkneethling/dt-spike-1/.github/workflows/ci-a.yml@refs/pull/1/merge`, and `actor: dependabot[bot]`. There are two recordings for three runs because the artifacts API keeps only the latest attempt's artifact, so the re-run replaced the first run's recording. So the README must say that `pull_request` runs can request a token, and the rule's matchers are necessary, not only defensive.
+
+CI A's `oidc-claims` job runs the same script with the same permissions on every CI A run, so the `pull_request` run that Dependabot's pull request starts records whether the request succeeded, with the error text if it did not. It is a separate job, so the `check` job's secret-store control is unchanged.
 
 The docs predict that the request can succeed. Dependabot-triggered workflows start with a read-only `GITHUB_TOKEN` ([Dependabot on Actions reference][dependabot-on-actions]), but they "can use the `permissions` key in your workflow to increase the access for the token" ([troubleshooting Dependabot on Actions][dependabot-troubleshoot]). If the token is issued, its `sub` context should be `pull_request`, its `ref` `refs/pull/<number>/merge` ([events reference][events]), and its `event_name` `pull_request`. That `event_name` is not `dynamic`: GitHub gives `dynamic` to tokens that Dependabot's own update jobs request, the jobs that compute the updates, not to workflows that its pull requests trigger ([OIDC reference][oidc]).
 
@@ -396,13 +439,8 @@ CONSUMER=dt-spike-1-consumer
 
 ## Unverified
 
-- Every result marked "not run" above, including all predictions from the docs.
-- Whether `actions/checkout` v5.0.0 and the codeql-action v4.39.7 SHAs still run on the runner image the owner gets; zizmor's online audits found no known vulnerability or impostor commit for either.
+- Every `schedule` result: which store a scheduled run reads, whether it gets the environment secret, whether the prefilter skips a scheduled CodeQL run, and its OIDC claims. None of the three hourly schedules fired between 18:54 and 21:14 UTC on 2026-12-20. GitHub warns that "the `schedule` event can be delayed during periods of high loads" and that queued jobs may be dropped ([events reference][events]).
 - `$/`, GitHub's newer self-repository syntax, which zizmor suggests instead of `./` ([workflow syntax][workflow-syntax]). The docs show only `$/path/to/action`, so the form for a root action is unknown, and actionlint 1.7.12 rejects `uses: $/`. It is worth testing for the production workflow because it needs no checkout.
-- Every OIDC prediction in the two OIDC sections, including the `sub` format, the claim types, and whether a Dependabot-triggered `pull_request` run gets a token.
-- That `ACTIONS_ID_TOKEN_REQUEST_URL` already carries a query string, so appending `&audience=` is correct. Both GitHub's and Anthropic's examples append with `&`, and the toolkit does the same, but no doc shows the URL itself.
-- That `ubuntu-latest` still ships Node.js 24 when the owner runs the spike. The runner-images readme for Ubuntu 26.04 (image 20261129.15.1, the `ubuntu-latest` label) lists Node.js 24.22.3, which the claims script needs for `fetch` and base64url decoding.
-- Whether `actions/checkout` v7.0.1 and `actions/upload-artifact` v7.0.2 run as expected on that image; zizmor's online audits found no known vulnerability or impostor commit for either SHA.
 - The scaffolded `vite.config.ts` sets `dts.generator: "tsrs"`, which is not one of the Vite+ 1.2.0 type's values (`"tsc" | "oxc" | "tsgo"`). The 1.11.0 type accepts it (`"tsc" | "oxc" | "tsgo" | "tsrs"`), which confirms the owner's explanation of 2026-12-16 that the scaffold came from a newer Vite+ than the one installed. The probe was rebuilt with 1.11.0 but still with `dts: false`, so a `tsrs` build itself was not run; the Action keeps `dts: false` because it ships no type declarations, so the setup issue (#4) settles the rest.
 
 ## Sources

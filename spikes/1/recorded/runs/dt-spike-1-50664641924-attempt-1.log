@@ -1,0 +1,36 @@
+slow-check	UNKNOWN STEP	﻿2026-12-20T18:41:22.6567326Z Current runner version: '2.338.2'
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6599754Z ##[group]Runner Image Provisioner
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6600921Z Hosted Compute Agent
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6601720Z Version: 20261207.648
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6602640Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6603707Z Build Date: 2026-12-07T12:11:09Z
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6604627Z Worker ID: {126eee2f-19b9-42b9-bc23-4948dee412ad}
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6605860Z Region: eastus2
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6606627Z Cloud: Azure
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6607379Z ##[endgroup]
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6609555Z ##[group]Operating System
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6610410Z Ubuntu
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6611089Z 26.04.1
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6611759Z LTS
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6612459Z ##[endgroup]
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6613226Z ##[group]Runner Image
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6613969Z Image: ubuntu-26.04
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6614713Z Version: 20261214.36.1
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6616411Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6618559Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6620010Z ##[endgroup]
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6621480Z ##[group]GITHUB_TOKEN Permissions
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6624309Z Metadata: read
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6625235Z ##[endgroup]
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6627834Z Secret source: Actions
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6629247Z Cache mode: write
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.6630165Z Prepare workflow directory
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.7077833Z Prepare all required actions
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.7234602Z Complete job name: slow-check
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.8182955Z ##[group]Run sleep 60
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.8183891Z ^[[36;1msleep 60^[[0m
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.8184858Z ^[[36;1mecho "CI B finished"^[[0m
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.8689566Z shell: /usr/bin/bash -e {0}
+slow-check	UNKNOWN STEP	2026-12-20T18:41:22.8690792Z ##[endgroup]
+slow-check	UNKNOWN STEP	2026-12-20T18:42:22.8889914Z CI B finished
+slow-check	UNKNOWN STEP	2026-12-20T18:42:22.9047284Z Cleaning up orphan processes
