@@ -1,0 +1,1065 @@
+{
+  "runDir": "/Users/schalkneethling/dev/opensource/dependency-triage/.claude/worktrees/issue-2-spike-snap/tests/fixtures/recorded/snap/2026-12-21T17-40-32-329Z",
+  "tokens": {
+    "attempts": 203,
+    "statuses": {
+      "200": 201,
+      "401": 1,
+      "422": 1
+    },
+    "successfulCountedRequests": 200,
+    "countedInputTokens": 115099,
+    "allSuccessfulInputTokens": 115510,
+    "outputTokens": 0,
+    "perRequest": {
+      "n": 200,
+      "min": 255,
+      "max": 2337,
+      "mean": 575.495,
+      "sd": 425.1399887391512,
+      "range": 2082
+    },
+    "costIfFree": 0,
+    "costAt004": 0.0046204,
+    "observedUsdPerMillion": null
+  },
+  "repeat": {
+    "v6.0.0-1": {
+      "noul": {
+        "breaking": {
+          "n": 20,
+          "min": 0.8374572396278381,
+          "max": 0.8374572396278381,
+          "mean": 0.8374572396278381,
+          "sd": 0,
+          "range": 0
+        },
+        "security": {
+          "n": 20,
+          "min": 0.01444804947823286,
+          "max": 0.01444804947823286,
+          "mean": 0.01444804947823286,
+          "sd": 0,
+          "range": 0
+        },
+        "touches_usage": {
+          "n": 20,
+          "min": 0.2317926585674286,
+          "max": 0.2317926585674286,
+          "mean": 0.2317926585674286,
+          "sd": 0,
+          "range": 0
+        }
+      },
+      "choice": {
+        "kind": {
+          "picks": {
+            "other": 20
+          },
+          "confidence": {
+            "n": 20,
+            "min": 0.48231975237528485,
+            "max": 0.48231975237528485,
+            "mean": 0.48231975237528485,
+            "sd": 0,
+            "range": 0
+          },
+          "topProbability": {
+            "n": 20,
+            "min": 0.6117398142814636,
+            "max": 0.6117398142814636,
+            "mean": 0.6117398142814636,
+            "sd": 0,
+            "range": 0
+          }
+        },
+        "fixed_workaround": {
+          "picks": {
+            "none": 20
+          },
+          "confidence": {
+            "n": 20,
+            "min": 0.9944627583026886,
+            "max": 0.9944627583026886,
+            "mean": 0.9944627583026886,
+            "sd": 0,
+            "range": 0
+          },
+          "topProbability": {
+            "n": 20,
+            "min": 0.9963085055351257,
+            "max": 0.9963085055351257,
+            "mean": 0.9963085055351257,
+            "sd": 0,
+            "range": 0
+          }
+        }
+      }
+    },
+    "v5.9.3-2": {
+      "noul": {
+        "breaking": {
+          "n": 20,
+          "min": 0.08608990907669067,
+          "max": 0.08608990907669067,
+          "mean": 0.08608990907669067,
+          "sd": 0,
+          "range": 0
+        },
+        "security": {
+          "n": 20,
+          "min": 0.9981706142425537,
+          "max": 0.9981706142425537,
+          "mean": 0.9981706142425537,
+          "sd": 0,
+          "range": 0
+        },
+        "touches_usage": {
+          "n": 20,
+          "min": 0.9480918645858765,
+          "max": 0.9480918645858765,
+          "mean": 0.9480918645858765,
+          "sd": 0,
+          "range": 0
+        }
+      },
+      "choice": {
+        "kind": {
+          "picks": {
+            "bug_fix": 20
+          },
+          "confidence": {
+            "n": 20,
+            "min": 0.9863463242848715,
+            "max": 0.9863463242848715,
+            "mean": 0.9863463242848715,
+            "sd": 0,
+            "range": 0
+          },
+          "topProbability": {
+            "n": 20,
+            "min": 0.9897597432136536,
+            "max": 0.9897597432136536,
+            "mean": 0.9897597432136536,
+            "sd": 0,
+            "range": 0
+          }
+        },
+        "fixed_workaround": {
+          "picks": {
+            "none": 20
+          },
+          "confidence": {
+            "n": 20,
+            "min": 0.9791001379489899,
+            "max": 0.9791001379489899,
+            "mean": 0.9791001379489899,
+            "sd": 0,
+            "range": 0
+          },
+          "topProbability": {
+            "n": 20,
+            "min": 0.9860667586326599,
+            "max": 0.9860667586326599,
+            "mean": 0.9860667586326599,
+            "sd": 0,
+            "range": 0
+          }
+        }
+      }
+    },
+    "v5.9.1-2": {
+      "noul": {
+        "breaking": {
+          "n": 20,
+          "min": 0.00025258041569031775,
+          "max": 0.00025258041569031775,
+          "mean": 0.00025258041569031775,
+          "sd": 0,
+          "range": 0
+        },
+        "security": {
+          "n": 20,
+          "min": 0.17912086844444275,
+          "max": 0.17912086844444275,
+          "mean": 0.17912086844444275,
+          "sd": 0,
+          "range": 0
+        },
+        "touches_usage": {
+          "n": 20,
+          "min": 0.9974262118339539,
+          "max": 0.9974262118339539,
+          "mean": 0.9974262118339539,
+          "sd": 0,
+          "range": 0
+        }
+      },
+      "choice": {
+        "kind": {
+          "picks": {
+            "bug_fix": 20
+          },
+          "confidence": {
+            "n": 20,
+            "min": 0.9996208349863688,
+            "max": 0.9996208349863688,
+            "mean": 0.9996208349863688,
+            "sd": 0,
+            "range": 0
+          },
+          "topProbability": {
+            "n": 20,
+            "min": 0.9997156262397766,
+            "max": 0.9997156262397766,
+            "mean": 0.9997156262397766,
+            "sd": 0,
+            "range": 0
+          }
+        },
+        "fixed_workaround": {
+          "picks": {
+            "w1": 20
+          },
+          "confidence": {
+            "n": 20,
+            "min": 0.9998079538345337,
+            "max": 0.9998079538345337,
+            "mean": 0.9998079538345337,
+            "sd": 0,
+            "range": 0
+          },
+          "topProbability": {
+            "n": 20,
+            "min": 0.9998719692230225,
+            "max": 0.9998719692230225,
+            "mean": 0.9998719692230225,
+            "sd": 0,
+            "range": 0
+          }
+        }
+      }
+    }
+  },
+  "band": {
+    "maxRange": 0,
+    "maxSd": 0,
+    "minimumWidth": 0
+  },
+  "granularity": {
+    "v6.0.0-1": {
+      "byMode": {
+        "alone": {
+          "n": 10,
+          "min": 0.010305210947990417,
+          "max": 0.010305210947990417,
+          "mean": 0.010305210947990417,
+          "sd": 0,
+          "range": 0
+        },
+        "full": {
+          "n": 10,
+          "min": 0.8374572396278381,
+          "max": 0.8374572396278381,
+          "mean": 0.8374572396278381,
+          "sd": 0,
+          "range": 0
+        },
+        "batch": {
+          "n": 10,
+          "min": 0.927699625492096,
+          "max": 0.927699625492096,
+          "mean": 0.927699625492096,
+          "sd": 0,
+          "range": 0
+        }
+      },
+      "spread": 0,
+      "differences": {
+        "fullVsAlone": 0.8271520286798477,
+        "batchVsFull": 0.09024238586425781,
+        "batchVsAlone": 0.9173944145441055
+      },
+      "moved": {
+        "fullVsAlone": true,
+        "batchVsFull": true,
+        "batchVsAlone": true
+      }
+    },
+    "v6.0.0-2": {
+      "byMode": {
+        "alone": {
+          "n": 10,
+          "min": 0.78404301404953,
+          "max": 0.78404301404953,
+          "mean": 0.78404301404953,
+          "sd": 0,
+          "range": 0
+        },
+        "full": {
+          "n": 10,
+          "min": 0.9886356592178345,
+          "max": 0.9886356592178345,
+          "mean": 0.9886356592178345,
+          "sd": 0,
+          "range": 0
+        },
+        "batch": {
+          "n": 10,
+          "min": 0.994063675403595,
+          "max": 0.994063675403595,
+          "mean": 0.994063675403595,
+          "sd": 0,
+          "range": 0
+        }
+      },
+      "spread": 0,
+      "differences": {
+        "fullVsAlone": 0.20459264516830444,
+        "batchVsFull": 0.005428016185760498,
+        "batchVsAlone": 0.21002066135406494
+      },
+      "moved": {
+        "fullVsAlone": true,
+        "batchVsFull": true,
+        "batchVsAlone": true
+      }
+    },
+    "v5.9.3-2": {
+      "byMode": {
+        "alone": {
+          "n": 10,
+          "min": 0.035672418773174286,
+          "max": 0.035672418773174286,
+          "mean": 0.035672418773174286,
+          "sd": 0,
+          "range": 0
+        },
+        "full": {
+          "n": 10,
+          "min": 0.08608990907669067,
+          "max": 0.08608990907669067,
+          "mean": 0.08608990907669067,
+          "sd": 0,
+          "range": 0
+        },
+        "batch": {
+          "n": 10,
+          "min": 0.07539058476686478,
+          "max": 0.07539058476686478,
+          "mean": 0.07539058476686478,
+          "sd": 0,
+          "range": 0
+        }
+      },
+      "spread": 0,
+      "differences": {
+        "fullVsAlone": 0.05041749030351639,
+        "batchVsFull": 0.010699324309825897,
+        "batchVsAlone": 0.03971816599369049
+      },
+      "moved": {
+        "fullVsAlone": true,
+        "batchVsFull": true,
+        "batchVsAlone": true
+      }
+    },
+    "v5.9.1-2": {
+      "byMode": {
+        "alone": {
+          "n": 10,
+          "min": 0.000601366045884788,
+          "max": 0.000601366045884788,
+          "mean": 0.000601366045884788,
+          "sd": 0,
+          "range": 0
+        },
+        "full": {
+          "n": 10,
+          "min": 0.00025258041569031775,
+          "max": 0.00025258041569031775,
+          "mean": 0.00025258041569031775,
+          "sd": 0,
+          "range": 0
+        },
+        "batch": {
+          "n": 10,
+          "min": 0.0009396662935614586,
+          "max": 0.0009396662935614586,
+          "mean": 0.0009396662935614586,
+          "sd": 0,
+          "range": 0
+        }
+      },
+      "spread": 0,
+      "differences": {
+        "fullVsAlone": 0.0003487856301944703,
+        "batchVsFull": 0.0006870858778711408,
+        "batchVsAlone": 0.00033830024767667055
+      },
+      "moved": {
+        "fullVsAlone": true,
+        "batchVsFull": true,
+        "batchVsAlone": true
+      }
+    },
+    "v6.0.3-2": {
+      "byMode": {
+        "alone": {
+          "n": 10,
+          "min": 0.0018770616734400392,
+          "max": 0.0018770616734400392,
+          "mean": 0.0018770616734400392,
+          "sd": 0,
+          "range": 0
+        },
+        "full": {
+          "n": 10,
+          "min": 0.009419950656592846,
+          "max": 0.009419950656592846,
+          "mean": 0.009419950656592846,
+          "sd": 0,
+          "range": 0
+        },
+        "batch": {
+          "n": 10,
+          "min": 0.01531145814806223,
+          "max": 0.01531145814806223,
+          "mean": 0.01531145814806223,
+          "sd": 0,
+          "range": 0
+        }
+      },
+      "spread": 0,
+      "differences": {
+        "fullVsAlone": 0.007542888983152807,
+        "batchVsFull": 0.005891507491469383,
+        "batchVsAlone": 0.01343439647462219
+      },
+      "moved": {
+        "fullVsAlone": true,
+        "batchVsFull": true,
+        "batchVsAlone": true
+      }
+    }
+  },
+  "batchingMoves": true,
+  "extraQuestionsMove": true,
+  "recommendation": "per-item requests: batching moved `breaking` by more than the repeat spread",
+  "confidence": {
+    "kind": {
+      "answers": 191,
+      "equal": 0,
+      "confidenceAbove": 0,
+      "confidenceBelow": 191,
+      "delta": {
+        "n": 191,
+        "min": -0.14199046293894452,
+        "max": -0.00009479125340783323,
+        "mean": -0.02736314168983313,
+        "sd": 0.0484673802638338,
+        "range": 0.14189567168553668
+      },
+      "choiceIsTopProbability": 191,
+      "correlation": 0.9999999999999997
+    },
+    "fixed_workaround": {
+      "answers": 191,
+      "equal": 0,
+      "confidenceAbove": 0,
+      "confidenceBelow": 191,
+      "delta": {
+        "n": 191,
+        "min": -0.24643823504447937,
+        "max": -0.00002968311309814453,
+        "mean": -0.005220499806379148,
+        "sd": 0.026804352289644288,
+        "range": 0.24640855193138123
+      },
+      "choiceIsTopProbability": 191,
+      "correlation": 0.9999999999999973
+    }
+  },
+  "noulConfidence": {
+    "answers": 623,
+    "withConfidence": 0,
+    "keysSeen": [
+      "noul",
+      "type"
+    ]
+  },
+  "twoKind": {
+    "v6.0.0-1": {
+      "labels": [
+        "new_feature",
+        "deprecation"
+      ],
+      "answers": [
+        {
+          "phase": "labelled",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "repeat",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.028520556166768074,
+            "bug_fix": 0.014981688931584358,
+            "deprecation": 0.34475797414779663,
+            "other": 0.6117398142814636
+          },
+          "confidence": 0.48231975237528485
+        },
+        {
+          "phase": "granularity",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        }
+      ]
+    }
+  },
+  "invalid": {
+    "257-questions": {
+      "status": 422,
+      "contentType": "application/json; charset=utf-8",
+      "topLevelKeys": [
+        "detail"
+      ],
+      "detailKeys": [
+        "error_type",
+        "message"
+      ],
+      "errorType": "validation_error",
+      "message": "questions: must have at most 256 questions",
+      "inputTokens": null
+    },
+    "empty-state": {
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "topLevelKeys": [
+        "answers",
+        "model",
+        "usage"
+      ],
+      "detailKeys": [],
+      "errorType": null,
+      "message": null,
+      "inputTokens": 411
+    },
+    "invalid-key": {
+      "status": 401,
+      "contentType": "application/json",
+      "topLevelKeys": [
+        "detail"
+      ],
+      "detailKeys": [
+        "error_type",
+        "message"
+      ],
+      "errorType": "authentication_error",
+      "message": "Missing API key. Provide it as `Authorization: Bearer sk-...` or the `X-API-Key` header.",
+      "inputTokens": null
+    }
+  },
+  "agreement": {
+    "kind": {
+      "answers": 30,
+      "agree": 29,
+      "misses": [
+        {
+          "itemId": "v6.0.0-1",
+          "label": [
+            "new_feature",
+            "deprecation"
+          ],
+          "predicted": "other",
+          "value": 0.48231975237528485
+        }
+      ]
+    },
+    "fixed_workaround": {
+      "answers": 30,
+      "agree": 29,
+      "misses": [
+        {
+          "itemId": "v6.0.1-6",
+          "label": "none",
+          "predicted": "w1",
+          "value": 0.2606852948665619
+        }
+      ]
+    },
+    "breaking": {
+      "answers": 30,
+      "agree": 30,
+      "misses": []
+    },
+    "security": {
+      "answers": 30,
+      "agree": 28,
+      "misses": [
+        {
+          "itemId": "v5.9.3-1",
+          "label": true,
+          "predicted": false,
+          "value": 0.3764471709728241
+        },
+        {
+          "itemId": "v5.9.3-3",
+          "label": true,
+          "predicted": false,
+          "value": 0.019822832196950912
+        }
+      ]
+    },
+    "touches_usage": {
+      "answers": 30,
+      "agree": 28,
+      "misses": [
+        {
+          "itemId": "v6.0.1-3",
+          "label": true,
+          "predicted": false,
+          "value": 0.4541347622871399
+        },
+        {
+          "itemId": "v6.0.1-6",
+          "label": false,
+          "predicted": true,
+          "value": 0.8081281781196594
+        }
+      ]
+    }
+  }
+}

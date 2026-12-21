@@ -1,0 +1,61 @@
+{
+  "sequence": 172,
+  "phase": "granularity",
+  "mode": "alone",
+  "round": 8,
+  "label": "v5.9.3-2-alone-8",
+  "itemIds": [
+    "v5.9.3-2"
+  ],
+  "attempt": 1,
+  "request": {
+    "method": "POST",
+    "url": "https://api.subq.ai/v1/systemone",
+    "headers": {
+      "authorization": "[removed]",
+      "content-type": "application/json"
+    },
+    "keyKind": "owner key",
+    "estimatedInputTokens": 323,
+    "body": {
+      "model": "subq-snap-1.3",
+      "state": {
+        "package": "devalue",
+        "project_usage": "The project calls `stringify` and `parse` from devalue to send data from the server to the browser, and calls `uneval` to inline data into HTML. The values are plain objects, arrays, strings, numbers, `Date`, `Map`, `Set`, and Node `Buffer` values. The project does not call `stringifyAsync` or `unflatten`, does not pass typed arrays other than `Buffer`, and does not use custom `operations`, reducers, revivers, or replacers.",
+        "item": "9ec5130: fix: reject non-string null-prototype object keys in `parse` and `unflatten` to prevent bypassing the `__proto__` check"
+      },
+      "questions": {
+        "breaking": {
+          "type": "noul",
+          "instructions": "Does `item` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade?",
+          "criteria": {
+            "true": "The upgrade breaks a project that does not change",
+            "false": "A project keeps working without changes"
+          }
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "x-request-id": "req_proxy_mxxkarfa_pgwjb6"
+    },
+    "body": {
+      "model": "subq-snap-1.3",
+      "answers": {
+        "breaking": {
+          "type": "noul",
+          "noul": 0.035672418773174286
+        }
+      },
+      "usage": {
+        "input_tokens": 275,
+        "output_tokens": 0
+      }
+    },
+    "networkError": null
+  },
+  "durationMs": 340
+}

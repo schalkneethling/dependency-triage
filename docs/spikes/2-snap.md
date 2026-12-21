@@ -1,17 +1,15 @@
 # Spike #2: SubQ Snap on release-note items
 
-## Answer so far
+## Answer
 
-The live answers are not yet known. Nothing has been sent to SubQ, because a live run needs the owner's key. The probe, the labelled items, and the analysis are ready. They pass 17 tests against a local stub server, so the owner's live run is one command, with at most 213 HTTP requests. Under the higher of the two published prices, that run costs at most $0.0126.
+The owner's live run on 2026-12-21 (run `2026-12-21T17-40-32-329Z`, recordings in `tests/fixtures/recorded/snap/`) sent all 203 planned requests with no retries and no early stop. SubQ reported 115,510 input tokens, which is $0.0046 at $0.04 per 1M input tokens. The key appears in no recorded file.
 
-The primary review question has three parts, and the local work settles none of them:
-
-| Part of the question | Status |
+| Part of the question | Answer |
 | --- | --- |
-| Is the question set right? | Not yet known. The draft wording is at the end of this document. The live run's agreement table and the two-kind split decide it. |
-| Price | Not yet known. The saved docs give two readings, free or $0.04 per 1M input tokens, and the bill after the counted run settles it. |
-| `confidence` on a `choice` answer | Not yet known. The probe compares it with the top probability on every `kind` and `fixed_workaround` answer. |
-| Repeat-call spread | Not yet known. The probe sends 20 identical requests for each of three items. |
+| Is the question set right? | Yes, with one rule: ask all five questions in one request, never `breaking` alone. Against the owner-reviewed labels at 0.5, Snap agreed on `breaking` 30 of 30, `kind` 29, `fixed_workaround` 29, `security` 28 and `touches_usage` 28. Asked alone, `breaking` for a release note that starts "breaking:" came back 0.01; with the other four questions it was 0.84. |
+| Price | Waiting on the charge in the SubQ console (owner step 4). At $0.04 per 1M the run cost $0.0046; if Snap is free, nothing. |
+| `confidence` on a `choice` answer | It is not the top probability. It was below it on all 191 `kind` and all 191 `fixed_workaround` answers, by 0.027 on average and by up to 0.25, while `choice` was always the option with the top probability. The two move together (correlation 1.00), so the Action can read `probabilities` and ignore `confidence`. |
+| Repeat-call spread | None. All 20 repeats of each item returned the same probabilities to every digit, on every `noul` and `choice` question. Snap is deterministic for an identical request, so the uncertain band has to come from how wording and context move an answer, not from repeats. |
 
 The question says "seven-question set", but the issue's scope and this probe use five questions: `kind`, `breaking`, `security`, `touches_usage`, and `fixed_workaround`. The owner should confirm that five is the intended number.
 
@@ -103,19 +101,35 @@ Six of the eight `security` labels are inferred, not stated: the item text reads
 
 ### Repeat spread of each `noul` probability
 
-**Not run: owner step.** The `repeat` phase sends 20 identical requests for each of three items: `v6.0.0-1` (breaking, two kinds), `v5.9.3-2` (a security fix), and `v5.9.1-2` (fixes `w1`). For each item and each `noul` question, the analysis reports the count, minimum, maximum, mean, sample standard deviation (dividing by n − 1), and range.
+**Met: zero spread.** For all three items and all three `noul` questions, the 20 answers were identical, so the range and the standard deviation are 0 and the analysis's minimum band width is 0. The `choice` answers repeated exactly too. A zero band would mean a single answer at 0.49 can be trusted, which the granularity results contradict: adding questions or batching moved `breaking` by up to 0.09 without crossing 0.5, and asking it alone moved it by 0.83. So the band for the Action comes from those context moves, not from repeats: treat answers within 0.1 of a threshold as uncertain. That 0.1 is the largest move seen between the full set and a batch, rounded up; it rests on five items.
+
+The `repeat` phase sends 20 identical requests for each of three items: `v6.0.0-1` (breaking, two kinds), `v5.9.3-2` (a security fix), and `v5.9.1-2` (fixes `w1`). For each item and each `noul` question, the analysis reports the count, minimum, maximum, mean, sample standard deviation (dividing by n − 1), and range.
 
 The *uncertain band* is the range of probabilities around a threshold where a single answer cannot be trusted, because repeating the same request could land on either side. The analysis states its minimum width as the larger of two numbers: the widest range seen on any `noul` question, and four times the largest standard deviation (plus or minus two standard deviations). The first covers what was actually observed; the second covers what 20 samples may have missed. The test "gives min, max, and standard deviation for each noul over 20 repeats" checks this against the stub.
 
 ### Alone, with four more questions, and in a batch
 
-**Not run: owner step.** The `granularity` phase gives 10 `breaking` answers per item in each of three modes. For each item, the analysis compares the mean of each pair of modes with that item's *spread*: the widest range of its `breaking` answers in the `repeat` phase or within any one mode. A difference larger than the spread counts as "moved".
+**Met: ask all five questions together, one item per request.** Mean `breaking` probability in each mode (every mode's 10 answers were identical):
+
+| Item | Label | Alone | With four more | In a batch |
+| --- | --- | --- | --- | --- |
+| v6.0.0-1 breaking: tagged template `js` | breaking | 0.010 | 0.837 | 0.928 |
+| v6.0.0-2 breaking: require Node 22.17 | breaking | 0.784 | 0.989 | 0.994 |
+| v5.9.3-2 null-prototype keys fix | not breaking | 0.036 | 0.086 | 0.075 |
+| v5.9.1-2 valid JS for `Buffer` | not breaking | 0.001 | 0.000 | 0.001 |
+| v6.0.3-2 lower Node version to >=18 | not breaking | 0.002 | 0.009 | 0.015 |
+
+Asked alone, `breaking` missed the first item outright, which shows the other questions give Snap context it needs. Batching changed answers by at most 0.09 against the full set and crossed 0.5 for no item. Because the repeat spread is zero, any difference counts as "moved", so the analysis recommends per-item requests, the issue's default. Batching stays an option if cost matters later, with the 0.1 band from the section above.
+
+The `granularity` phase gives 10 `breaking` answers per item in each of three modes. For each item, the analysis compares the mean of each pair of modes with that item's *spread*: the widest range of its `breaking` answers in the `repeat` phase or within any one mode. A difference larger than the spread counts as "moved".
 
 The recommendation follows the issue's default. If batching moves `breaking` for any item, the analysis recommends per-item requests; otherwise it reports that batching is safe for `breaking`. If adding the other four questions moves `breaking`, the analysis says so too, because that would argue for asking `breaking` in its own request. The test "compares `breaking` alone, with four more questions, and in a batch" checks this against the stub.
 
 ### Price per 1 million input tokens
 
-**Not run: owner step.** The saved docs give two readings:
+**Waiting on the console charge.** SubQ reported 115,510 input tokens and 0 output tokens for the 202 requests it answered with 200 (200 counted requests plus the empty-state case), or $0.0046 at $0.04 per 1M. The probe's estimate of characters divided by 3 was 33% high (153,849), so it is a safe ceiling. Requests ranged from 255 to 2,337 input tokens, with a mean of 575. The observed price needs the charge from the SubQ console, passed to the analysis with `--charge-usd`.
+
+The saved docs give two readings:
 
 | Reading | Source |
 | --- | --- |
@@ -126,7 +140,11 @@ The probe prints the cost under both readings before it sends anything. After th
 
 ### `confidence` against the top probability
 
-**Not run: owner step.** For every `kind` and `fixed_workaround` answer in the run (190 of each: 30 labelled, 60 repeated, 50 full, and 50 inside batches), the analysis counts how often `confidence` equals the top probability, is above it, or is below it. It also reports the mean, minimum, and maximum difference, how often `choice` is the option with the top probability, and the correlation between the two. The research found that the docs' own example does not settle this: the `queue` answer has `confidence` 1 with a top probability of 1, and the `acuity` answer has `confidence` 0.79 with a top probability of 0.87.
+**Met: below the top probability every time.** On 191 `kind` and 191 `fixed_workaround` answers, `confidence` was never equal to or above the top probability. The difference averaged −0.027 for `kind` (largest −0.14) and −0.005 for `fixed_workaround` (largest −0.25). `choice` was the top-probability option on all 382 answers, and `confidence` tracks the top probability almost perfectly (correlation 1.00), so it adds nothing the probabilities do not already say. None of the 623 `noul` answers carried `confidence`; their only keys were `type` and `noul`, as documented.
+
+For `v6.0.0-1`, labelled `new_feature` and `deprecation`, every `kind` answer chose `other`: `other` 0.61, `deprecation` 0.34, `new_feature` 0.03, `bug_fix` 0.01, with `confidence` 0.48. Snap sees the removal more than the addition, and does not put either above `other`. A two-kind item therefore needs both `deprecation` and `breaking` read together, rather than `kind` alone.
+
+For every `kind` and `fixed_workaround` answer in the run (190 of each: 30 labelled, 60 repeated, 50 full, and 50 inside batches), the analysis counts how often `confidence` equals the top probability, is above it, or is below it. It also reports the mean, minimum, and maximum difference, how often `choice` is the option with the top probability, and the correlation between the two. The research found that the docs' own example does not settle this: the `queue` answer has `confidence` 1 with a top probability of 1, and the `acuity` answer has `confidence` 0.79 with a top probability of 0.87.
 
 `noul` answers carry no `confidence`. The Decisions API reference gives a `noul` answer only `type` and `noul`. The analysis checks this on every `noul` answer and lists the keys it saw.
 
@@ -134,7 +152,15 @@ For the item labelled with two kinds (`v6.0.0-1`), the analysis lists every `kin
 
 ### Invalid requests
 
-**Not run: owner step.** The `invalid` phase sends each case once and records the status, the top-level keys of the body, the keys of `detail`, `error_type`, and `message`. The saved docs predict part of the answer:
+**Met.**
+
+| Case | Status | Body |
+| --- | --- | --- |
+| 257 questions | 422 | `validation_error`, "questions: must have at most 256 questions" |
+| Empty `state` | 200 | Accepted and answered, with 411 input tokens in `usage`, so it would be billed if Snap is priced. The Action must not send an empty state. |
+| Invalid key | 401 | `authentication_error`, "Missing API key. Provide it as `Authorization: Bearer sk-...` or the `X-API-Key` header." The request did carry an `authorization` header with a deliberately invalid key, so the message does not tell a missing key from a wrong one. |
+
+All three error bodies use `{ "detail": { "error_type", "message" } }`. The `invalid` phase sends each case once and records the status, the top-level keys of the body, the keys of `detail`, `error_type`, and `message`. The saved docs predict part of the answer:
 
 | Case | What the docs predict |
 | --- | --- |
@@ -146,11 +172,13 @@ Every documented error uses `{ "detail": { "error_type", "message" } }`. The stu
 
 ### Recordings without the key
 
-**Met against the stub; the live recording is an owner step.** The probe writes to `tests/fixtures/recorded/snap/<run-id>/`: one file per HTTP attempt (`NNN-<phase>-<label>-a<attempt>.json`), plus `run.json` (settings, counts, and why it stopped) and `summary.json` (the analysis). The test "records every attempt, and no file holds the key" reads every file for the key. Disabling the scrubbing makes that test fail, which shows that it can catch a leak.
+**Met.** The live run wrote 205 files (203 attempts, `run.json` and `summary.json`). Varlock's check for the key found it in none of them, and a search for key-shaped strings and email addresses found nothing either.
+
+The probe writes to `tests/fixtures/recorded/snap/<run-id>/`: one file per HTTP attempt (`NNN-<phase>-<label>-a<attempt>.json`), plus `run.json` (settings, counts, and why it stopped) and `summary.json` (the analysis). The test "records every attempt, and no file holds the key" reads every file for the key. Disabling the scrubbing makes that test fail, which shows that it can catch a leak.
 
 ### Draft question wording and granularity
 
-**Draft; final after the live run.** The issue asks the write-up to end with the final wording, so this section moves last once the live results are in. The descriptions of the `kind` options, other than the `null` for `other`, are the spike's own wording.
+**Final.** The live run kept this wording: the misses below are about what the release-note text says, not about how the questions read. The descriptions of the `kind` options, other than the `null` for `other`, are the spike's own wording.
 
 | Key | Type | Instructions | Criteria |
 | --- | --- | --- | --- |
@@ -160,7 +188,20 @@ Every documented error uses `{ "detail": { "error_type", "message" } }`. The stu
 | `touches_usage` | `noul` | Does `item` change the behavior of a function, option, or value type that `project_usage` says the project uses? | none |
 | `fixed_workaround` | `choice` | Which of the project's workarounds does `item` make unnecessary, because it fixes the problem the workaround avoids? | `none`: It makes none of these workarounds unnecessary. `w1`, `w2`: the workaround text. |
 
-Granularity recommendation: per-item requests with all five questions, which is the issue's default, until the live run shows whether batching moves `breaking` by more than the repeat spread.
+Granularity: one item per request with all five questions. Never ask `breaking` on its own.
+
+The six misses against the labels, at 0.5:
+
+| Item | Question | Label | Snap | Why |
+| --- | --- | --- | --- | --- |
+| v6.0.0-1 | `kind` | `new_feature` + `deprecation` | `other` (0.61) | The two-kind item; see the `confidence` section. |
+| v6.0.1-6 | `fixed_workaround` | `none` | `w1` (confidence 0.26) | A typed-array `uneval` fix near w1's `Buffer` and `uneval`; the low confidence marks it. |
+| v5.9.3-1 | `security` | yes | 0.38 | The text reads as a performance fix; the label comes from the upstream advisory merge. |
+| v5.9.3-3 | `security` | yes | 0.02 | The same: an unhandled-rejection fix whose text does not mention security. |
+| v6.0.1-3 | `touches_usage` | yes | 0.45 | The label notes called this one debatable. |
+| v6.0.1-6 | `touches_usage` | no | 0.81 | Snap does not apply the reasoning that a one-byte `Buffer` element cannot be partial. |
+
+Two of the six inferred security labels were missed, so release notes that hide a security fix will sometimes hide it from Snap too; the investigation step and its provenance check have to cover that. The owner's label review on 2026-12-21, done before the run, changed five labels, and Snap agreed with all five changes.
 
 ## Owner steps
 
@@ -207,12 +248,10 @@ Run these from the worktree, `~/dev/opensource/dependency-triage/.claude/worktre
 
 ## Unverified
 
-- Every Snap result: spread, granularity, price, `confidence`, token counts, and latency. Nothing was sent.
-- The body of a `401`, and what an empty `state` returns. The docs show neither.
-- Whether the 257-question request returns `422`, as the docs predict, or `400`.
-- Whether an accepted empty-state request is billed.
+- The price, until the console charge is read. Latency was not measured.
+- Whether the zero repeat spread holds on other days or model versions. One run is one sample.
+- Whether an accepted empty-state request is billed. It reports 411 input tokens.
 - Where the SubQ console shows the charge for a run.
-- The Varlock command. Varlock was not run. The schema follows pr-triage's `.env.schema`. The version pin and the download without a prompt come from Varlock 1.26.0's installed source (`dist/env-graph-*.mjs`, `processPluginInstallDecorators` and `installPluginFromNpm`), and reading `.env.schema` from the current folder comes from `dist/load-graph-*.mjs` ("no path configured, using cwd"). The `npx` argument passing comes from `npm help exec` (npm 11.21.3): "all flags and options must be set prior to any positional arguments."
 - The token estimate. Characters divided by 3 follows pr-triage; Snap's tokenizer is not documented.
 
 ## Sources

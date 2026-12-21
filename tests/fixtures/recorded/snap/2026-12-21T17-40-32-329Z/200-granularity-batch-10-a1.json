@@ -1,0 +1,414 @@
+{
+  "sequence": 200,
+  "phase": "granularity",
+  "mode": "batch",
+  "round": 10,
+  "label": "batch-10",
+  "itemIds": [
+    "v6.0.0-1",
+    "v6.0.0-2",
+    "v5.9.3-2",
+    "v5.9.1-2",
+    "v6.0.3-2"
+  ],
+  "attempt": 1,
+  "request": {
+    "method": "POST",
+    "url": "https://api.subq.ai/v1/systemone",
+    "headers": {
+      "authorization": "[removed]",
+      "content-type": "application/json"
+    },
+    "keyKind": "owner key",
+    "estimatedInputTokens": 3128,
+    "body": {
+      "model": "subq-snap-1.3",
+      "state": {
+        "package": "devalue",
+        "project_usage": "The project calls `stringify` and `parse` from devalue to send data from the server to the browser, and calls `uneval` to inline data into HTML. The values are plain objects, arrays, strings, numbers, `Date`, `Map`, `Set`, and Node `Buffer` values. The project does not call `stringifyAsync` or `unflatten`, does not pass typed arrays other than `Buffer`, and does not use custom `operations`, reducers, revivers, or replacers.",
+        "items": [
+          {
+            "position": 1,
+            "text": "afb3cb4: breaking: use tagged template `js` for uneval replacers instead of nested `uneval`"
+          },
+          {
+            "position": 2,
+            "text": "3100507: breaking: require Node 22.17 or newer"
+          },
+          {
+            "position": 3,
+            "text": "9ec5130: fix: reject non-string null-prototype object keys in `parse` and `unflatten` to prevent bypassing the `__proto__` check"
+          },
+          {
+            "position": 4,
+            "text": "686e379: fix: emit valid JS for Node `Buffer` in `uneval`"
+          },
+          {
+            "position": 5,
+            "text": "b49ae34: chore: lower required node version to >=18"
+          }
+        ]
+      },
+      "questions": {
+        "i1_kind": {
+          "type": "choice",
+          "instructions": "Which kind of change does the entry at position 1 in `items` describe?",
+          "criteria": {
+            "new_feature": "Adds a new function, option, or capability",
+            "bug_fix": "Corrects behavior that was wrong",
+            "deprecation": "Marks an existing function, option, or behavior as deprecated or removes it",
+            "other": null
+          }
+        },
+        "i1_breaking": {
+          "type": "noul",
+          "instructions": "Does the entry at position 1 in `items` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade?",
+          "criteria": {
+            "true": "The upgrade breaks a project that does not change",
+            "false": "A project keeps working without changes"
+          }
+        },
+        "i1_security": {
+          "type": "noul",
+          "instructions": "Does the entry at position 1 in `items` fix or mitigate a security weakness, such as prototype pollution, denial of service, code injection, or disclosure of data?"
+        },
+        "i1_touches_usage": {
+          "type": "noul",
+          "instructions": "Does the entry at position 1 in `items` change the behavior of a function, option, or value type that `project_usage` says the project uses?"
+        },
+        "i1_fixed_workaround": {
+          "type": "choice",
+          "instructions": "Which of the project's workarounds does the entry at position 1 in `items` make unnecessary, because it fixes the problem the workaround avoids?",
+          "criteria": {
+            "none": "It makes none of these workarounds unnecessary",
+            "w1": "Before calling `uneval`, the project converts every Node `Buffer` to a `Uint8Array`, because `uneval` produced invalid JavaScript for a `Buffer`.",
+            "w2": "Before calling `parse` on a payload, the project rejects payloads that contain array indices outside the array's bounds, because `parse` accepted them."
+          }
+        },
+        "i2_kind": {
+          "type": "choice",
+          "instructions": "Which kind of change does the entry at position 2 in `items` describe?",
+          "criteria": {
+            "new_feature": "Adds a new function, option, or capability",
+            "bug_fix": "Corrects behavior that was wrong",
+            "deprecation": "Marks an existing function, option, or behavior as deprecated or removes it",
+            "other": null
+          }
+        },
+        "i2_breaking": {
+          "type": "noul",
+          "instructions": "Does the entry at position 2 in `items` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade?",
+          "criteria": {
+            "true": "The upgrade breaks a project that does not change",
+            "false": "A project keeps working without changes"
+          }
+        },
+        "i2_security": {
+          "type": "noul",
+          "instructions": "Does the entry at position 2 in `items` fix or mitigate a security weakness, such as prototype pollution, denial of service, code injection, or disclosure of data?"
+        },
+        "i2_touches_usage": {
+          "type": "noul",
+          "instructions": "Does the entry at position 2 in `items` change the behavior of a function, option, or value type that `project_usage` says the project uses?"
+        },
+        "i2_fixed_workaround": {
+          "type": "choice",
+          "instructions": "Which of the project's workarounds does the entry at position 2 in `items` make unnecessary, because it fixes the problem the workaround avoids?",
+          "criteria": {
+            "none": "It makes none of these workarounds unnecessary",
+            "w1": "Before calling `uneval`, the project converts every Node `Buffer` to a `Uint8Array`, because `uneval` produced invalid JavaScript for a `Buffer`.",
+            "w2": "Before calling `parse` on a payload, the project rejects payloads that contain array indices outside the array's bounds, because `parse` accepted them."
+          }
+        },
+        "i3_kind": {
+          "type": "choice",
+          "instructions": "Which kind of change does the entry at position 3 in `items` describe?",
+          "criteria": {
+            "new_feature": "Adds a new function, option, or capability",
+            "bug_fix": "Corrects behavior that was wrong",
+            "deprecation": "Marks an existing function, option, or behavior as deprecated or removes it",
+            "other": null
+          }
+        },
+        "i3_breaking": {
+          "type": "noul",
+          "instructions": "Does the entry at position 3 in `items` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade?",
+          "criteria": {
+            "true": "The upgrade breaks a project that does not change",
+            "false": "A project keeps working without changes"
+          }
+        },
+        "i3_security": {
+          "type": "noul",
+          "instructions": "Does the entry at position 3 in `items` fix or mitigate a security weakness, such as prototype pollution, denial of service, code injection, or disclosure of data?"
+        },
+        "i3_touches_usage": {
+          "type": "noul",
+          "instructions": "Does the entry at position 3 in `items` change the behavior of a function, option, or value type that `project_usage` says the project uses?"
+        },
+        "i3_fixed_workaround": {
+          "type": "choice",
+          "instructions": "Which of the project's workarounds does the entry at position 3 in `items` make unnecessary, because it fixes the problem the workaround avoids?",
+          "criteria": {
+            "none": "It makes none of these workarounds unnecessary",
+            "w1": "Before calling `uneval`, the project converts every Node `Buffer` to a `Uint8Array`, because `uneval` produced invalid JavaScript for a `Buffer`.",
+            "w2": "Before calling `parse` on a payload, the project rejects payloads that contain array indices outside the array's bounds, because `parse` accepted them."
+          }
+        },
+        "i4_kind": {
+          "type": "choice",
+          "instructions": "Which kind of change does the entry at position 4 in `items` describe?",
+          "criteria": {
+            "new_feature": "Adds a new function, option, or capability",
+            "bug_fix": "Corrects behavior that was wrong",
+            "deprecation": "Marks an existing function, option, or behavior as deprecated or removes it",
+            "other": null
+          }
+        },
+        "i4_breaking": {
+          "type": "noul",
+          "instructions": "Does the entry at position 4 in `items` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade?",
+          "criteria": {
+            "true": "The upgrade breaks a project that does not change",
+            "false": "A project keeps working without changes"
+          }
+        },
+        "i4_security": {
+          "type": "noul",
+          "instructions": "Does the entry at position 4 in `items` fix or mitigate a security weakness, such as prototype pollution, denial of service, code injection, or disclosure of data?"
+        },
+        "i4_touches_usage": {
+          "type": "noul",
+          "instructions": "Does the entry at position 4 in `items` change the behavior of a function, option, or value type that `project_usage` says the project uses?"
+        },
+        "i4_fixed_workaround": {
+          "type": "choice",
+          "instructions": "Which of the project's workarounds does the entry at position 4 in `items` make unnecessary, because it fixes the problem the workaround avoids?",
+          "criteria": {
+            "none": "It makes none of these workarounds unnecessary",
+            "w1": "Before calling `uneval`, the project converts every Node `Buffer` to a `Uint8Array`, because `uneval` produced invalid JavaScript for a `Buffer`.",
+            "w2": "Before calling `parse` on a payload, the project rejects payloads that contain array indices outside the array's bounds, because `parse` accepted them."
+          }
+        },
+        "i5_kind": {
+          "type": "choice",
+          "instructions": "Which kind of change does the entry at position 5 in `items` describe?",
+          "criteria": {
+            "new_feature": "Adds a new function, option, or capability",
+            "bug_fix": "Corrects behavior that was wrong",
+            "deprecation": "Marks an existing function, option, or behavior as deprecated or removes it",
+            "other": null
+          }
+        },
+        "i5_breaking": {
+          "type": "noul",
+          "instructions": "Does the entry at position 5 in `items` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade?",
+          "criteria": {
+            "true": "The upgrade breaks a project that does not change",
+            "false": "A project keeps working without changes"
+          }
+        },
+        "i5_security": {
+          "type": "noul",
+          "instructions": "Does the entry at position 5 in `items` fix or mitigate a security weakness, such as prototype pollution, denial of service, code injection, or disclosure of data?"
+        },
+        "i5_touches_usage": {
+          "type": "noul",
+          "instructions": "Does the entry at position 5 in `items` change the behavior of a function, option, or value type that `project_usage` says the project uses?"
+        },
+        "i5_fixed_workaround": {
+          "type": "choice",
+          "instructions": "Which of the project's workarounds does the entry at position 5 in `items` make unnecessary, because it fixes the problem the workaround avoids?",
+          "criteria": {
+            "none": "It makes none of these workarounds unnecessary",
+            "w1": "Before calling `uneval`, the project converts every Node `Buffer` to a `Uint8Array`, because `uneval` produced invalid JavaScript for a `Buffer`.",
+            "w2": "Before calling `parse` on a payload, the project rejects payloads that contain array indices outside the array's bounds, because `parse` accepted them."
+          }
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "x-request-id": "req_proxy_mxxkb022_2ajdcp"
+    },
+    "body": {
+      "model": "subq-snap-1.3",
+      "answers": {
+        "i1_kind": {
+          "type": "choice",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.009278098121285439,
+            "bug_fix": 0.018428198993206024,
+            "deprecation": 0.17773213982582092,
+            "other": 0.794561505317688
+          },
+          "confidence": 0.7260820070902506
+        },
+        "i1_breaking": {
+          "type": "noul",
+          "noul": 0.927699625492096
+        },
+        "i1_security": {
+          "type": "noul",
+          "noul": 0.0034825154580175877
+        },
+        "i1_touches_usage": {
+          "type": "noul",
+          "noul": 0.26484325528144836
+        },
+        "i1_fixed_workaround": {
+          "type": "choice",
+          "choice": "none",
+          "probabilities": {
+            "none": 0.9992401599884033,
+            "w1": 0.0003978085005655885,
+            "w2": 0.00036208631354384124
+          },
+          "confidence": 0.998860239982605
+        },
+        "i2_kind": {
+          "type": "choice",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.0016337365377694368,
+            "bug_fix": 0.0014076303923502564,
+            "deprecation": 0.01695265620946884,
+            "other": 0.9800059795379639
+          },
+          "confidence": 0.9733413060506185
+        },
+        "i2_breaking": {
+          "type": "noul",
+          "noul": 0.994063675403595
+        },
+        "i2_security": {
+          "type": "noul",
+          "noul": 0.0009204074740409851
+        },
+        "i2_touches_usage": {
+          "type": "noul",
+          "noul": 0.019902154803276062
+        },
+        "i2_fixed_workaround": {
+          "type": "choice",
+          "choice": "none",
+          "probabilities": {
+            "none": 0.9997801184654236,
+            "w1": 0.00008735218580113724,
+            "w2": 0.00013254435907583684
+          },
+          "confidence": 0.9996701776981354
+        },
+        "i3_kind": {
+          "type": "choice",
+          "choice": "bug_fix",
+          "probabilities": {
+            "new_feature": 0.00017678165750112385,
+            "bug_fix": 0.9928523898124695,
+            "deprecation": 0.0003889647196047008,
+            "other": 0.006581833120435476
+          },
+          "confidence": 0.9904698530832926
+        },
+        "i3_breaking": {
+          "type": "noul",
+          "noul": 0.07539058476686478
+        },
+        "i3_security": {
+          "type": "noul",
+          "noul": 0.9991036057472229
+        },
+        "i3_touches_usage": {
+          "type": "noul",
+          "noul": 0.9564356207847595
+        },
+        "i3_fixed_workaround": {
+          "type": "choice",
+          "choice": "none",
+          "probabilities": {
+            "none": 0.9986839890480042,
+            "w1": 0.0005879070376977324,
+            "w2": 0.0007281040889210999
+          },
+          "confidence": 0.9980259835720062
+        },
+        "i4_kind": {
+          "type": "choice",
+          "choice": "bug_fix",
+          "probabilities": {
+            "new_feature": 0.0000797600660007447,
+            "bug_fix": 0.999269425868988,
+            "deprecation": 0.00013380401651374996,
+            "other": 0.0005170454387553036
+          },
+          "confidence": 0.9990259011586508
+        },
+        "i4_breaking": {
+          "type": "noul",
+          "noul": 0.0009396662935614586
+        },
+        "i4_security": {
+          "type": "noul",
+          "noul": 0.16943326592445374
+        },
+        "i4_touches_usage": {
+          "type": "noul",
+          "noul": 0.997506320476532
+        },
+        "i4_fixed_workaround": {
+          "type": "choice",
+          "choice": "w1",
+          "probabilities": {
+            "none": 0.00037351646460592747,
+            "w1": 0.9995667338371277,
+            "w2": 0.000059652706113411114
+          },
+          "confidence": 0.9993501007556915
+        },
+        "i5_kind": {
+          "type": "choice",
+          "choice": "other",
+          "probabilities": {
+            "new_feature": 0.00015122757758945227,
+            "bug_fix": 0.00006746772123733535,
+            "deprecation": 0.00009452773520024493,
+            "other": 0.9996868371963501
+          },
+          "confidence": 0.9995824495951334
+        },
+        "i5_breaking": {
+          "type": "noul",
+          "noul": 0.01531145814806223
+        },
+        "i5_security": {
+          "type": "noul",
+          "noul": 0.0003632758161984384
+        },
+        "i5_touches_usage": {
+          "type": "noul",
+          "noul": 0.001060863141901791
+        },
+        "i5_fixed_workaround": {
+          "type": "choice",
+          "choice": "none",
+          "probabilities": {
+            "none": 0.999593198299408,
+            "w1": 0.0002021717227762565,
+            "w2": 0.00020463582768570632
+          },
+          "confidence": 0.9993897974491119
+        }
+      },
+      "usage": {
+        "input_tokens": 2337,
+        "output_tokens": 0
+      }
+    },
+    "networkError": null
+  },
+  "durationMs": 412
+}

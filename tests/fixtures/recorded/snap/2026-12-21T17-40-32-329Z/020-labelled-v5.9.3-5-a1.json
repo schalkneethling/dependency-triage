@@ -1,0 +1,117 @@
+{
+  "sequence": 20,
+  "phase": "labelled",
+  "mode": null,
+  "round": null,
+  "label": "v5.9.3-5",
+  "itemIds": [
+    "v5.9.3-5"
+  ],
+  "attempt": 1,
+  "request": {
+    "method": "POST",
+    "url": "https://api.subq.ai/v1/systemone",
+    "headers": {
+      "authorization": "[removed]",
+      "content-type": "application/json"
+    },
+    "keyKind": "owner key",
+    "estimatedInputTokens": 710,
+    "body": {
+      "model": "subq-snap-1.3",
+      "state": {
+        "package": "devalue",
+        "project_usage": "The project calls `stringify` and `parse` from devalue to send data from the server to the browser, and calls `uneval` to inline data into HTML. The values are plain objects, arrays, strings, numbers, `Date`, `Map`, `Set`, and Node `Buffer` values. The project does not call `stringifyAsync` or `unflatten`, does not pass typed arrays other than `Buffer`, and does not use custom `operations`, reducers, revivers, or replacers.",
+        "item": "6861dbb: fix: avoid eager allocation when evaluating sparse arrays emitted by `uneval`"
+      },
+      "questions": {
+        "kind": {
+          "type": "choice",
+          "instructions": "Which kind of change does `item` describe?",
+          "criteria": {
+            "new_feature": "Adds a new function, option, or capability",
+            "bug_fix": "Corrects behavior that was wrong",
+            "deprecation": "Marks an existing function, option, or behavior as deprecated or removes it",
+            "other": null
+          }
+        },
+        "breaking": {
+          "type": "noul",
+          "instructions": "Does `item` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade?",
+          "criteria": {
+            "true": "The upgrade breaks a project that does not change",
+            "false": "A project keeps working without changes"
+          }
+        },
+        "security": {
+          "type": "noul",
+          "instructions": "Does `item` fix or mitigate a security weakness, such as prototype pollution, denial of service, code injection, or disclosure of data?"
+        },
+        "touches_usage": {
+          "type": "noul",
+          "instructions": "Does `item` change the behavior of a function, option, or value type that `project_usage` says the project uses?"
+        },
+        "fixed_workaround": {
+          "type": "choice",
+          "instructions": "Which of the project's workarounds does `item` make unnecessary, because it fixes the problem the workaround avoids?",
+          "criteria": {
+            "none": "It makes none of these workarounds unnecessary",
+            "w1": "Before calling `uneval`, the project converts every Node `Buffer` to a `Uint8Array`, because `uneval` produced invalid JavaScript for a `Buffer`.",
+            "w2": "Before calling `parse` on a payload, the project rejects payloads that contain array indices outside the array's bounds, because `parse` accepted them."
+          }
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "x-request-id": "req_proxy_mxxk9e2f_68p89c"
+    },
+    "body": {
+      "model": "subq-snap-1.3",
+      "answers": {
+        "kind": {
+          "type": "choice",
+          "choice": "bug_fix",
+          "probabilities": {
+            "new_feature": 0.001275569200515747,
+            "bug_fix": 0.9728115797042847,
+            "deprecation": 0.0020972038619220257,
+            "other": 0.02381565049290657
+          },
+          "confidence": 0.9637487729390463
+        },
+        "breaking": {
+          "type": "noul",
+          "noul": 0.0008386307745240629
+        },
+        "security": {
+          "type": "noul",
+          "noul": 0.5222548246383667
+        },
+        "touches_usage": {
+          "type": "noul",
+          "noul": 0.7922347187995911
+        },
+        "fixed_workaround": {
+          "type": "choice",
+          "choice": "none",
+          "probabilities": {
+            "none": 0.9321876168251038,
+            "w1": 0.014145851135253906,
+            "w2": 0.05366656556725502
+          },
+          "confidence": 0.8982814252376556
+        }
+      },
+      "usage": {
+        "input_tokens": 557,
+        "output_tokens": 0
+      }
+    },
+    "networkError": null
+  },
+  "durationMs": 368
+}
