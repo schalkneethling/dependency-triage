@@ -176,3 +176,103 @@ describe("the allowlist", () => {
     expect((error as HttpError).status).toBe(302);
   });
 });
+
+describe("a download that GitHub sends elsewhere", () => {
+  const LOG = "https://productionresultssa0.blob.core.windows.net/x?sig=SECRET";
+  const isLogHost = (host: string) => host === "productionresultssa0.blob.core.windows.net";
+  const redirect = (location?: string) => status(302, location ? { location } : {});
+  const download = (fetch: typeof globalThis.fetch) =>
+    settle(
+      createHttpClient({ allowed: API, fetch }).download(
+        `${API}/x`,
+        { authorization: "Bearer token" },
+        isLogHost,
+      ),
+    );
+
+  test("the second request goes to the other host without the token", async () => {
+    const { fetch } = answers(redirect(LOG), status(200));
+    expect((await download(fetch)).value).toEqual({ body: "body", isCut: false });
+    expect(fetch.mock.calls.map(([url]) => new Request(url).url)).toEqual([`${API}/x`, LOG]);
+    expect(fetch.mock.calls[0][1]?.headers).toEqual({ authorization: "Bearer token" });
+    expect([...new Headers(fetch.mock.calls[1][1]?.headers)]).toEqual([]);
+    expect(fetch.mock.calls[1][1]?.redirect).toBe("manual");
+  });
+
+  test.each([
+    ["another host", "https://evil.example/x"],
+    ["the host without encryption", LOG.replace("https", "http")],
+    ["another port", LOG.replace(".net/", ".net:8443/")],
+    ["credentials in the address", LOG.replace("https://", "https://user@")],
+    ["a password in the address", LOG.replace("https://", "https://:pw@")],
+    ["the API itself", `${API}/user`],
+    ["a relative address", "/x"],
+    ["no address", undefined],
+  ])("%s is refused, and not tried again", async (_case, location) => {
+    const { fetch } = answers(redirect(location), status(200));
+    const { error } = await download(fetch);
+    expect(error?.message).toContain("refused");
+    expect(error?.message).not.toContain("SECRET");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("a second redirect is an error", async () => {
+    const { fetch } = answers(redirect(LOG), redirect(LOG));
+    expect(((await download(fetch)).error as HttpError).status).toBe(302);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test("an answer without a redirect is an error", async () => {
+    const { fetch } = answers(status(200));
+    expect(((await download(fetch)).error as HttpError).status).toBe(200);
+  });
+
+  test("an address outside the API is refused", async () => {
+    const { fetch } = answers(status(200));
+    const client = createHttpClient({ allowed: API, fetch });
+    const { error } = await settle(client.download("https://evil.example/", {}, isLogHost));
+    expect(error?.message).toContain("refused");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test("a try after a failure asks for a new address, because the old one expires", async () => {
+    const { fetch } = answers(redirect(LOG), status(503), redirect(LOG), status(200));
+    expect((await download(fetch)).value).toEqual({ body: "body", isCut: false });
+    expect(fetch.mock.calls.map(([url]) => new URL(new Request(url).url).host)).toEqual([
+      "api.github.com",
+      "productionresultssa0.blob.core.windows.net",
+      "api.github.com",
+      "productionresultssa0.blob.core.windows.net",
+    ]);
+  });
+
+  test("an expired log is not tried again, and the error does not show the signature", async () => {
+    const { fetch } = answers(redirect(LOG), status(404));
+    const { error } = await download(fetch);
+    expect(error?.message).toBe("productionresultssa0.blob.core.windows.net answered 404 for /x");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test("only the end of a very large answer is kept", async () => {
+    const line = `${"x".repeat(1023)}\n`;
+    const body = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (let index = 0; index < 5000; index++) {
+              controller.enqueue(new TextEncoder().encode(line));
+            }
+            controller.enqueue(new TextEncoder().encode("é the end"));
+            controller.close();
+          },
+        }),
+      );
+    const { fetch } = answers(redirect(LOG), body);
+    const { body: value, isCut } = (await download(fetch)).value!;
+    expect(isCut).toBe(true);
+    expect(value.endsWith("é the end")).toBe(true);
+    expect(value.length).toBeLessThanOrEqual(4 * 1024 * 1024);
+    expect(value.length).toBeGreaterThan(4 * 1024 * 1024 - 2048);
+    expect(value.startsWith("x".repeat(1023))).toBe(true);
+  });
+});

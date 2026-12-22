@@ -114,11 +114,10 @@ export function lockfileOnlyChanges(
  * as `@rolldown/binding-*`. A major bump always gets its own line.
  */
 export function groupFamilies(changes: LockfileChange[]): Family[] {
-  const groups = Map.groupBy(changes, ({ name, removed, added }) => {
-    const major =
-      removed.length > 0 && added.some((to) => semverLevel(removed[0]!, to) === "major");
+  const groups = Map.groupBy(changes, (change) => {
+    const { name, removed, added } = change;
     const family = /^@[^/]+\/|^[^-]+-/.exec(name)?.[0];
-    return JSON.stringify(major || !family ? [name] : [family, removed, added]);
+    return JSON.stringify(hasMajorBump(change) || !family ? [name] : [family, removed, added]);
   });
   return [...groups.values()].map((group) => ({
     label: group.length > 1 ? `${commonPrefix(group.map(({ name }) => name))}*` : group[0]!.name,
@@ -126,6 +125,20 @@ export function groupFamilies(changes: LockfileChange[]): Family[] {
     removed: group[0]!.removed,
     added: group[0]!.added,
   }));
+}
+
+/**
+ * Whether a new version has another major version than every old one, or the reverse. Several
+ * lockfiles or copies can change one package, and their order must not matter.
+ */
+export function hasMajorBump({ removed, added }: LockfileChange): boolean {
+  const isMajor = (from: string, to: string) => semverLevel(from, to) === "major";
+  return (
+    removed.length > 0 &&
+    added.length > 0 &&
+    (added.some((to) => removed.every((from) => isMajor(from, to))) ||
+      removed.some((from) => added.every((to) => isMajor(from, to))))
+  );
 }
 
 /** The start that all names share, up to the last `/` or `-` in it. */

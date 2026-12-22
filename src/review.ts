@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { renderComment } from "./comment.ts";
 import { loadConfig } from "./config.ts";
-import { type Check, readiness, readinessLine } from "./core/checks.ts";
+import { readiness } from "./core/checks.ts";
 import { codeSpan } from "./core/text.ts";
-import { gatherFacts, updateSections } from "./facts.ts";
+import { gatherFacts, gatherLogs } from "./facts.ts";
 import {
   findPullRequest,
   isAlreadyReviewed,
@@ -25,10 +26,13 @@ export async function review({
   const outputs = { readiness: "", reviewed: "false", "skipped-reason": "" };
   const summary = ["## Dependency triage"];
   let exitCode = 0;
+  let status = "";
 
   const skip = (reason: SkipReason) => {
     outputs["skipped-reason"] = reason;
-    summary.push(`Not reviewed: ${skipText[reason]} (\`${reason}\`).`);
+    const text = `Not reviewed: ${skipText[reason]} (\`${reason}\`).`;
+    summary.push(text);
+    status = text;
   };
   const fail = (label: string, message: string) => {
     exitCode = 1;
@@ -86,7 +90,10 @@ export async function review({
     }
 
     // The gate has passed. Code that reads a key or requests a token belongs below this line.
-    const facts = await gatherFacts(github, pull);
+    const [facts, logs] = await Promise.all([
+      gatherFacts(github, pull),
+      gatherLogs(github, checks ?? []),
+    ]);
     // The commits and the diff are read by number, so they can belong to a newer commit than the
     // checks. That commit starts its own review.
     if ((await github.pullRequest(number)).head.sha !== head.sha) {
@@ -95,7 +102,10 @@ export async function review({
     const result = readiness(checks);
     outputs.readiness = result.value;
     outputs.reviewed = "true";
-    summary.push(readinessLine(result), ...checkLists(checks ?? []), ...updateSections(facts));
+    summary.push(renderComment({ checks, readiness: result, facts, logs }));
+    // The report quotes other people's text, so it goes to the job summary and not to stdout, where
+    // the runner looks for commands.
+    status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the job summary.`;
   };
 
   try {
@@ -103,13 +113,15 @@ export async function review({
   } catch (error) {
     fail("The run failed", messageOf(error));
   }
-  setOutputs(env, outputs);
-  log(summary.join("\n"));
   try {
     writeSummary(env, summary.join("\n\n"));
+    if (status) {
+      log(status);
+    }
   } catch (error) {
     fail("The job summary could not be written", messageOf(error));
   }
+  setOutputs(env, outputs);
   return exitCode;
 }
 
@@ -121,23 +133,5 @@ const skipText: Record<SkipReason, string> = {
   "checks-pending": "at least one check has not finished",
   "already-reviewed": "this commit was already reviewed with the same check results",
 };
-
-const labels = {
-  fail: "Failed",
-  cancel: "Cancelled",
-  pending: "Not finished",
-  skipping: "Skipped",
-  pass: "Passed",
-};
-
-/** One line for each kind of result, with the failures first. */
-function checkLists(checks: Check[]): string[] {
-  return Object.entries(labels).flatMap(([bucket, label]) => {
-    const names = checks.filter((check) => check.bucket === bucket).map(({ name }) => name);
-    return names.length > 0
-      ? [`${label} (${names.length}): ${names.map(codeSpan).join(", ")}`]
-      : [];
-  });
-}
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

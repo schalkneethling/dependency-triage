@@ -7,8 +7,10 @@ interface RollupEntry {
   name?: string;
   status?: string;
   conclusion?: string;
+  detailsUrl?: string;
   context?: string;
   state?: string;
+  targetUrl?: string;
 }
 
 interface RecordedCommit {
@@ -67,9 +69,35 @@ export function recordedCase(name: keyof typeof folders) {
         status: entry.status!.toLowerCase(),
         conclusion: entry.conclusion ? entry.conclusion.toLowerCase() : null,
         check_suite: null,
+        // The CLI gives only this address. For a job of GitHub Actions, html_url is the same.
+        html_url: entry.detailsUrl || null,
+        details_url: entry.detailsUrl || null,
       })),
     statuses: rollup
       .filter((entry) => entry.__typename === "StatusContext")
-      .map((entry) => ({ context: entry.context!, state: entry.state!.toLowerCase() })),
+      .map((entry) => ({
+        context: entry.context!,
+        state: entry.state!.toLowerCase(),
+        target_url: entry.targetUrl || null,
+      })),
   };
+}
+
+/**
+ * The log of one failed job of #1457, as the REST API sends it. The CLI puts the job's name and
+ * step before each line, and writes the escape character of a color as `^[`.
+ */
+export function recordedLog(jobId: number): string {
+  for (const run of ["39234213489", "39234213510"]) {
+    const { jobs } = JSON.parse(readFileSync(new URL(`shared/run-${run}.json`, root), "utf8"));
+    const job = jobs.find(({ databaseId }: { databaseId: number }) => databaseId === jobId);
+    if (job) {
+      return readFileSync(new URL(`shared/run-${run}-log-failed.txt`, root), "utf8")
+        .split("\n")
+        .filter((line) => line.startsWith(`${job.name}\t`))
+        .map((line) => line.split("\t").slice(2).join("\t").replaceAll("^[[", "\u001b["))
+        .join("\n");
+    }
+  }
+  throw new Error(`no recorded log for job ${jobId}`);
 }

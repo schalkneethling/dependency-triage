@@ -26,6 +26,9 @@ export interface Comment {
   body?: string;
 }
 
+// The hosts that https://api.github.com/meta lists for the logs of GitHub Actions.
+const LOG_HOST = /^productionresultssa\d+\.blob\.core\.windows\.net$/;
+
 export type GitHub = ReturnType<typeof createGitHub>;
 
 export function createGitHub({
@@ -100,6 +103,9 @@ export function createGitHub({
     // statuses at all.
     statuses: (sha: string) =>
       getAll(`/commits/${sha}/status`, (page: { statuses: CommitStatus[] }) => page.statuses),
+    /** The log of a job, or the end of a very long one. It needs the permission `actions: read`. */
+    jobLog: (id: number) =>
+      http.download(`${base}/actions/jobs/${id}/logs`, headers, (host) => LOG_HOST.test(host)),
     comments: (number: number) => getAll(`/issues/${number}/comments`, (page: Comment[]) => page),
   };
 }

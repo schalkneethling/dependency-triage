@@ -1,6 +1,6 @@
 import type { FileDiff } from "./diff.ts";
 import { lockfileChanges, projectVersions } from "./lockfile.ts";
-import { type Level, semverLevel } from "./semver.ts";
+import { type Level, lastVersion, semverLevel } from "./semver.ts";
 import { codeSpan } from "./text.ts";
 import { type Tier, tier } from "./tiers.ts";
 
@@ -152,9 +152,6 @@ function requirement(message: string): Versions[] {
     : ["", range.replace(/^to /, "")];
   return from !== undefined && to ? [{ from, to, isRange: true }] : [];
 }
-
-/** The upper end of a range: `3` in `>=1.0,<3`. */
-const lastVersion = (range: string) => range.match(/\d[\w.+-]*/g)?.at(-1) ?? "";
 
 const isRemoved = (message: string, name: string) =>
   message.split("\n").includes(`Removes \`${name}\``);

@@ -28,6 +28,16 @@ When a key has the wrong type, the Action uses the default for that key, shows a
 
 The inputs and outputs are described in [action.yml](action.yml). [#12](https://github.com/schalkneethling/dependency-triage/issues/12), [#14](https://github.com/schalkneethling/dependency-triage/issues/14), and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add the model inputs and spend caps.
 
+## What the report says about the checks
+
+The report starts with the checks, because a failed check decides whether the update can be merged. It names each failed check and links to its page. For a job of GitHub Actions, it also reads the log and quotes at most 20 lines from the failed step, starting at the first line that names an error, or the last lines when none does. When more than two steps failed, it quotes only the first and the last. The report says how many lines and steps it leaves out, so open the log for the full account. When a quoted line names a package and version that the update changes, the report says whether the pull request names that change or only the lockfile has it.
+
+The report never guesses a cause. When a log cannot be read, or belongs to another service, it says so. It reads the logs of at most 10 failed jobs, which needs the permission `actions: read`. It downloads logs only from the hosts that github.com uses for them.
+
+When every check passed or was skipped, no update is in tier A, every new version is clearly higher than the old one, and nothing is left to verify, the report has a brief form without sections.
+
+The last line is always `Merge readiness: ready`, `not ready`, or `unknown`, followed by the reason.
+
 ## What the report says about the updates
 
 Plain code reads Dependabot's commit message and the diff, and lists each update with its old and new version, its semantic version level, its dependency type, and a tier:
@@ -43,6 +53,8 @@ When the commit message and the diff give different versions, the report uses th
 The report also lists the packages that change only in the lockfile. This works for pnpm lockfiles (`lockfileVersion` 6 and 9). For another lockfile, the report says that its changes are not listed.
 
 ## Security
+
+Release notes, check names, and logs are text that other people write, so the report shows them as plain words and code only. Images, HTML, and the addresses of links are removed from prose. A quoted log keeps them as code, where they do nothing. Mentions, commands such as `@dependabot merge`, and references to issues have no effect. A quoted log can still contain a secret that your workflow printed and GitHub did not mask. The review is advisory: text injected into release notes or logs can still make a breaking change look routine.
 
 Filled in by [#11](https://github.com/schalkneethling/dependency-triage/issues/11), including the answer to "Can someone else use my Anthropic credentials?". Until then, see [SECURITY.md](SECURITY.md) and the [setup decision record](docs/adr/0001-setup-and-design.md).
 

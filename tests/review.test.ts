@@ -91,7 +91,9 @@ describe("which pull request is reviewed", () => {
     const result = await runAction({ ...workflowRun(SHA), routes: routes() });
     expect(result.outputs).toEqual({ readiness: "ready", reviewed: "true", "skipped-reason": "" });
     expect(result.summary).toContain("Merge readiness: ready — 10 checks passed");
-    expect(result.printed.join("\n")).toContain("Merge readiness: ready — 10 checks passed");
+    expect(result.printed).toEqual([
+      `Reviewed pull request #1457 at commit ${SHA.slice(0, 7)}: ready. The report is in the job summary.`,
+    ]);
     expect(result.exitCode).toBe(0);
   });
 
@@ -455,7 +457,9 @@ describe("what the run reports", () => {
     const result = await runAction({ ...workflowRun(SHA), env, routes: routes() });
     expect(result.outputs).toEqual({ readiness: "ready", reviewed: "true", "skipped-reason": "" });
     expect(result.exitCode).toBe(1);
-    expect(result.printed.join("\n")).toContain("::error::The job summary could not be written");
+    expect(result.printed).toEqual([
+      expect.stringMatching(/^::error::The job summary could not be written/),
+    ]);
   });
 
   test("a failed pull request lookup exits 1 with every output set", async () => {
@@ -480,8 +484,42 @@ describe("what the run reports", () => {
     });
     const lines = [...result.printed, ...result.summary.split("\n")];
     expect(lines.filter((line) => /^\s*::/.test(line))).toEqual([]);
-    expect(result.printed.filter((line) => line.includes("##["))).toEqual([]);
-    expect(result.summary).toContain("`'</details><img src=x> @someone`");
+    // Only the Action's own words are printed.
+    expect(result.printed).toEqual([expect.stringMatching(/^Reviewed pull request #1457 /)]);
+    expect(result.summary).toContain("`'</details><img src=x> @\u200csomeone`");
+  });
+
+  test("a log line cannot run a workflow command", async () => {
+    const html_url = "https://github.com/o/r/actions/runs/1/job/7";
+    const check_runs = [
+      { ...run("::add-mask::abc", "completed", "failure"), html_url },
+      run("test", "completed", "success"),
+    ];
+    const result = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({
+        checkRuns: { check_runs },
+        extra: { "/actions/jobs/7/logs": "::error::boom\n##[error]::stop-commands::x\n" },
+      }),
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.summary).toContain("```text\n::error::boom\n::stop-commands::x\n```");
+    expect(result.printed.join("\n")).not.toMatch(/::|boom|add-mask/);
+    expect(result.requests).toContain(
+      "https://productionresultssa0.blob.core.windows.net/actions/jobs/7/logs",
+    );
+  });
+
+  test("a log that cannot be read does not fail the run", async () => {
+    const html_url = "https://github.com/o/r/actions/runs/1/job/7";
+    const check_runs = [{ ...run("test", "completed", "failure"), html_url }];
+    const result = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({ checkRuns: { check_runs } }),
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.outputs.readiness).toBe("not ready");
+    expect(result.summary).toContain("Its log could not be read: `api.github.com answered 404");
   });
 
   test("neither the token nor a key appears in anything the run writes", async () => {
@@ -515,8 +553,14 @@ describe("the updates in the report", () => {
   const grouped = recordedPull("grouped-update");
 
   test("the recorded pull request lists its update and the other lockfile changes", async () => {
-    const { summary } = await runAction({ ...workflowRun(SHA), routes: routes() });
-    expect(summary).toContain("### Updates (npm)\n\n| Package | From | To | Level | Type | Tier |");
+    const check_runs = [run("test", "completed", "failure")];
+    const { summary } = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({ checkRuns: { check_runs } }),
+    });
+    expect(summary).toContain(
+      "### Updates\n\nEcosystem: npm\n\n| Package | From | To | Level | Type | Tier |",
+    );
     expect(summary).toContain("| `devalue` | `5.9.0` | `5.9.3` | patch | development | B |");
     expect(summary).toContain("### Lockfile changes the pull request does not name");
     expect(summary).toContain("- `postcss`: `8.5.28` to `8.5.31`\n");

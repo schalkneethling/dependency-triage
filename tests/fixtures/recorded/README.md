@@ -35,6 +35,10 @@ These folders were recorded on 2026-12-22 from public repositories, for the upda
 
 `pr.diff` is the unchanged answer of `GET /repos/{owner}/{repo}/pulls/{number}` with the media type `application/vnd.github.diff`. `pull.json` and `commits.json` hold only the fields named in them, from the same endpoint and from its `/commits` list.
 
+## Readiness patterns
+
+`readiness-patterns.json` holds the `pattern` and `flags` of three graders of the `dependency-review` plugin, copied from Calavera's `main` branch at commit `6e7cd18`. Their paths under `plugins/dependency-review/evals/` are `passing-checks/graders/merge-ready.md`, `no-checks/graders/merge-unknown.md`, and `failing-checks/graders/merge-not-ready.md`. The report's readiness line must keep matching them.
+
 ## Snap
 
 `snap/` holds the SubQ Snap responses recorded by spike #2. See [the spike's report](../../../docs/spikes/2-snap.md).
