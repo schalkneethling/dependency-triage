@@ -9,6 +9,10 @@ export type Bucket = "pass" | "skipping" | "fail" | "cancel" | "pending";
 export interface Check {
   name: string;
   bucket: Bucket;
+  /** The page of the check. An app or a token with write access chose it. */
+  url?: string | null;
+  /** Set for a job of GitHub Actions, whose log can be read. */
+  jobId?: number;
 }
 
 /** The fields read from an entry of `check_runs[]` in the REST API. */
@@ -17,6 +21,8 @@ export interface CheckRun {
   status: string;
   conclusion: string | null;
   check_suite: { id: number } | null;
+  html_url?: string | null;
+  details_url?: string | null;
 }
 
 /** The fields read from an entry of `workflow_runs[]` in the REST API. */
@@ -31,6 +37,7 @@ export interface WorkflowRun {
 export interface CommitStatus {
   context: string;
   state: string;
+  target_url?: string | null;
 }
 
 const conclusionBuckets = new Map<string | null, Bucket>([
@@ -89,9 +96,24 @@ export function dropSuperseded(checkRuns: CheckRun[], workflowRuns: WorkflowRun[
 
 export function toChecks(checkRuns: CheckRun[], statuses: CommitStatus[]): Check[] {
   return [
-    ...checkRuns.map((run) => ({ name: run.name, bucket: checkRunBucket(run) })),
-    ...statuses.map((status) => ({ name: status.context, bucket: statusBucket(status) })),
+    ...checkRuns.map((run) => ({
+      name: run.name,
+      bucket: checkRunBucket(run),
+      url: run.details_url || run.html_url,
+      ...jobOf(run),
+    })),
+    ...statuses.map((status) => ({
+      name: status.context,
+      bucket: statusBucket(status),
+      url: status.target_url,
+    })),
   ];
+}
+
+/** GitHub itself writes `html_url`, and only a job of GitHub Actions has an address of this form. */
+function jobOf({ html_url }: CheckRun): { jobId?: number } {
+  const id = /\/actions\/runs\/\d+\/job\/(\d+)$/.exec(html_url ?? "")?.[1];
+  return id ? { jobId: Number(id) } : {};
 }
 
 /** Adds each required name that no check has reported yet, as a pending check. */

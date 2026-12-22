@@ -17,3 +17,14 @@ export function semverLevel(from: string, to: string): Level {
   const parts = ["major", "minor", "patch", "prerelease"] as const;
   return parts.find((_part, index) => old[index + 1] !== next[index + 1]) ?? "unknown";
 }
+
+/** Dependabot goes back to an older version when a newer one was withdrawn. */
+export function isDowngrade(from: string, to: string): boolean {
+  const [old, next] = [from, to].map((version) =>
+    VERSION.exec(version)
+      ?.slice(1, 4)
+      .map((part) => Number(part ?? 0)),
+  );
+  const index = old && next ? old.findIndex((part, position) => part !== next[position]) : -1;
+  return index !== -1 && old![index]! > next![index]!;
+}

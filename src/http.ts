@@ -7,6 +7,8 @@ const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_CAP_MS = 30_000;
 // A longer Retry-After would outlast the job, so the request fails instead of waiting.
 const MAX_RETRY_AFTER_MS = 120_000;
+// A log can be larger than the memory of the runner. What failed is near its end.
+const MAX_DOWNLOAD_BYTES = 4 * 1024 * 1024;
 
 // Carries the status and the path, never the response body, because errors are printed and the
 // body is untrusted.
@@ -19,6 +21,13 @@ export class HttpError extends Error {
     this.name = "HttpError";
     this.status = response.status;
     this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
+  }
+}
+
+/** A request that this file does not send. Trying again would give the same result. */
+class RefusedError extends Error {
+  constructor(reason: string) {
+    super(`Request refused: ${reason}`);
   }
 }
 
@@ -35,7 +44,21 @@ export function createHttpClient({
   }
   const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
 
-  async function send(url: URL, headers: Record<string, string>) {
+  function check(address: string): URL {
+    const url = new URL(address);
+    if (url.origin !== base.origin || !url.pathname.startsWith(basePath)) {
+      throw new RefusedError(`${url.origin} is outside ${base.href}`);
+    }
+    return url;
+  }
+
+  /** Sends one request. `read` gets every answer, with the status that it expects. */
+  async function send<T>(
+    url: URL,
+    headers: Record<string, string>,
+    expected: number | "ok",
+    read: (response: Response) => T | Promise<T>,
+  ): Promise<T> {
     const abort = new AbortController();
     const timer = setTimeout(() => {
       abort.abort(new Error(`${url.host} gave no answer within ${TIMEOUT_MS / 1000} seconds`));
@@ -43,12 +66,12 @@ export function createHttpClient({
     try {
       // A redirect could lead outside the allowlist, so it is reported as an error, not followed.
       const response = await fetch(url, { headers, redirect: "manual", signal: abort.signal });
-      if (!response.ok) {
+      if (expected === "ok" ? !response.ok : response.status !== expected) {
         await response.body?.cancel();
         throw new HttpError(url, response);
       }
       // Read inside the try, so the timeout also covers a body that stalls.
-      return { body: await response.text(), headers: response.headers };
+      return await read(response);
     } finally {
       clearTimeout(timer);
     }
@@ -56,27 +79,81 @@ export function createHttpClient({
 
   return {
     async get(address: string, headers: Record<string, string>) {
-      const url = new URL(address);
-      if (url.origin !== base.origin || !url.pathname.startsWith(basePath)) {
-        throw new Error(`Request refused: ${url.origin} is outside ${base.href}`);
-      }
-      for (let retries = 0; ; retries++) {
-        try {
-          return await send(url, headers);
-        } catch (error) {
-          const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
-          if (wait === null) {
-            throw error;
-          }
-          await new Promise((resolve) => setTimeout(resolve, wait));
+      const url = check(address);
+      return withRetries(() =>
+        send(url, headers, "ok", async (response) => ({
+          body: await response.text(),
+          headers: response.headers,
+        })),
+      );
+    },
+
+    /**
+     * Reads a file that the API keeps on another host, to which it answers with a redirect. The
+     * host must pass `isAllowed`, for this one request, and it gets no headers, because the token
+     * is only for the API. A large file is cut at its start.
+     */
+    async download(
+      address: string,
+      headers: Record<string, string>,
+      isAllowed: (host: string) => boolean,
+    ) {
+      const url = check(address);
+      // Each try asks for a new address, because GitHub's are valid for one minute.
+      return withRetries(async () => {
+        const location = await send(url, headers, 302, async (response) => {
+          await response.body?.cancel();
+          return response.headers.get("location") ?? "";
+        });
+        const target = URL.canParse(location) ? new URL(location) : null;
+        const isPlain =
+          target?.protocol === "https:" && !target.port && !target.username && !target.password;
+        if (!target || !isPlain || !isAllowed(target.hostname)) {
+          throw new RefusedError(`the redirect leads to ${target?.origin ?? "no address"}`);
         }
-      }
+        return send(target, {}, "ok", readEnd);
+      });
     },
   };
 }
 
+async function withRetries<T>(attempt: () => Promise<T>): Promise<T> {
+  for (let retries = 0; ; retries++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
+      if (wait === null) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
+/** Reads the last part of a body as text, from the start of a line. */
+async function readEnd(response: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let isCut = false;
+  for await (const chunk of response.body ?? []) {
+    chunks.push(chunk);
+    size += chunk.length;
+    while (size - chunks[0]!.length >= MAX_DOWNLOAD_BYTES) {
+      size -= chunks.shift()!.length;
+      isCut = true;
+    }
+  }
+  const bytes = Buffer.concat(chunks);
+  const text = bytes.subarray(-MAX_DOWNLOAD_BYTES).toString("utf8");
+  return isCut || bytes.length > MAX_DOWNLOAD_BYTES ? text.slice(text.indexOf("\n") + 1) : text;
+}
+
 /** The milliseconds to wait before trying again, or null when trying again is pointless. */
 function retryDelay(error: unknown, retries: number): number | null {
+  if (error instanceof RefusedError) {
+    return null;
+  }
   if (error instanceof HttpError) {
     // GitHub answers 403 with Retry-After when a secondary rate limit is reached.
     const rateLimited =

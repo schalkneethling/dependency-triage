@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { semverLevel } from "../src/core/semver.ts";
+import { isDowngrade, semverLevel } from "../src/core/semver.ts";
 
 test.each([
   ["5.9.0", "5.9.3", "patch"],
@@ -29,4 +29,19 @@ test.each([
   ],
 ])("%s to %s is %s", (from, to, level) => {
   expect(semverLevel(from, to)).toBe(level);
+});
+
+test.each([
+  ["1.0.5", "1.0.1", true],
+  ["2.0.0", "1.9.9", true],
+  ["1.10.0", "1.9.0", true],
+  ["1.9.0", "1.10.0", false],
+  ["1.0.9", "1.1.0", false],
+  ["1.0.0", "1.0.0", false],
+  ["4", "4.1", false],
+  ["4.1", "4", true],
+  ["main", "1.0.0", false],
+  ["1.0.0", "", false],
+])("%s to %s is a downgrade: %s", (from, to, expected) => {
+  expect(isDowngrade(from, to)).toBe(expected);
 });

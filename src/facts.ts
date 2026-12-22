@@ -1,10 +1,7 @@
+import type { Check } from "./core/checks.ts";
 import { type FileDiff, parseDiff } from "./core/diff.ts";
-import {
-  type Family,
-  groupFamilies,
-  lockfileChanges,
-  lockfileOnlyChanges,
-} from "./core/lockfile.ts";
+import { type LockfileChange, lockfileChanges, lockfileOnlyChanges } from "./core/lockfile.ts";
+import { type Excerpt, logExcerpt } from "./core/log-excerpt.ts";
 import { codeSpan } from "./core/text.ts";
 import { ecosystem, parseUpdates, type Update } from "./core/updates.ts";
 import type { GitHub, PullRequest } from "./github.ts";
@@ -13,7 +10,7 @@ import type { GitHub, PullRequest } from "./github.ts";
 export interface Facts {
   ecosystem: string;
   updates: Update[];
-  lockfileOnly: Family[];
+  lockfileOnly: LockfileChange[];
   /** Whole sentences for the "Could not verify" section. */
   notes: string[];
 }
@@ -36,7 +33,7 @@ export async function gatherFacts(github: GitHub, pull: PullRequest): Promise<Fa
   return {
     ecosystem: ecosystem(pull.head.ref),
     updates,
-    lockfileOnly: groupFamilies(lockfileOnlyChanges(lockfileChanges(files), updates)),
+    lockfileOnly: lockfileOnlyChanges(lockfileChanges(files), updates),
     notes: [
       ...notes,
       ...(diff === null
@@ -65,60 +62,33 @@ function unreadLockfiles(files: FileDiff[]): string[] {
   });
 }
 
-// Dependabot itself changes from a sentence to a table at five updates.
-const LARGE_GROUP = 5;
+const MAX_LOGS = 10;
 
-/** The Markdown sections of the report. A section without content is left out. */
-export function updateSections({ ecosystem, updates, lockfileOnly, notes }: Facts): string[] {
-  const isRoutine = ({ level, tier }: Update) =>
-    updates.length >= LARGE_GROUP && level === "patch" && tier !== "A";
-  const routine = updates.filter(isRoutine);
-  const listed = updates.filter((update) => !isRoutine(update));
+/** What the log of a failed check shows, or why it shows nothing. */
+export type FailureLog =
+  | { check: Check; excerpt: Excerpt; problem?: undefined }
+  | { check: Check; excerpt?: undefined; problem: string };
 
-  const table = [
-    "| Package | From | To | Level | Type | Tier |",
-    "| --- | --- | --- | --- | --- | --- |",
-    ...listed.map(({ name, from, to, level, type, tier, security }) => {
-      const newVersion = level === "removed" ? "none" : tableCell(to || "unknown");
-      const cells = [tableCell(name), tableCell(from || "unknown"), newVersion];
-      const kind = security ? `${level}, security fix` : level;
-      return `| ${[...cells, kind, types[type] ?? "unknown", tier].join(" | ")} |`;
+/** Reads the logs of the failed checks. A log that cannot be read does not stop the review. */
+export async function gatherLogs(github: GitHub, checks: Check[]): Promise<FailureLog[]> {
+  const failed = checks.filter(({ bucket }) => bucket === "fail");
+  const read = new Set(failed.filter(({ jobId }) => jobId !== undefined).slice(0, MAX_LOGS));
+  return Promise.all(
+    failed.map(async (check): Promise<FailureLog> => {
+      if (check.jobId === undefined) {
+        const problem = "Its log was not read, because it is not a GitHub Actions job.";
+        return { check, problem };
+      }
+      if (!read.has(check)) {
+        return { check, problem: `Its log was not read, because only the first ${MAX_LOGS} are.` };
+      }
+      try {
+        const excerpt = logExcerpt(await github.jobLog(check.jobId));
+        return excerpt ? { check, excerpt } : { check, problem: "Its log shows no error." };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        return { check, problem: `Its log could not be read: ${codeSpan(reason)}.` };
+      }
     }),
-  ].join("\n");
-  const routineLine = `Routine patch bumps (${routine.length}): ${routine
-    .map(({ name, from, to }) => `${codeSpan(name)} ${versions([from], [to])}`)
-    .join(", ")}`;
-  const lockfileList = lockfileOnly.map(({ label, count, removed, added }) => {
-    const packages = count > 1 ? ` (${count} packages)` : "";
-    return `- ${codeSpan(label)}${packages}: ${versions(removed, added)}`;
-  });
-
-  return [
-    ...(updates.length > 0 ? [`### Updates (${ecosystem})`] : []),
-    ...(listed.length > 0 ? [table] : []),
-    ...(routine.length > 0 ? [routineLine] : []),
-    ...(lockfileList.length > 0
-      ? ["### Lockfile changes the pull request does not name", lockfileList.join("\n")]
-      : []),
-    ...(notes.length > 0
-      ? ["### Could not verify", notes.map((note) => `- ${note}`).join("\n")]
-      : []),
-  ];
-}
-
-const types: Record<string, string> = {
-  "direct:production": "production",
-  "direct:development": "development",
-  indirect: "indirect",
-};
-
-/** A pipe ends a table cell, even inside a code span. */
-const tableCell = (text: string) => codeSpan(text).replaceAll("|", "\\|");
-
-function versions(removed: string[], added: string[]): string {
-  const [from, to] = [removed, added].map((list) => list.map(codeSpan).join(" and "));
-  if (!from || !to) {
-    return from ? `removed ${from}` : `added ${to}`;
-  }
-  return `${from} to ${to}`;
+  );
 }

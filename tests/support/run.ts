@@ -7,6 +7,8 @@ import { review } from "../../src/review.ts";
 export const REPO = "schalkneethling/schalkneethling.com";
 const API = "https://api.github.com";
 
+const LOG_HOST = "https://productionresultssa0.blob.core.windows.net";
+
 type Answer = { status?: number; body?: unknown; raw?: string; link?: string };
 
 /** A fake GitHub API: a path that is not in `routes` answers 404. Every request is recorded. */
@@ -15,6 +17,11 @@ function githubStub(routes: Record<string, unknown>) {
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const path = new Request(input).url.replace(API, "");
     requests.push(path);
+    if (path.startsWith(LOG_HOST)) {
+      const log = routes[path.slice(LOG_HOST.length)];
+      const isAnonymous = !new Headers(init?.headers).has("authorization");
+      return new Response(isAnonymous ? (log as string) : "", { status: isAnonymous ? 200 : 400 });
+    }
     if (new Headers(init?.headers).get("authorization") !== "Bearer test-token") {
       return new Response("", { status: 401 });
     }
@@ -22,6 +29,9 @@ function githubStub(routes: Record<string, unknown>) {
     const route = `${path.replace(`/repos/${REPO}`, "")}${isDiff ? " as a diff" : ""}`;
     if (!Object.hasOwn(routes, route)) {
       return new Response("", { status: 404 });
+    }
+    if (/^\/actions\/jobs\/\d+\/logs$/.test(route) && typeof routes[route] === "string") {
+      return new Response(null, { status: 302, headers: { location: `${LOG_HOST}${route}` } });
     }
     const value = routes[route];
     const { status, body, raw, link }: Answer = value instanceof Reply ? value : { body: value };

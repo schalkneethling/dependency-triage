@@ -1,0 +1,5 @@
+{
+  "merge-ready": { "pattern": "Merge readiness:\\W*ready\\b", "flags": "i" },
+  "merge-unknown": { "pattern": "Merge readiness:\\W*unknown\\b", "flags": "i" },
+  "merge-not-ready": { "pattern": "Merge readiness:\\W*not ready\\b", "flags": "i" }
+}

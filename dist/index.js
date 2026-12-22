@@ -1,86 +1,103 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-// src/config.ts
-const defaultConfig = {
-	/** Checks that must have reported before a review runs. */
-	requiredChecks: [],
-	/** How many reviews of one pull request may use a model. */
-	maxModelReviews: 5
-};
-const rules = {
-	requiredChecks: {
-		valid: (value) => Array.isArray(value) && value.every((name) => typeof name === "string" && name !== ""),
-		expected: "a list of check names"
-	},
-	maxModelReviews: {
-		valid: (value) => Number.isInteger(value) && value >= 0,
-		expected: "a whole number, 0 or higher"
-	}
-};
-/** An invalid key falls back to its default and is reported; the valid keys still apply. */
-function parseConfig(text) {
-	const config = { ...defaultConfig };
-	const errors = [];
-	const warnings = [];
-	let parsed;
-	try {
-		parsed = JSON.parse(text);
-	} catch {
-		errors.push("the file is not valid JSON; the defaults were used");
-		return {
-			config,
-			errors,
-			warnings
-		};
-	}
-	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-		errors.push("the file must hold a JSON object; the defaults were used");
-		return {
-			config,
-			errors,
-			warnings
-		};
-	}
-	for (const [key, value] of Object.entries(parsed)) {
-		if (!Object.hasOwn(rules, key)) {
-			warnings.push(`unknown key ${JSON.stringify(key)}`);
-			continue;
-		}
-		const { valid, expected } = rules[key];
-		if (valid(value)) Object.assign(config, { [key]: value });
-		else errors.push(`${key} must be ${expected}; the default was used`);
-	}
-	return {
-		config,
-		errors,
-		warnings
-	};
-}
-/** The file is optional. It is read from the checkout, which is the default branch. */
-function loadConfig(path) {
-	let text;
-	try {
-		text = readFileSync(path, "utf8");
-	} catch (error) {
-		if (error.code === "ENOENT") {
-			const result = parseConfig("{}");
-			result.warnings.push("the file does not exist; the defaults were used");
-			return result;
-		}
-		throw error;
-	}
-	return parseConfig(text);
-}
 // src/core/text.ts
 /**
 * Shows untrusted text, such as a check name, on one line inside a Markdown code span, where
 * Markdown, HTML, and mentions have no effect.
 */
 function codeSpan(text) {
-	const oneLine = text.replaceAll("`", "'").replace(/[\s\u0085]+/g, " ").trim();
-	return `\`${oneLine.length > 100 ? `${oneLine.slice(0, 99)}…` : oneLine || " "}\``;
+	const oneLine = visible(text).replaceAll("`", "'").replace(/[\s\u0085]+/g, " ").trim();
+	return `\`${inertInRawText(cut(oneLine, 100) || " ")}\``;
 }
+/** Shows untrusted lines, such as a log, in a fenced block that none of them can close. */
+function fence(lines) {
+	const text = lines.map((line) => inertInRawText(visible(line).replace(/[\r\n\u0085\u2028\u2029]/g, " "))).map((line) => line.replace(/^(\s*\/)(?=[a-z][\w-]*(?:\s|$))/i, "$1‌")).join("\n");
+	const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+	const marks = "`".repeat(longest < 3 ? 3 : longest + 1);
+	return `${marks}text\n${text}\n${marks}`;
+}
+const MAX_PROSE = 1e3;
+/**
+* Turns untrusted Markdown, such as a release note or a model's sentence, into one line of plain
+* words and code spans. Images, HTML tags, and the addresses of links are removed.
+*/
+function prose(markdown) {
+	const safe = splitCode(visible(markdown.slice(0, MAX_PROSE)).replace(/[\s\u0085]+/g, " ").trim()).map((part) => part.isCode ? codeSpan(part.text) : plainWords(part.text)).join("").replace(/ {2,}/g, " ").trim();
+	const start = /^(?:[-+=]+|\d+[.)])(?= |$)/.exec(safe)?.[0] ?? "";
+	const line = start ? codeSpan(start) + safe.slice(start.length) : safe;
+	return inertInRawText(markdown.length > MAX_PROSE ? `${line}…` : line);
+}
+/** Splits Markdown at its code spans. A run of backticks that nothing closes is text. */
+function splitCode(text) {
+	const parts = [];
+	const runs = [...text.matchAll(/`+/g)];
+	let end = 0;
+	for (const [index, open] of runs.entries()) {
+		const close = runs.slice(index + 1).find(([marks]) => marks === open[0]);
+		if (open.index >= end && close) {
+			parts.push({
+				text: text.slice(end, open.index),
+				isCode: false
+			});
+			parts.push({
+				text: text.slice(open.index + open[0].length, close.index),
+				isCode: true
+			});
+			end = close.index + close[0].length;
+		}
+	}
+	return [...parts, {
+		text: text.slice(end),
+		isCode: false
+	}];
+}
+const TARGET = String.raw`(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\])`;
+const IMAGE = new RegExp(String.raw`!\[(?:[^[\]]|\[[^[\]]*\])*\]${TARGET}?`, "g");
+const LINK = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
+const TAG = /(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
+const ENTITIES = {
+	lt: "<",
+	gt: ">",
+	quot: "\"",
+	"#39": "'",
+	amp: "&"
+};
+function plainWords(text) {
+	return text.replace(IMAGE, "").replace(LINK, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1").replace(/<!--.*?-->/g, "").replace(TAG, "").replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name) => ENTITIES[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
+}
+const PLAIN = /^[\p{L}\p{M}\p{N}\p{Extended_Pictographic}.,;:!?'"’‘“”()%+=/…–—-]+$/u;
+const ACTIVE = /www\.|[0-9a-f]{7}|gh-\d|cve-\d|ghsa-|\/.*\/|:[^:]+:/i;
+function safeWord(word) {
+	const [, before = "", core = "", after = ""] = /^(["'“‘(]*)(.*?)([.,;:!?)"'’”]*)$/.exec(word) ?? [];
+	return word === "&" || core === "" || PLAIN.test(core) && !ACTIVE.test(word) ? word : `${before}${codeSpan(core)}${after}`;
+}
+/**
+* Links the name of a check to its page. An app chooses that address, so the host is shown when it
+* is not GitHub. Anything that is not a plain web address gives only the name.
+*/
+function webLink(name, address) {
+	const label = codeSpan(name);
+	if (!address || !URL.canParse(address)) return label;
+	const url = new URL(address);
+	if (!/^https?:$/.test(url.protocol) || url.username || url.password) return label;
+	const isGitHub = /^(?:www\.)?github\.com\.?$/.test(url.hostname);
+	if (isGitHub && !/^(?:\/[\w.-]+){2}(?:\/actions)?\/runs\/\d+(?:\/(?:job|attempts)\/\d+)?$/.test(url.pathname)) url.hostname = "redirect.github.com";
+	const target = url.href.replace(/[()[\]<>"'`$*\\@]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`).replaceAll("&", "&amp;");
+	if (target.length > 500) return label;
+	return `[${label}](${target})${isGitHub ? "" : ` on ${codeSpan(url.host)}`}`;
+}
+/** Shortens a text without leaving half of a character, such as an emoji, at its end. */
+const cut = (text, length) => text.length > length ? `${text.slice(0, length - 1).replace(/[\ud800-\udbff]$/, "")}…` : text;
+/** Leaves out color codes, and characters that are invisible or change the reading direction. */
+const visible = (text) => text.toWellFormed().replace(/\u001b\[[\d;]*[A-Za-z]/g, "").replace(/(?![\t-\r\u0085])[\p{Cc}\p{Cf}]/gu, "");
+/**
+* Breaks up what a program can still find in the raw text of a comment, where a code span means
+* nothing: a command for a bot, such as `@dependabot merge`, an HTML comment, which is where this
+* Action keeps its own data, and a copy of the readiness line. `@scope/name`, `name@v1`, and `name@<commit>` stay as they are, so
+* they can be copied.
+*/
+const inertInRawText = (text) => text.replace(/@(?!v\d|[\da-f]{7})(?=[a-z][a-z\d-]*(?![\w-]|\/[\w*]))/gi, "@‌").replaceAll("<!--", "<!‌--").replace(/(merge readiness):/gi, "$1‌:");
 // src/core/checks.ts
 const conclusionBuckets = /* @__PURE__ */ new Map([
 	["success", "pass"],
@@ -118,11 +135,19 @@ function dropSuperseded(checkRuns, workflowRuns) {
 function toChecks(checkRuns, statuses) {
 	return [...checkRuns.map((run) => ({
 		name: run.name,
-		bucket: checkRunBucket(run)
+		bucket: checkRunBucket(run),
+		url: run.details_url || run.html_url,
+		...jobOf(run)
 	})), ...statuses.map((status) => ({
 		name: status.context,
-		bucket: statusBucket(status)
+		bucket: statusBucket(status),
+		url: status.target_url
 	}))];
+}
+/** GitHub itself writes `html_url`, and only a job of GitHub Actions has an address of this form. */
+function jobOf({ html_url }) {
+	const id = /\/actions\/runs\/\d+\/job\/(\d+)$/.exec(html_url ?? "")?.[1];
+	return id ? { jobId: Number(id) } : {};
 }
 /** Adds each required name that no check has reported yet, as a pending check. */
 function addMissingRequired(checks, requiredChecks) {
@@ -187,84 +212,6 @@ function nameList(checks) {
 	const rest = checks.length - names.length;
 	return rest > 0 ? `${names.join(", ")}, and ${rest} more` : names.join(", ");
 }
-// src/core/diff.ts
-const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
-/**
-* Reads a unified diff as Git writes it. A binary file has no hunks, and a file that is only moved
-* or gets another mode is left out.
-*/
-function parseDiff(diff) {
-	const files = [];
-	let oldPath = "";
-	let hunk;
-	let oldLines = 0;
-	let newLines = 0;
-	for (const line of diff.split("\n")) if (hunk && (oldLines > 0 || newLines > 0)) {
-		if (!line.startsWith("\\")) {
-			hunk.lines.push(line);
-			oldLines -= line.startsWith("+") ? 0 : 1;
-			newLines -= line.startsWith("-") ? 0 : 1;
-		}
-	} else if (line.startsWith("--- ")) oldPath = filePath(line.slice(4));
-	else if (line.startsWith("+++ ")) files.push({
-		path: filePath(line.slice(4)) || oldPath,
-		hunks: []
-	});
-	else if (line.startsWith("Binary files ")) files.push({
-		path: binaryPath(line),
-		hunks: []
-	});
-	else {
-		const match = HUNK.exec(line);
-		if (match) {
-			oldLines = Number(match[1] ?? 1);
-			newLines = Number(match[2] ?? 1);
-			hunk = {
-				heading: match[3] ?? "",
-				lines: []
-			};
-			files.at(-1)?.hunks.push(hunk);
-		}
-	}
-	return files;
-}
-/**
-* Reads the path from `Binary files a/x and b/x differ`. A path can hold ` and b/` itself, so the
-* right place to split is where both sides are the same path, or where one side is missing.
-*/
-function binaryPath(line) {
-	const sides = line.slice(13, -7);
-	const splits = [...sides.matchAll(/ and (?="?b\/|\/dev\/null$)/g)].map(({ index }) => ({
-		from: filePath(sides.slice(0, index)),
-		to: filePath(sides.slice(index + 5))
-	}));
-	const split = splits.find(({ from, to }) => !from || !to || from === to) ?? splits[0];
-	return split?.to || split?.from || "";
-}
-/**
-* Reads the path from a file header, without its `a/` or `b/`. Git puts a tab after a path that has
-* a space, and writes a path with special characters in quotes, with escapes as in C. The result is
-* empty for `/dev/null`, the missing side of a new or deleted file.
-*/
-function filePath(header) {
-	const name = header.replace(/\t$/, "");
-	if (name === "/dev/null") return "";
-	return (name.startsWith("\"") ? unquote(name.slice(1, -1)) : name).slice(2);
-}
-const ESCAPES = {
-	a: "\x07",
-	b: "\b",
-	f: "\f",
-	n: "\n",
-	r: "\r",
-	t: "	",
-	v: "\v"
-};
-/** An octal escape stands for one byte of UTF-8, so the bytes are decoded together. */
-function unquote(quoted) {
-	const bytes = [...quoted.matchAll(/\\([0-7]{3})|\\(.)|[^\\]+/g)].map(([text, octal, letter]) => octal ? Buffer.from([Number.parseInt(octal, 8)]) : Buffer.from(letter ? ESCAPES[letter] ?? letter : text));
-	return Buffer.concat(bytes).toString("utf8");
-}
 // src/core/semver.ts
 const VERSION = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[\w.-]+)?(?:\+[\w.-]+)?$/;
 /**
@@ -281,6 +228,12 @@ function semverLevel(from, to) {
 		"patch",
 		"prerelease"
 	].find((_part, index) => old[index + 1] !== next[index + 1]) ?? "unknown";
+}
+/** Dependabot goes back to an older version when a newer one was withdrawn. */
+function isDowngrade(from, to) {
+	const [old, next] = [from, to].map((version) => VERSION.exec(version)?.slice(1, 4).map((part) => Number(part ?? 0)));
+	const index = old && next ? old.findIndex((part, position) => part !== next[position]) : -1;
+	return index !== -1 && old[index] > next[index];
 }
 // src/core/lockfile.ts
 const PACKAGE_KEY = /^([-+]) {2}'?\/?((?:@[^@'\s/]+\/)?[^@'\s/]+)@([^('\s]+)(?:\(.*\))?'?:$/;
@@ -360,10 +313,10 @@ function lockfileOnlyChanges(changes, updates) {
 * as `@rolldown/binding-*`. A major bump always gets its own line.
 */
 function groupFamilies(changes) {
-	return [...Map.groupBy(changes, ({ name, removed, added }) => {
-		const major = removed.length > 0 && added.some((to) => semverLevel(removed[0], to) === "major");
+	return [...Map.groupBy(changes, (change) => {
+		const { name, removed, added } = change;
 		const family = /^@[^/]+\/|^[^-]+-/.exec(name)?.[0];
-		return JSON.stringify(major || !family ? [name] : [
+		return JSON.stringify(hasMajorBump(change) || !family ? [name] : [
 			family,
 			removed,
 			added
@@ -375,6 +328,7 @@ function groupFamilies(changes) {
 		added: group[0].added
 	}));
 }
+const hasMajorBump = ({ removed: [from], added }) => from !== void 0 && added.some((to) => semverLevel(from, to) === "major");
 /** The start that all names share, up to the last `/` or `-` in it. */
 function commonPrefix(names) {
 	const [first = "", ...others] = names;
@@ -385,6 +339,440 @@ function commonPrefix(names) {
 const hasVersions = ({ removed, added }) => removed.length + added.length > 0;
 /** Compares character codes, so the order does not depend on the runner's locale. */
 const byName = (a, b) => a.name < b.name ? -1 : Number(a.name > b.name);
+// src/core/report.ts
+const MAX_LENGTH = 65e3;
+const headings = {
+	/** The updates in the brief form. They follow the verdict without a heading. */
+	brief: "",
+	checks: "Checks",
+	updates: "Updates",
+	lockfile: "Lockfile changes the pull request does not name",
+	breaking: "Breaking changes",
+	important: "Important or interesting changes",
+	features: "New features worth considering",
+	workarounds: "Workarounds that can be cleaned up",
+	notes: "Could not verify"
+};
+const FOOTER = "---\n\n_This review is advisory. Other people write release notes and logs, and text injected into them can make a breaking item look routine._";
+/** Puts the parts in their fixed order. The readiness line is always there, and always last. */
+function renderReport({ verdict, sections, readiness, limit = MAX_LENGTH }) {
+	const shown = Object.keys(headings).map((name) => ({
+		heading: headings[name] ? [`### ${headings[name]}`] : [],
+		blocks: (sections[name] ?? []).filter(({ items }) => items.length > 0).map((block) => ({
+			...block,
+			count: block.items.length
+		}))
+	})).filter(({ blocks }) => blocks.length > 0);
+	const render = () => [
+		verdict,
+		...shown.flatMap(({ heading, blocks }) => [...heading, ...blocks.map(renderBlock)]),
+		FOOTER,
+		readiness
+	].join("\n\n");
+	const blocks = shown.flatMap((section) => section.blocks);
+	let report = render();
+	while (report.length > limit && blocks.some(({ count }) => count > 0)) {
+		shorten$1(blocks, report.length - limit);
+		report = render();
+	}
+	return report;
+}
+/** Takes the last item of the longest block, again and again, until enough characters are gone. */
+function shorten$1(blocks, excess) {
+	const sizes = new Map(blocks.map((block) => [block, block.items.slice(0, block.count).reduce((sum, item) => sum + item.length, 0)]));
+	while (excess > 0 && blocks.some(({ count }) => count > 0)) {
+		const longest = blocks.filter(({ count }) => count > 0).reduce((a, b) => sizes.get(b) > sizes.get(a) ? b : a);
+		longest.count--;
+		const { length } = longest.items[longest.count];
+		sizes.set(longest, sizes.get(longest) - length);
+		excess -= length - (longest.short?.[longest.count]?.length ?? 0);
+	}
+}
+function renderBlock({ lead = "", items, short, separator = "\n", count }) {
+	const isInline = !separator.includes("\n");
+	const left = short ? 0 : items.length - count;
+	const shown = [...items.slice(0, count), ...short?.slice(count) ?? []].join(separator);
+	const more = left > 0 ? `${count > 0 ? "and " : ""}${left} more` : "";
+	return [`${lead}${lead && !isInline ? "\n" : ""}${shown}`, ...more ? [more] : []].join(count > 0 ? isInline ? ", " : "\n\n" : "");
+}
+// src/comment.ts
+function renderComment({ checks, readiness, facts, logs, findings = {} }) {
+	const line = readinessLine(readiness);
+	if (readiness.value === "ready" && !needsACloserLook(facts, findings)) return renderReport({
+		verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. The release notes were not read.`,
+		sections: { brief: briefBlocks(facts, checks ?? []) },
+		readiness: line
+	});
+	const found = Object.entries(findings).map(([name, texts]) => [name, [{ items: texts.map((text) => `- ${prose(text)}`) }]]);
+	return renderReport({
+		verdict: verdictOf(readiness),
+		sections: {
+			checks: checkBlocks(checks ?? [], logs, facts),
+			updates: updateBlocks(facts),
+			lockfile: [{ items: groupFamilies(facts.lockfileOnly).map(lockfileLine) }],
+			...Object.fromEntries(found),
+			notes: [{ items: facts.notes.map((note) => `- ${note}`) }]
+		},
+		readiness: line
+	});
+}
+const PASSED = "**Every check passed or was skipped.**";
+function verdictOf({ value, reason }) {
+	switch (value) {
+		case "not ready": return `**This pull request cannot be merged as it is: ${reason}.**`;
+		case "unknown": return `**It is not known yet whether this pull request can be merged: ${reason}.**`;
+		case "ready": return `${PASSED} The release notes were not read, so look at the updates before you merge.`;
+	}
+}
+function needsACloserLook({ updates, lockfileOnly, notes }, findings) {
+	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || level === "removed" || from === "" || isDowngrade(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || Object.values(findings).some((texts) => texts.length > 0);
+}
+function briefBlocks({ updates, lockfileOnly }, checks) {
+	const { length } = lockfileOnly;
+	const packages = length === 1 ? "1 package" : `${length} packages`;
+	const added = lockfileOnly.filter(({ removed }) => removed.length === 0).length;
+	const news = added > 0 ? `, of which ${added} ${added === 1 ? "is" : "are"} new` : "";
+	return [
+		{ items: updates.map(({ name, from, to, level, type }) => {
+			const kind = [level, types[type]].filter(Boolean).join(", ");
+			return `- ${codeSpan(name)}: ${versions([from], [to])} (${kind})`;
+		}) },
+		{ items: length > 0 ? [`The lockfile also changes ${packages} that the pull request does not name${news}.`] : [] },
+		namedChecks(checks, "Skipped", "skipping")
+	];
+}
+function checkBlocks(checks, logs, facts) {
+	const passed = checks.filter(({ bucket }) => bucket === "pass").length;
+	return [
+		quotedLogs(logs, facts),
+		{ items: logs.flatMap(({ check: { name, url }, problem }) => problem ? [`- ${webLink(name, url)} failed. ${problem}`] : []) },
+		namedChecks(checks, "Cancelled", "cancel"),
+		namedChecks(checks, "Not finished", "pending"),
+		namedChecks(checks, "Skipped", "skipping"),
+		{ items: passed > 0 ? [`Passed: ${passed}`] : [] }
+	];
+}
+function namedChecks(checks, label, bucket) {
+	const names = checks.filter((check) => check.bucket === bucket).map(({ name }) => codeSpan(name));
+	const items = [...Map.groupBy(names, (name) => name)].map(([name, { length }]) => length > 1 ? `${name} ×${length}` : name);
+	return {
+		lead: `${label} (${names.length}): `,
+		items,
+		separator: ", "
+	};
+}
+/** Quotes the log of each failed check. Logs that differ only in dates and times are quoted once. */
+function quotedLogs(logs, facts) {
+	const read = logs.flatMap(({ check, excerpt }) => excerpt ? [{
+		check,
+		excerpt
+	}] : []);
+	const groups = [...Map.groupBy(read, ({ excerpt }) => excerpt.identity).values()].map((group) => ({
+		failed: `${listOf(group.map(({ check }) => webLink(check.name, check.url)))} failed.`,
+		source: group.length > 1 ? "the first log, and the others have the same error lines, apart from dates and times" : "its log",
+		lines: group[0].excerpt.lines
+	}));
+	return {
+		items: groups.map(({ failed, source, lines }) => [
+			`${failed} These lines are from ${source}:`,
+			fence(lines),
+			...packagesIn(lines, facts)
+		].join("\n\n")),
+		short: groups.map(({ failed }) => `${failed} The report is too long to quote the log.`),
+		separator: "\n\n"
+	};
+}
+const listOf = (items) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items.join();
+/** Says for each `name@version` in the lines whether the pull request names that change. */
+function packagesIn(lines, { updates, lockfileOnly }) {
+	const text = lines.join("\n");
+	const isIn = (name, version) => {
+		const id = `${name}@${version}`;
+		const parts = text.split(id);
+		return version !== "" && parts.some((after, index) => index > 0 && !/[\w@./-]$/.test(parts[index - 1]) && !/^(?:[\w+-]|\.\w)/.test(after));
+	};
+	return [...updates.filter(({ name, to }) => isIn(name, to)).map(({ name, to }) => `${codeSpan(`${name}@${to}`)} is one of the updates.`), ...lockfileOnly.flatMap(({ name, added }) => added.map((version) => ({
+		name,
+		version
+	}))).filter(({ name, version }) => isIn(name, version)).map(({ name, version }) => `${codeSpan(`${name}@${version}`)} is a lockfile change that the pull request does not name.`)];
+}
+const LARGE_GROUP = 5;
+function updateBlocks({ ecosystem, updates }) {
+	const isRoutine = ({ level, tier }) => updates.length >= LARGE_GROUP && level === "patch" && tier !== "A";
+	const routine = updates.filter(isRoutine);
+	return [
+		{ items: updates.length > 0 ? [`Ecosystem: ${ecosystem}`] : [] },
+		{
+			lead: "| Package | From | To | Level | Type | Tier |\n| --- | --- | --- | --- | --- | --- |",
+			items: updates.filter((update) => !isRoutine(update)).map(tableRow)
+		},
+		{
+			lead: `Routine patch bumps (${routine.length}): `,
+			items: routine.map(({ name, from, to }) => `${codeSpan(name)} ${versions([from], [to])}`),
+			separator: ", "
+		}
+	];
+}
+const types = {
+	"direct:production": "production",
+	"direct:development": "development",
+	indirect: "indirect"
+};
+function tableRow({ name, from, to, level, type, tier, security }) {
+	const newVersion = level === "removed" ? "none" : tableCell(to || "unknown");
+	const cells = [
+		tableCell(name),
+		tableCell(from || "unknown"),
+		newVersion
+	];
+	const kind = security ? `${level}, security fix` : level;
+	return `| ${[
+		...cells,
+		kind,
+		types[type] ?? "unknown",
+		tier
+	].join(" | ")} |`;
+}
+/** A pipe ends a table cell, even inside a code span. */
+const tableCell = (text) => codeSpan(text).replaceAll("|", "\\|");
+function lockfileLine({ label, count, removed, added }) {
+	const packages = count > 1 ? ` (${count} packages)` : "";
+	return `- ${codeSpan(label)}${packages}: ${versions(removed, added)}`;
+}
+function versions(removed, added) {
+	const [from, to] = [removed, added].map((list) => list.map((version) => codeSpan(version || "unknown")).join(" and "));
+	if (!from || !to) return from ? `removed ${from}` : `added ${to}`;
+	return `${from} to ${to}`;
+}
+// src/config.ts
+const defaultConfig = {
+	/** Checks that must have reported before a review runs. */
+	requiredChecks: [],
+	/** How many reviews of one pull request may use a model. */
+	maxModelReviews: 5
+};
+const rules = {
+	requiredChecks: {
+		valid: (value) => Array.isArray(value) && value.every((name) => typeof name === "string" && name !== ""),
+		expected: "a list of check names"
+	},
+	maxModelReviews: {
+		valid: (value) => Number.isInteger(value) && value >= 0,
+		expected: "a whole number, 0 or higher"
+	}
+};
+/** An invalid key falls back to its default and is reported; the valid keys still apply. */
+function parseConfig(text) {
+	const config = { ...defaultConfig };
+	const errors = [];
+	const warnings = [];
+	let parsed;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		errors.push("the file is not valid JSON; the defaults were used");
+		return {
+			config,
+			errors,
+			warnings
+		};
+	}
+	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+		errors.push("the file must hold a JSON object; the defaults were used");
+		return {
+			config,
+			errors,
+			warnings
+		};
+	}
+	for (const [key, value] of Object.entries(parsed)) {
+		if (!Object.hasOwn(rules, key)) {
+			warnings.push(`unknown key ${JSON.stringify(key)}`);
+			continue;
+		}
+		const { valid, expected } = rules[key];
+		if (valid(value)) Object.assign(config, { [key]: value });
+		else errors.push(`${key} must be ${expected}; the default was used`);
+	}
+	return {
+		config,
+		errors,
+		warnings
+	};
+}
+/** The file is optional. It is read from the checkout, which is the default branch. */
+function loadConfig(path) {
+	let text;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch (error) {
+		if (error.code === "ENOENT") {
+			const result = parseConfig("{}");
+			result.warnings.push("the file does not exist; the defaults were used");
+			return result;
+		}
+		throw error;
+	}
+	return parseConfig(text);
+}
+// src/core/diff.ts
+const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
+/**
+* Reads a unified diff as Git writes it. A binary file has no hunks, and a file that is only moved
+* or gets another mode is left out.
+*/
+function parseDiff(diff) {
+	const files = [];
+	let oldPath = "";
+	let hunk;
+	let oldLines = 0;
+	let newLines = 0;
+	for (const line of diff.split("\n")) if (hunk && (oldLines > 0 || newLines > 0)) {
+		if (!line.startsWith("\\")) {
+			hunk.lines.push(line);
+			oldLines -= line.startsWith("+") ? 0 : 1;
+			newLines -= line.startsWith("-") ? 0 : 1;
+		}
+	} else if (line.startsWith("--- ")) oldPath = filePath(line.slice(4));
+	else if (line.startsWith("+++ ")) files.push({
+		path: filePath(line.slice(4)) || oldPath,
+		hunks: []
+	});
+	else if (line.startsWith("Binary files ")) files.push({
+		path: binaryPath(line),
+		hunks: []
+	});
+	else {
+		const match = HUNK.exec(line);
+		if (match) {
+			oldLines = Number(match[1] ?? 1);
+			newLines = Number(match[2] ?? 1);
+			hunk = {
+				heading: match[3] ?? "",
+				lines: []
+			};
+			files.at(-1)?.hunks.push(hunk);
+		}
+	}
+	return files;
+}
+/**
+* Reads the path from `Binary files a/x and b/x differ`. A path can hold ` and b/` itself, so the
+* right place to split is where both sides are the same path, or where one side is missing.
+*/
+function binaryPath(line) {
+	const sides = line.slice(13, -7);
+	const splits = [...sides.matchAll(/ and (?="?b\/|\/dev\/null$)/g)].map(({ index }) => ({
+		from: filePath(sides.slice(0, index)),
+		to: filePath(sides.slice(index + 5))
+	}));
+	const split = splits.find(({ from, to }) => !from || !to || from === to) ?? splits[0];
+	return split?.to || split?.from || "";
+}
+/**
+* Reads the path from a file header, without its `a/` or `b/`. Git puts a tab after a path that has
+* a space, and writes a path with special characters in quotes, with escapes as in C. The result is
+* empty for `/dev/null`, the missing side of a new or deleted file.
+*/
+function filePath(header) {
+	const name = header.replace(/\t$/, "");
+	if (name === "/dev/null") return "";
+	return (name.startsWith("\"") ? unquote(name.slice(1, -1)) : name).slice(2);
+}
+const ESCAPES = {
+	a: "\x07",
+	b: "\b",
+	f: "\f",
+	n: "\n",
+	r: "\r",
+	t: "	",
+	v: "\v"
+};
+/** An octal escape stands for one byte of UTF-8, so the bytes are decoded together. */
+function unquote(quoted) {
+	const bytes = [...quoted.matchAll(/\\([0-7]{3})|\\(.)|[^\\]+/g)].map(([text, octal, letter]) => octal ? Buffer.from([Number.parseInt(octal, 8)]) : Buffer.from(letter ? ESCAPES[letter] ?? letter : text));
+	return Buffer.concat(bytes).toString("utf8");
+}
+// src/core/log-excerpt.ts
+const MAX_LINES = 20;
+const MAX_LINE_LENGTH = 300;
+const TIMESTAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
+const ERROR = "##[error]";
+/** pnpm repeats this line with new numbers, so it hides the error and differs in every run. */
+const PROGRESS = /^Progress: resolved \d+, reused \d+/;
+/**
+* The forms in which tools name an error, such as `error TS2345:`, `TypeError:`, `ERR_PNPM_…`, and
+* `FAIL`. A word such as "error" alone is not enough, because a log often has it in other places.
+*/
+const NAMES_AN_ERROR = /\b(?:[Ee]rror|ERROR|[Ff]atal|FATAL|[Pp]anic|[Ff]ail(?:ed|ure))\b[^:"]{0,20}:|\w(?:Error|Exception):|\[(?:ERROR|error)\]|\bERR[_!]|\bFAIL(?:ED)?\b|[✗✘×❌]/;
+/** What differs between two logs of the same failure. */
+const TIMES = /\d{4}-\d\d-\d\dT[\d:.]+Z?|\bin \d+(?:\.\d+)?m?s\b/g;
+/**
+* Takes the lines of a GitHub Actions job log that show what failed: the output of the failed step,
+* from the first line that names an error, or its last lines if none does. The runner marks an
+* error with `##[error]`, and starts each step with a `##[group]Run` block. Several steps can have
+* an error, for example when a step may fail or when a later one runs always, and nothing in the
+* log tells which one matters. So the first and the last of them are taken. The result is null when
+* no line is marked as an error.
+*/
+function logExcerpt(log) {
+	const steps = [[]];
+	for (const line of log.split(/\r?\n/)) {
+		const text = visible(line).replace(TIMESTAMP, "");
+		if (text.startsWith("##[group]Run ") || text === "Post job cleanup.") steps.push([]);
+		steps.at(-1).push(text);
+	}
+	const failed = steps.filter((step) => step.some(isError)).map(errorLines);
+	const [first, last] = [failed[0], failed.at(-1)];
+	if (!first || !last) return null;
+	const between = failed.length - 2;
+	const gap = between > 0 ? `… ${between} more failed ${between > 1 ? "steps" : "step"} left out …` : "";
+	const lines = first === last ? shorten(first, MAX_LINES) : [
+		...shorten(first, MAX_LINES / 2),
+		gap,
+		...shorten(last, MAX_LINES / 2)
+	];
+	const identity = createHash("sha256").update(JSON.stringify(failed).replace(TIMES, "<time>")).digest("hex");
+	return {
+		lines: lines.map((line) => cut(line, MAX_LINE_LENGTH)),
+		identity
+	};
+}
+const isError = (line) => line.startsWith(ERROR);
+/** The output of a failed step up to its last error, without the runner's markers. */
+function errorLines(step) {
+	const header = step[0]?.startsWith("##[group]Run ") ? step.indexOf("##[endgroup]") + 1 : 0;
+	const output = step.slice(header, step.findLastIndex(isError) + 1).filter((line) => line !== "##[endgroup]" && !PROGRESS.test(line)).map((line) => line.replace(/^##\[\w+\]/, ""));
+	const start = output.findIndex((line) => NAMES_AN_ERROR.test(line));
+	return output.slice(Math.max(0, start));
+}
+/**
+* Keeps the start, the end, and the first lines between them that name an error, because the start
+* can be a harmless message. Says how many lines are missing in each place. When no line names an
+* error, the end is the best guess.
+*/
+function shorten(lines, limit) {
+	if (lines.length <= limit) return lines;
+	if (!NAMES_AN_ERROR.test(lines[0])) return lines.slice(-limit);
+	const head = Math.floor(limit * .35);
+	const tail = lines.length - Math.floor(limit * .3);
+	const errors = lines.keys().filter((index) => index >= head && index < tail && NAMES_AN_ERROR.test(lines[index])).take(Math.floor(limit * .15));
+	const middle = new Set(errors);
+	const kept = [];
+	let missing = 0;
+	for (const [index, line] of lines.entries()) {
+		if (index >= head && index < tail && !middle.has(index)) {
+			missing++;
+			continue;
+		}
+		if (missing > 0) {
+			kept.push(`… ${missing} ${missing > 1 ? "lines" : "line"} left out …`);
+			missing = 0;
+		}
+		kept.push(line);
+	}
+	return kept;
+}
 // src/core/tiers.ts
 /** The rules of the `dependency-review` plugin. A type that is not known gets tier A. */
 function tier(update) {
@@ -637,7 +1025,7 @@ async function gatherFacts(github, pull) {
 	return {
 		ecosystem: ecosystem(pull.head.ref),
 		updates,
-		lockfileOnly: groupFamilies(lockfileOnlyChanges(lockfileChanges(files), updates)),
+		lockfileOnly: lockfileOnlyChanges(lockfileChanges(files), updates),
 		notes: [
 			...notes,
 			...diff === null ? ["The diff is too large for GitHub to send, so the versions come from the commit message."] : [],
@@ -654,55 +1042,36 @@ function unreadLockfiles(files) {
 		return /(^|\/)pnpm-lock\.yaml$/.test(path) && hunks.some(({ lines }) => lines.some((line) => oldKey.test(line))) ? [`${notListed} its lockfile version is older than 6.`] : [];
 	});
 }
-const LARGE_GROUP = 5;
-/** The Markdown sections of the report. A section without content is left out. */
-function updateSections({ ecosystem, updates, lockfileOnly, notes }) {
-	const isRoutine = ({ level, tier }) => updates.length >= LARGE_GROUP && level === "patch" && tier !== "A";
-	const routine = updates.filter(isRoutine);
-	const listed = updates.filter((update) => !isRoutine(update));
-	const table = [
-		"| Package | From | To | Level | Type | Tier |",
-		"| --- | --- | --- | --- | --- | --- |",
-		...listed.map(({ name, from, to, level, type, tier, security }) => {
-			const newVersion = level === "removed" ? "none" : tableCell(to || "unknown");
-			const cells = [
-				tableCell(name),
-				tableCell(from || "unknown"),
-				newVersion
-			];
-			const kind = security ? `${level}, security fix` : level;
-			return `| ${[
-				...cells,
-				kind,
-				types[type] ?? "unknown",
-				tier
-			].join(" | ")} |`;
-		})
-	].join("\n");
-	const routineLine = `Routine patch bumps (${routine.length}): ${routine.map(({ name, from, to }) => `${codeSpan(name)} ${versions([from], [to])}`).join(", ")}`;
-	const lockfileList = lockfileOnly.map(({ label, count, removed, added }) => {
-		const packages = count > 1 ? ` (${count} packages)` : "";
-		return `- ${codeSpan(label)}${packages}: ${versions(removed, added)}`;
-	});
-	return [
-		...updates.length > 0 ? [`### Updates (${ecosystem})`] : [],
-		...listed.length > 0 ? [table] : [],
-		...routine.length > 0 ? [routineLine] : [],
-		...lockfileList.length > 0 ? ["### Lockfile changes the pull request does not name", lockfileList.join("\n")] : [],
-		...notes.length > 0 ? ["### Could not verify", notes.map((note) => `- ${note}`).join("\n")] : []
-	];
-}
-const types = {
-	"direct:production": "production",
-	"direct:development": "development",
-	indirect: "indirect"
-};
-/** A pipe ends a table cell, even inside a code span. */
-const tableCell = (text) => codeSpan(text).replaceAll("|", "\\|");
-function versions(removed, added) {
-	const [from, to] = [removed, added].map((list) => list.map(codeSpan).join(" and "));
-	if (!from || !to) return from ? `removed ${from}` : `added ${to}`;
-	return `${from} to ${to}`;
+const MAX_LOGS = 10;
+/** Reads the logs of the failed checks. A log that cannot be read does not stop the review. */
+async function gatherLogs(github, checks) {
+	const failed = checks.filter(({ bucket }) => bucket === "fail");
+	const read = new Set(failed.filter(({ jobId }) => jobId !== void 0).slice(0, MAX_LOGS));
+	return Promise.all(failed.map(async (check) => {
+		if (check.jobId === void 0) return {
+			check,
+			problem: "Its log was not read, because it is not a GitHub Actions job."
+		};
+		if (!read.has(check)) return {
+			check,
+			problem: `Its log was not read, because only the first ${MAX_LOGS} are.`
+		};
+		try {
+			const excerpt = logExcerpt(await github.jobLog(check.jobId));
+			return excerpt ? {
+				check,
+				excerpt
+			} : {
+				check,
+				problem: "Its log shows no error."
+			};
+		} catch (error) {
+			return {
+				check,
+				problem: `Its log could not be read: ${codeSpan(error instanceof Error ? error.message : String(error))}.`
+			};
+		}
+	}));
 }
 // src/gate.ts
 /** Returns null for an event that does not start a review. */
@@ -786,6 +1155,7 @@ const MAX_RETRIES = 4;
 const BACKOFF_BASE_MS = 1e3;
 const BACKOFF_CAP_MS = 3e4;
 const MAX_RETRY_AFTER_MS = 12e4;
+const MAX_DOWNLOAD_BYTES = 4194304;
 var HttpError = class extends Error {
 	status;
 	retryAfterMs;
@@ -796,11 +1166,23 @@ var HttpError = class extends Error {
 		this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
 	}
 };
+/** A request that this file does not send. Trying again would give the same result. */
+var RefusedError = class extends Error {
+	constructor(reason) {
+		super(`Request refused: ${reason}`);
+	}
+};
 function createHttpClient({ allowed, fetch }) {
 	const base = new URL(allowed);
 	if (base.protocol !== "https:") throw new Error(`${base.origin} must use https, because requests carry a token`);
 	const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
-	async function send(url, headers) {
+	function check(address) {
+		const url = new URL(address);
+		if (url.origin !== base.origin || !url.pathname.startsWith(basePath)) throw new RefusedError(`${url.origin} is outside ${base.href}`);
+		return url;
+	}
+	/** Sends one request. `read` gets every answer, with the status that it expects. */
+	async function send(url, headers, expected, read) {
 		const abort = new AbortController();
 		const timer = setTimeout(() => {
 			abort.abort(/* @__PURE__ */ new Error(`${url.host} gave no answer within ${TIMEOUT_MS / 1e3} seconds`));
@@ -811,32 +1193,72 @@ function createHttpClient({ allowed, fetch }) {
 				redirect: "manual",
 				signal: abort.signal
 			});
-			if (!response.ok) {
+			if (expected === "ok" ? !response.ok : response.status !== expected) {
 				await response.body?.cancel();
 				throw new HttpError(url, response);
 			}
-			return {
-				body: await response.text(),
-				headers: response.headers
-			};
+			return await read(response);
 		} finally {
 			clearTimeout(timer);
 		}
 	}
-	return { async get(address, headers) {
-		const url = new URL(address);
-		if (url.origin !== base.origin || !url.pathname.startsWith(basePath)) throw new Error(`Request refused: ${url.origin} is outside ${base.href}`);
-		for (let retries = 0;; retries++) try {
-			return await send(url, headers);
-		} catch (error) {
-			const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
-			if (wait === null) throw error;
-			await new Promise((resolve) => setTimeout(resolve, wait));
+	return {
+		async get(address, headers) {
+			const url = check(address);
+			return withRetries(() => send(url, headers, "ok", async (response) => ({
+				body: await response.text(),
+				headers: response.headers
+			})));
+		},
+		/**
+		* Reads a file that the API keeps on another host, to which it answers with a redirect. The
+		* host must pass `isAllowed`, for this one request, and it gets no headers, because the token
+		* is only for the API. A large file is cut at its start.
+		*/
+		async download(address, headers, isAllowed) {
+			const url = check(address);
+			return withRetries(async () => {
+				const location = await send(url, headers, 302, async (response) => {
+					await response.body?.cancel();
+					return response.headers.get("location") ?? "";
+				});
+				const target = URL.canParse(location) ? new URL(location) : null;
+				const isPlain = target?.protocol === "https:" && !target.port && !target.username && !target.password;
+				if (!target || !isPlain || !isAllowed(target.hostname)) throw new RefusedError(`the redirect leads to ${target?.origin ?? "no address"}`);
+				return send(target, {}, "ok", readEnd);
+			});
 		}
-	} };
+	};
+}
+async function withRetries(attempt) {
+	for (let retries = 0;; retries++) try {
+		return await attempt();
+	} catch (error) {
+		const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
+		if (wait === null) throw error;
+		await new Promise((resolve) => setTimeout(resolve, wait));
+	}
+}
+/** Reads the last part of a body as text, from the start of a line. */
+async function readEnd(response) {
+	const chunks = [];
+	let size = 0;
+	let isCut = false;
+	for await (const chunk of response.body ?? []) {
+		chunks.push(chunk);
+		size += chunk.length;
+		while (size - chunks[0].length >= MAX_DOWNLOAD_BYTES) {
+			size -= chunks.shift().length;
+			isCut = true;
+		}
+	}
+	const bytes = Buffer.concat(chunks);
+	const text = bytes.subarray(-4194304).toString("utf8");
+	return isCut || bytes.length > MAX_DOWNLOAD_BYTES ? text.slice(text.indexOf("\n") + 1) : text;
 }
 /** The milliseconds to wait before trying again, or null when trying again is pointless. */
 function retryDelay(error, retries) {
+	if (error instanceof RefusedError) return null;
 	if (error instanceof HttpError) {
 		if (!(error.status === 429 || error.status === 403 && error.retryAfterMs !== null) && error.status < 500) return null;
 		if (error.retryAfterMs !== null) return error.retryAfterMs <= MAX_RETRY_AFTER_MS ? error.retryAfterMs : null;
@@ -850,6 +1272,7 @@ function parseRetryAfter(value) {
 	return Number.isNaN(milliseconds) ? null : Math.max(0, milliseconds);
 }
 // src/github.ts
+const LOG_HOST = /^productionresultssa\d+\.blob\.core\.windows\.net$/;
 function createGitHub({ apiUrl, repository, token, fetch }) {
 	if (!/^[\x21-\x7e]+$/.test(token)) throw new Error("The github-token input is empty or holds a character that no token has.");
 	const http = createHttpClient({
@@ -904,6 +1327,8 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 		checkRuns: (sha) => getAll(`/commits/${sha}/check-runs`, (page) => page.check_runs),
 		workflowRuns: (sha) => getAll(`/actions/runs?head_sha=${sha}`, (page) => page.workflow_runs),
 		statuses: (sha) => getAll(`/commits/${sha}/status`, (page) => page.statuses),
+		/** The log of a job, or the end of a very long one. It needs the permission `actions: read`. */
+		jobLog: (id) => http.download(`${base}/actions/jobs/${id}/logs`, headers, (host) => LOG_HOST.test(host)),
 		comments: (number) => getAll(`/issues/${number}/comments`, (page) => page)
 	};
 }
@@ -959,7 +1384,9 @@ async function review({ env, fetch }) {
 	let exitCode = 0;
 	const skip = (reason) => {
 		outputs["skipped-reason"] = reason;
-		summary.push(`Not reviewed: ${skipText[reason]} (\`${reason}\`).`);
+		const text = `Not reviewed: ${skipText[reason]} (\`${reason}\`).`;
+		summary.push(text);
+		log(text);
 	};
 	const fail = (label, message) => {
 		exitCode = 1;
@@ -990,12 +1417,18 @@ async function review({ env, fetch }) {
 		}
 		if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) return skip("checks-pending");
 		if (isAlreadyReviewed(await github.comments(number), head.sha, checks)) return skip("already-reviewed");
-		const facts = await gatherFacts(github, pull);
+		const [facts, logs] = await Promise.all([gatherFacts(github, pull), gatherLogs(github, checks ?? [])]);
 		if ((await github.pullRequest(number)).head.sha !== head.sha) return skip("stale-event");
 		const result = readiness(checks);
 		outputs.readiness = result.value;
 		outputs.reviewed = "true";
-		summary.push(readinessLine(result), ...checkLists(checks ?? []), ...updateSections(facts));
+		summary.push(renderComment({
+			checks,
+			readiness: result,
+			facts,
+			logs
+		}));
+		log(`Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the job summary.`);
 	};
 	try {
 		await run();
@@ -1003,7 +1436,6 @@ async function review({ env, fetch }) {
 		fail("The run failed", messageOf(error));
 	}
 	setOutputs(env, outputs);
-	log(summary.join("\n"));
 	try {
 		writeSummary(env, summary.join("\n\n"));
 	} catch (error) {
@@ -1019,20 +1451,6 @@ const skipText = {
 	"checks-pending": "at least one check has not finished",
 	"already-reviewed": "this commit was already reviewed with the same check results"
 };
-const labels = {
-	fail: "Failed",
-	cancel: "Cancelled",
-	pending: "Not finished",
-	skipping: "Skipped",
-	pass: "Passed"
-};
-/** One line for each kind of result, with the failures first. */
-function checkLists(checks) {
-	return Object.entries(labels).flatMap(([bucket, label]) => {
-		const names = checks.filter((check) => check.bucket === bucket).map(({ name }) => name);
-		return names.length > 0 ? [`${label} (${names.length}): ${names.map(codeSpan).join(", ")}`] : [];
-	});
-}
 const messageOf = (error) => error instanceof Error ? error.message : String(error);
 // src/main.ts
 process.exitCode = await review({

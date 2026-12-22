@@ -114,11 +114,10 @@ export function lockfileOnlyChanges(
  * as `@rolldown/binding-*`. A major bump always gets its own line.
  */
 export function groupFamilies(changes: LockfileChange[]): Family[] {
-  const groups = Map.groupBy(changes, ({ name, removed, added }) => {
-    const major =
-      removed.length > 0 && added.some((to) => semverLevel(removed[0]!, to) === "major");
+  const groups = Map.groupBy(changes, (change) => {
+    const { name, removed, added } = change;
     const family = /^@[^/]+\/|^[^-]+-/.exec(name)?.[0];
-    return JSON.stringify(major || !family ? [name] : [family, removed, added]);
+    return JSON.stringify(hasMajorBump(change) || !family ? [name] : [family, removed, added]);
   });
   return [...groups.values()].map((group) => ({
     label: group.length > 1 ? `${commonPrefix(group.map(({ name }) => name))}*` : group[0]!.name,
@@ -127,6 +126,9 @@ export function groupFamilies(changes: LockfileChange[]): Family[] {
     added: group[0]!.added,
   }));
 }
+
+export const hasMajorBump = ({ removed: [from], added }: LockfileChange) =>
+  from !== undefined && added.some((to) => semverLevel(from, to) === "major");
 
 /** The start that all names share, up to the last `/` or `-` in it. */
 function commonPrefix(names: string[]): string {
