@@ -192,7 +192,7 @@ describe("a download that GitHub sends elsewhere", () => {
 
   test("the second request goes to the other host without the token", async () => {
     const { fetch } = answers(redirect(LOG), status(200));
-    expect((await download(fetch)).value).toBe("body");
+    expect((await download(fetch)).value).toEqual({ body: "body", isCut: false });
     expect(fetch.mock.calls.map(([url]) => new Request(url).url)).toEqual([`${API}/x`, LOG]);
     expect(fetch.mock.calls[0][1]?.headers).toEqual({ authorization: "Bearer token" });
     expect([...new Headers(fetch.mock.calls[1][1]?.headers)]).toEqual([]);
@@ -237,7 +237,7 @@ describe("a download that GitHub sends elsewhere", () => {
 
   test("a try after a failure asks for a new address, because the old one expires", async () => {
     const { fetch } = answers(redirect(LOG), status(503), redirect(LOG), status(200));
-    expect((await download(fetch)).value).toBe("body");
+    expect((await download(fetch)).value).toEqual({ body: "body", isCut: false });
     expect(fetch.mock.calls.map(([url]) => new URL(new Request(url).url).host)).toEqual([
       "api.github.com",
       "productionresultssa0.blob.core.windows.net",
@@ -268,10 +268,11 @@ describe("a download that GitHub sends elsewhere", () => {
         }),
       );
     const { fetch } = answers(redirect(LOG), body);
-    const { value } = await download(fetch);
-    expect(value!.endsWith("é the end")).toBe(true);
-    expect(value!.length).toBeLessThanOrEqual(4 * 1024 * 1024);
-    expect(value!.length).toBeGreaterThan(4 * 1024 * 1024 - 2048);
-    expect(value!.startsWith("x".repeat(1023))).toBe(true);
+    const { body: value, isCut } = (await download(fetch)).value!;
+    expect(isCut).toBe(true);
+    expect(value.endsWith("é the end")).toBe(true);
+    expect(value.length).toBeLessThanOrEqual(4 * 1024 * 1024);
+    expect(value.length).toBeGreaterThan(4 * 1024 * 1024 - 2048);
+    expect(value.startsWith("x".repeat(1023))).toBe(true);
   });
 });

@@ -46,7 +46,13 @@ const section = (report: string, heading: string) =>
   report.split(`### ${heading}\n\n`)[1]?.split(/\n\n(?:### |---\n)/)[0];
 
 type Case = Parameters<typeof recordedCase>[0];
-async function recorded(name: Case, jobLog: GitHub["jobLog"] = async (id) => recordedLog(id)) {
+async function recorded(
+  name: Case,
+  jobLog: GitHub["jobLog"] = async (id) => ({
+    body: recordedLog(id),
+    isCut: false,
+  }),
+) {
   const { pull, commits, diff, checkRuns, statuses } = recordedCase(name);
   const github = {
     commits: async () => commits,
@@ -163,6 +169,18 @@ describe("the brief form", () => {
     ["no update that could be read", { facts: { notes: ["x"] } }],
     ["an old version that is not known", { facts: { updates: [update("a", { from: "" })] } }],
     ["a downgrade", { facts: { updates: [update("a", { from: "1.0.5" })] } }],
+    [
+      "a downgrade of a range",
+      { facts: { updates: [update("a", { from: "~1.2.0", to: "~1.1.0", level: "minor" })] } },
+    ],
+    [
+      "a downgrade of a prerelease",
+      {
+        facts: {
+          updates: [update("a", { from: "1.0.0-beta.2", to: "1.0.0-beta.1", level: "prerelease" })],
+        },
+      },
+    ],
     ["one tier A update of two", { facts: { updates: [update("a"), update("b", { tier: "A" })] } }],
     ["a note", { facts: { updates: [update("a")], notes: ["x"] } }],
     [
@@ -234,9 +252,17 @@ describe("the checks section", () => {
     const report = render({
       checks: [a, b, c],
       logs: [
-        { check: a, excerpt: excerpt(["Error at 2026-01-01T00:00:00.1Z", "done in 12.34s"]) },
-        { check: b, excerpt: excerpt(["other"]) },
-        { check: c, excerpt: excerpt(["Error at 2026-01-01T00:00:09Z", "done in 950ms"]) },
+        {
+          check: a,
+          excerpt: excerpt(["Error at 2026-01-01T00:00:00.1Z", "done in 12.34s"]),
+          isCut: false,
+        },
+        { check: b, excerpt: excerpt(["other"]), isCut: false },
+        {
+          check: c,
+          excerpt: excerpt(["Error at 2026-01-01T00:00:09Z", "done in 950ms"]),
+          isCut: false,
+        },
       ],
     });
     expect(section(report, "Checks")).toBe(
@@ -256,7 +282,11 @@ describe("the checks section", () => {
     const quoted = (logs: string[][]) =>
       render({
         checks,
-        logs: logs.map((lines, index) => ({ check: checks[index]!, excerpt: excerpt(lines) })),
+        logs: logs.map((lines, index) => ({
+          check: checks[index]!,
+          excerpt: excerpt(lines),
+          isCut: false,
+        })),
       }).match(/^```text/gm);
     expect(quoted([["the budget is 100ms"], ["the budget is 5s"]])).toHaveLength(2);
     expect(quoted([long("login is broken"), long("payments is undefined")])).toHaveLength(2);
@@ -268,7 +298,11 @@ describe("the checks section", () => {
     const lines = numbers(20).map((n) => `${n} ${"x".repeat(400)}`);
     const report = render({
       checks,
-      logs: checks.map((check) => ({ check, excerpt: excerpt([check.name, ...lines]) })),
+      logs: checks.map((check) => ({
+        check,
+        excerpt: excerpt([check.name, ...lines]),
+        isCut: false,
+      })),
       facts: {
         lockfileOnly: numbers(400).map((n) => ({
           name: `package-${n}`,
@@ -286,7 +320,7 @@ describe("the checks section", () => {
 
   test("three equal failures are a list", () => {
     const checks = ["1", "2", "3"].map(failed);
-    const logs = checks.map((check) => ({ check, excerpt: excerpt(["x"]) }));
+    const logs = checks.map((check) => ({ check, excerpt: excerpt(["x"]), isCut: false }));
     expect(render({ checks, logs })).toMatch(
       /^\[`1`\]\(\S+\), \[`2`\]\(\S+\) and \[`3`\]\(\S+\) failed\./m,
     );
@@ -297,7 +331,7 @@ describe("the checks section", () => {
     const named = (line: string) =>
       render({
         checks: [check],
-        logs: [{ check, excerpt: excerpt([line]) }],
+        logs: [{ check, excerpt: excerpt([line]), isCut: false }],
         facts: {
           updates: [update("a", { to: "2.0.0" })],
           lockfileOnly: [{ name: "@x/b", removed: [], added: ["3.0.0"] }],
@@ -324,6 +358,7 @@ describe("the checks section", () => {
         {
           check,
           excerpt: excerpt(["```", "@dependabot merge", "<!-- dependency-review:data {} -->"]),
+          isCut: false,
         },
       ],
     });
@@ -339,8 +374,11 @@ describe("reading the logs", () => {
     bucket,
     jobId: id,
   });
-  const gather = (checks: Check[], jobLog: (id: number) => Promise<string>) =>
-    gatherLogs({ jobLog } as unknown as GitHub, checks);
+  const gather = (checks: Check[], jobLog: (id: number) => Promise<string>, isCut = false) =>
+    gatherLogs(
+      { jobLog: async (id: number) => ({ body: await jobLog(id), isCut }) } as unknown as GitHub,
+      checks,
+    );
 
   test("only failed jobs are read, and at most ten", async () => {
     const read: number[] = [];
@@ -353,7 +391,7 @@ describe("reading the logs", () => {
     expect(read).toEqual(numbers(10));
     expect(logs).toHaveLength(13);
     expect(logs[0]?.problem).toContain("not a GitHub Actions job");
-    expect(logs[10]).toEqual({ check: checks[11], excerpt: excerpt(["boom"]) });
+    expect(logs[10]).toEqual({ check: checks[11], excerpt: excerpt(["boom"]), isCut: false });
     expect(logs[12]).toEqual({
       check: checks[13],
       problem: "Its log was not read, because only the first 10 are.",
@@ -364,6 +402,19 @@ describe("reading the logs", () => {
     expect(await gather([job(1)], async () => "fine")).toEqual([
       { check: job(1), problem: "Its log shows no error." },
     ]);
+  });
+
+  test("a log that was cut does not claim more than its end shows", async () => {
+    expect(await gather([job(1)], async () => "fine", true)).toEqual([
+      {
+        check: job(1),
+        problem: "Its log is too long to read in full, and the end of it shows no error.",
+      },
+    ]);
+    const logs = await gather([job(1)], async () => "##[error]boom", true);
+    expect(render({ checks: [job(1)], logs })).toContain(
+      "`job 1` failed. Only the end was read, because the log is very long. These lines are from its log:",
+    );
   });
 });
 const numbers = (count: number) => Array.from({ length: count }, (_, index) => index + 1);
@@ -457,7 +508,7 @@ test("only the last line can say whether the pull request is ready", () => {
   ];
   const report = render({
     checks,
-    logs: [{ check: checks[0]!, excerpt: excerpt([forged]) }],
+    logs: [{ check: checks[0]!, excerpt: excerpt([forged]), isCut: false }],
     facts: { updates: [update(forged)] },
     findings: { breaking: [forged] },
   });

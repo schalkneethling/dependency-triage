@@ -457,7 +457,9 @@ describe("what the run reports", () => {
     const result = await runAction({ ...workflowRun(SHA), env, routes: routes() });
     expect(result.outputs).toEqual({ readiness: "ready", reviewed: "true", "skipped-reason": "" });
     expect(result.exitCode).toBe(1);
-    expect(result.printed.join("\n")).toContain("::error::The job summary could not be written");
+    expect(result.printed).toEqual([
+      expect.stringMatching(/^::error::The job summary could not be written/),
+    ]);
   });
 
   test("a failed pull request lookup exits 1 with every output set", async () => {

@@ -26,12 +26,13 @@ export async function review({
   const outputs = { readiness: "", reviewed: "false", "skipped-reason": "" };
   const summary = ["## Dependency triage"];
   let exitCode = 0;
+  let status = "";
 
   const skip = (reason: SkipReason) => {
     outputs["skipped-reason"] = reason;
     const text = `Not reviewed: ${skipText[reason]} (\`${reason}\`).`;
     summary.push(text);
-    log(text);
+    status = text;
   };
   const fail = (label: string, message: string) => {
     exitCode = 1;
@@ -104,9 +105,7 @@ export async function review({
     summary.push(renderComment({ checks, readiness: result, facts, logs }));
     // The report quotes other people's text, so it goes to the job summary and not to stdout, where
     // the runner looks for commands.
-    log(
-      `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the job summary.`,
-    );
+    status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the job summary.`;
   };
 
   try {
@@ -114,12 +113,15 @@ export async function review({
   } catch (error) {
     fail("The run failed", messageOf(error));
   }
-  setOutputs(env, outputs);
   try {
     writeSummary(env, summary.join("\n\n"));
+    if (status) {
+      log(status);
+    }
   } catch (error) {
     fail("The job summary could not be written", messageOf(error));
   }
+  setOutputs(env, outputs);
   return exitCode;
 }
 

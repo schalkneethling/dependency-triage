@@ -66,7 +66,7 @@ const MAX_LOGS = 10;
 
 /** What the log of a failed check shows, or why it shows nothing. */
 export type FailureLog =
-  | { check: Check; excerpt: Excerpt; problem?: undefined }
+  | { check: Check; excerpt: Excerpt; isCut: boolean; problem?: undefined }
   | { check: Check; excerpt?: undefined; problem: string };
 
 /** Reads the logs of the failed checks. A log that cannot be read does not stop the review. */
@@ -83,8 +83,15 @@ export async function gatherLogs(github: GitHub, checks: Check[]): Promise<Failu
         return { check, problem: `Its log was not read, because only the first ${MAX_LOGS} are.` };
       }
       try {
-        const excerpt = logExcerpt(await github.jobLog(check.jobId));
-        return excerpt ? { check, excerpt } : { check, problem: "Its log shows no error." };
+        const { body, isCut } = await github.jobLog(check.jobId);
+        const excerpt = logExcerpt(body);
+        if (excerpt) {
+          return { check, excerpt, isCut };
+        }
+        const problem = isCut
+          ? "Its log is too long to read in full, and the end of it shows no error."
+          : "Its log shows no error.";
+        return { check, problem };
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         return { check, problem: `Its log could not be read: ${codeSpan(reason)}.` };

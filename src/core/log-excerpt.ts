@@ -53,7 +53,7 @@ export function logExcerpt(log: string): Excerpt | null {
   const lines =
     first === last
       ? shorten(first, MAX_LINES)
-      : [...shorten(first, MAX_LINES / 2), gap, ...shorten(last, MAX_LINES / 2)];
+      : [...shorten(first, MAX_LINES / 2), gap, ...shorten(last, MAX_LINES / 2 - 1)];
   const identity = createHash("sha256")
     .update(JSON.stringify(failed).replace(TIMES, "<time>"))
     .digest("hex");
@@ -83,9 +83,10 @@ function shorten(lines: string[], limit: number): string[] {
     return lines;
   }
   if (!NAMES_AN_ERROR.test(lines[0]!)) {
-    return lines.slice(-limit);
+    const end = lines.slice(1 - limit);
+    return [`… ${lines.length - end.length} lines left out …`, ...end];
   }
-  // 7 + 3 + 6 lines and up to 4 gaps for 20 lines, and 3 + 1 + 3 lines and up to 2 gaps for 10.
+  // 7 + 3 + 6 lines and up to 4 gaps for 20 lines, and at most 3 + 1 + 3 and 2 gaps for 10 or 9.
   const head = Math.floor(limit * 0.35);
   const tail = lines.length - Math.floor(limit * 0.3);
   const errors = lines

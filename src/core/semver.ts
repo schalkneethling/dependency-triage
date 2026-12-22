@@ -18,13 +18,20 @@ export function semverLevel(from: string, to: string): Level {
   return parts.find((_part, index) => old[index + 1] !== next[index + 1]) ?? "unknown";
 }
 
-/** Dependabot goes back to an older version when a newer one was withdrawn. */
-export function isDowngrade(from: string, to: string): boolean {
+/** The upper end of a range: `3` in `>=1.0,<3`. A plain version stays as it is. */
+export const lastVersion = (range: string) => range.match(/\d[\w.+-]*/g)?.at(-1) ?? "";
+
+/**
+ * Whether the numbers of a version or range are higher than before. A change of only the prerelease
+ * part, a version that cannot be read, and a downgrade, which Dependabot makes when a version was
+ * withdrawn, all give false.
+ */
+export function isUpgrade(from: string, to: string): boolean {
   const [old, next] = [from, to].map((version) =>
-    VERSION.exec(version)
+    VERSION.exec(lastVersion(version))
       ?.slice(1, 4)
       .map((part) => Number(part ?? 0)),
   );
   const index = old && next ? old.findIndex((part, position) => part !== next[position]) : -1;
-  return index !== -1 && old![index]! > next![index]!;
+  return index !== -1 && old![index]! < next![index]!;
 }

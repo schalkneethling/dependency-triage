@@ -48,6 +48,8 @@ describe("which lines are taken", () => {
   test("a step without a line that names an error gives its last lines", () => {
     const lines = logExcerpt(log(...step("a", ...numbered(50), EXIT)));
     expect(lines).toHaveLength(20);
+    expect(lines[0]).toBe("… 32 lines left out …");
+    expect(lines[1]).toBe("line 33");
     expect(lines.at(-2)).toBe("line 50");
   });
 
@@ -136,8 +138,17 @@ describe("which lines are taken", () => {
   test("two long failures share the limit", () => {
     const failure = (name: string) => step(name, "Error: x", ...numbered(100, name), EXIT);
     const lines = logExcerpt(log(...failure("a"), ...failure("b")));
-    expect(lines).toHaveLength(15);
+    expect(lines).toHaveLength(14);
     expect(lines.filter((line) => line.endsWith("lines left out …"))).toHaveLength(2);
+  });
+
+  test("three failed steps of ten lines are not longer than the limit either", () => {
+    const failure = (name: string) => step(name, "Error: x", ...numbered(8, name), EXIT);
+    const lines = logExcerpt(log(...failure("a"), ...failure("b"), ...failure("c")));
+    expect(lines.length).toBeLessThanOrEqual(20);
+    expect(lines).toContain("… 1 more failed step left out …");
+    expect(lines).toContain("a 8");
+    expect(lines).toContain("c 8");
   });
 
   test("the command of a step is not output, even when it names an error", () => {

@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { isDowngrade, semverLevel } from "../src/core/semver.ts";
+import { isUpgrade, semverLevel } from "../src/core/semver.ts";
 
 test.each([
   ["5.9.0", "5.9.3", "patch"],
@@ -32,16 +32,25 @@ test.each([
 });
 
 test.each([
-  ["1.0.5", "1.0.1", true],
-  ["2.0.0", "1.9.9", true],
-  ["1.10.0", "1.9.0", true],
-  ["1.9.0", "1.10.0", false],
-  ["1.0.9", "1.1.0", false],
+  ["1.0.1", "1.0.5", true],
+  ["1.9.0", "1.10.0", true],
+  ["1.0.9", "1.1.0", true],
+  ["4", "4.1", true],
+  ["v5.0.0", "7.0.1", true],
+  ["1.0.0-rc.1", "1.0.1", true],
+  ["~1.1.0", "~1.2.0", true],
+  [">=1.0,<3", ">=1.0,<4", true],
+  ["1.0.5", "1.0.1", false],
+  ["2.0.0", "1.9.9", false],
+  ["4.1", "4", false],
+  ["~1.2.0", "~1.1.0", false],
   ["1.0.0", "1.0.0", false],
-  ["4", "4.1", false],
-  ["4.1", "4", true],
+  // Only the prerelease part differs, in either direction.
+  ["1.0.0-beta.2", "1.0.0-beta.1", false],
+  ["1.0.0-beta.1", "1.0.0", false],
   ["main", "1.0.0", false],
+  ["", "1.0.0", false],
   ["1.0.0", "", false],
-])("%s to %s is a downgrade: %s", (from, to, expected) => {
-  expect(isDowngrade(from, to)).toBe(expected);
+])("%s to %s is clearly an upgrade: %s", (from, to, expected) => {
+  expect(isUpgrade(from, to)).toBe(expected);
 });

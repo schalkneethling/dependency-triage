@@ -239,11 +239,17 @@ function semverLevel(from, to) {
 		"prerelease"
 	].find((_part, index) => old[index + 1] !== next[index + 1]) ?? "unknown";
 }
-/** Dependabot goes back to an older version when a newer one was withdrawn. */
-function isDowngrade(from, to) {
-	const [old, next] = [from, to].map((version) => VERSION.exec(version)?.slice(1, 4).map((part) => Number(part ?? 0)));
+/** The upper end of a range: `3` in `>=1.0,<3`. A plain version stays as it is. */
+const lastVersion = (range) => range.match(/\d[\w.+-]*/g)?.at(-1) ?? "";
+/**
+* Whether the numbers of a version or range are higher than before. A change of only the prerelease
+* part, a version that cannot be read, and a downgrade, which Dependabot makes when a version was
+* withdrawn, all give false.
+*/
+function isUpgrade(from, to) {
+	const [old, next] = [from, to].map((version) => VERSION.exec(lastVersion(version))?.slice(1, 4).map((part) => Number(part ?? 0)));
 	const index = old && next ? old.findIndex((part, position) => part !== next[position]) : -1;
-	return index !== -1 && old[index] > next[index];
+	return index !== -1 && old[index] < next[index];
 }
 // src/core/lockfile.ts
 const PACKAGE_KEY = /^([-+]) {2}'?\/?((?:@[^@'\s/]+\/)?[^@'\s/]+)@([^('\s]+)(?:\(.*\))?'?:$/;
@@ -338,7 +344,14 @@ function groupFamilies(changes) {
 		added: group[0].added
 	}));
 }
-const hasMajorBump = ({ removed: [from], added }) => from !== void 0 && added.some((to) => semverLevel(from, to) === "major");
+/**
+* Whether a new version has another major version than every old one, or the reverse. Several
+* lockfiles or copies can change one package, and their order must not matter.
+*/
+function hasMajorBump({ removed, added }) {
+	const isMajor = (from, to) => semverLevel(from, to) === "major";
+	return removed.length > 0 && added.length > 0 && (added.some((to) => removed.every((from) => isMajor(from, to))) || removed.some((from) => added.every((to) => isMajor(from, to))));
+}
 /** The start that all names share, up to the last `/` or `-` in it. */
 function commonPrefix(names) {
 	const [first = "", ...others] = names;
@@ -435,7 +448,7 @@ function verdictOf({ value, reason }) {
 	}
 }
 function needsACloserLook({ updates, lockfileOnly, notes }, findings) {
-	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || level === "removed" || from === "" || isDowngrade(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || Object.values(findings).some((texts) => texts.length > 0);
+	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || Object.values(findings).some((texts) => texts.length > 0);
 }
 function briefBlocks({ updates, lockfileOnly }, checks) {
 	const { length } = lockfileOnly;
@@ -473,18 +486,16 @@ function namedChecks(checks, label, bucket) {
 }
 /** Quotes the log of each failed check. Logs that differ only in dates and times are quoted once. */
 function quotedLogs(logs, facts) {
-	const read = logs.flatMap(({ check, excerpt }) => excerpt ? [{
-		check,
-		excerpt
-	}] : []);
+	const read = logs.filter((log) => log.excerpt !== void 0);
 	const groups = [...Map.groupBy(read, ({ excerpt }) => excerpt.identity).values()].map((group) => ({
 		failed: `${listOf(group.map(({ check }) => webLink(check.name, check.url)))} failed.`,
 		source: group.length > 1 ? "the first log, and the others have the same error lines, apart from dates and times" : "its log",
+		warning: group.some(({ isCut }) => isCut) ? " Only the end was read, because the log is very long." : "",
 		lines: group[0].excerpt.lines
 	}));
 	return {
-		items: groups.map(({ failed, source, lines }) => [
-			`${failed} These lines are from ${source}:`,
+		items: groups.map(({ failed, warning, source, lines }) => [
+			`${failed}${warning} These lines are from ${source}:`,
 			fence(lines),
 			...packagesIn(lines, facts)
 		].join("\n\n")),
@@ -740,7 +751,7 @@ function logExcerpt(log) {
 	const lines = first === last ? shorten(first, MAX_LINES) : [
 		...shorten(first, MAX_LINES / 2),
 		gap,
-		...shorten(last, MAX_LINES / 2)
+		...shorten(last, MAX_LINES / 2 - 1)
 	];
 	const identity = createHash("sha256").update(JSON.stringify(failed).replace(TIMES, "<time>")).digest("hex");
 	return {
@@ -763,7 +774,10 @@ function errorLines(step) {
 */
 function shorten(lines, limit) {
 	if (lines.length <= limit) return lines;
-	if (!NAMES_AN_ERROR.test(lines[0])) return lines.slice(-limit);
+	if (!NAMES_AN_ERROR.test(lines[0])) {
+		const end = lines.slice(1 - limit);
+		return [`… ${lines.length - end.length} lines left out …`, ...end];
+	}
 	const head = Math.floor(limit * .35);
 	const tail = lines.length - Math.floor(limit * .3);
 	const errors = lines.keys().filter((index) => index >= head && index < tail && NAMES_AN_ERROR.test(lines[index])).take(Math.floor(limit * .15));
@@ -910,8 +924,6 @@ function requirement(message) {
 		isRange: true
 	}] : [];
 }
-/** The upper end of a range: `3` in `>=1.0,<3`. */
-const lastVersion = (range) => range.match(/\d[\w.+-]*/g)?.at(-1) ?? "";
 const isRemoved = (message, name) => message.split("\n").includes(`Removes \`${name}\``);
 /**
 * Pairs the block's entries for one package with its sentences. A pull request for several folders
@@ -1067,13 +1079,16 @@ async function gatherLogs(github, checks) {
 			problem: `Its log was not read, because only the first ${MAX_LOGS} are.`
 		};
 		try {
-			const excerpt = logExcerpt(await github.jobLog(check.jobId));
-			return excerpt ? {
+			const { body, isCut } = await github.jobLog(check.jobId);
+			const excerpt = logExcerpt(body);
+			if (excerpt) return {
 				check,
-				excerpt
-			} : {
+				excerpt,
+				isCut
+			};
+			return {
 				check,
-				problem: "Its log shows no error."
+				problem: isCut ? "Its log is too long to read in full, and the end of it shows no error." : "Its log shows no error."
 			};
 		} catch (error) {
 			return {
@@ -1249,22 +1264,23 @@ async function withRetries(attempt) {
 		await new Promise((resolve) => setTimeout(resolve, wait));
 	}
 }
-/** Reads the last part of a body as text, from the start of a line. */
+/** Reads the last part of a body as text, from the start of a line, and says whether it was cut. */
 async function readEnd(response) {
 	const chunks = [];
 	let size = 0;
-	let isCut = false;
+	let total = 0;
 	for await (const chunk of response.body ?? []) {
 		chunks.push(chunk);
 		size += chunk.length;
-		while (size - chunks[0].length >= MAX_DOWNLOAD_BYTES) {
-			size -= chunks.shift().length;
-			isCut = true;
-		}
+		total += chunk.length;
+		while (size - chunks[0].length >= MAX_DOWNLOAD_BYTES) size -= chunks.shift().length;
 	}
-	const bytes = Buffer.concat(chunks);
-	const text = bytes.subarray(-4194304).toString("utf8");
-	return isCut || bytes.length > MAX_DOWNLOAD_BYTES ? text.slice(text.indexOf("\n") + 1) : text;
+	const text = Buffer.concat(chunks).subarray(-4194304).toString("utf8");
+	const isCut = total > MAX_DOWNLOAD_BYTES;
+	return {
+		body: isCut ? text.slice(text.indexOf("\n") + 1) : text,
+		isCut
+	};
 }
 /** The milliseconds to wait before trying again, or null when trying again is pointless. */
 function retryDelay(error, retries) {
@@ -1392,11 +1408,12 @@ async function review({ env, fetch }) {
 	};
 	const summary = ["## Dependency triage"];
 	let exitCode = 0;
+	let status = "";
 	const skip = (reason) => {
 		outputs["skipped-reason"] = reason;
 		const text = `Not reviewed: ${skipText[reason]} (\`${reason}\`).`;
 		summary.push(text);
-		log(text);
+		status = text;
 	};
 	const fail = (label, message) => {
 		exitCode = 1;
@@ -1438,19 +1455,20 @@ async function review({ env, fetch }) {
 			facts,
 			logs
 		}));
-		log(`Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the job summary.`);
+		status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the job summary.`;
 	};
 	try {
 		await run();
 	} catch (error) {
 		fail("The run failed", messageOf(error));
 	}
-	setOutputs(env, outputs);
 	try {
 		writeSummary(env, summary.join("\n\n"));
+		if (status) log(status);
 	} catch (error) {
 		fail("The job summary could not be written", messageOf(error));
 	}
+	setOutputs(env, outputs);
 	return exitCode;
 }
 const skipText = {

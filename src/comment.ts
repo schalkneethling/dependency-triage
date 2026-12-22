@@ -1,6 +1,6 @@
 import { type Bucket, type Check, type Readiness, readinessLine } from "./core/checks.ts";
 import { groupFamilies, hasMajorBump } from "./core/lockfile.ts";
-import { isDowngrade } from "./core/semver.ts";
+import { isUpgrade } from "./core/semver.ts";
 import { type Block, renderReport, type SectionName } from "./core/report.ts";
 import { codeSpan, fence, prose, webLink } from "./core/text.ts";
 import type { Update } from "./core/updates.ts";
@@ -72,12 +72,7 @@ function needsACloserLook({ updates, lockfileOnly, notes }: Facts, findings: Fin
   return (
     updates.length === 0 ||
     updates.some(
-      ({ tier, level, from, to }) =>
-        tier === "A" ||
-        level === "unknown" ||
-        level === "removed" ||
-        from === "" ||
-        isDowngrade(from, to),
+      ({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade(from, to),
     ) ||
     lockfileOnly.some(hasMajorBump) ||
     notes.length > 0 ||
@@ -133,7 +128,7 @@ function namedChecks(checks: Check[], label: string, bucket: Bucket): Block {
 
 /** Quotes the log of each failed check. Logs that differ only in dates and times are quoted once. */
 function quotedLogs(logs: FailureLog[], facts: Facts): Block {
-  const read = logs.flatMap(({ check, excerpt }) => (excerpt ? [{ check, excerpt }] : []));
+  const read = logs.filter((log) => log.excerpt !== undefined);
   const groups = [...Map.groupBy(read, ({ excerpt }) => excerpt.identity).values()].map(
     (group) => ({
       failed: `${listOf(group.map(({ check }) => webLink(check.name, check.url)))} failed.`,
@@ -141,14 +136,19 @@ function quotedLogs(logs: FailureLog[], facts: Facts): Block {
         group.length > 1
           ? "the first log, and the others have the same error lines, apart from dates and times"
           : "its log",
+      warning: group.some(({ isCut }) => isCut)
+        ? " Only the end was read, because the log is very long."
+        : "",
       lines: group[0]!.excerpt.lines,
     }),
   );
   return {
-    items: groups.map(({ failed, source, lines }) =>
-      [`${failed} These lines are from ${source}:`, fence(lines), ...packagesIn(lines, facts)].join(
-        "\n\n",
-      ),
+    items: groups.map(({ failed, warning, source, lines }) =>
+      [
+        `${failed}${warning} These lines are from ${source}:`,
+        fence(lines),
+        ...packagesIn(lines, facts),
+      ].join("\n\n"),
     ),
     short: groups.map(({ failed }) => `${failed} The report is too long to quote the log.`),
     separator: "\n\n",

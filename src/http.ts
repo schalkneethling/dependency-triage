@@ -131,22 +131,22 @@ async function withRetries<T>(attempt: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Reads the last part of a body as text, from the start of a line. */
-async function readEnd(response: Response): Promise<string> {
+/** Reads the last part of a body as text, from the start of a line, and says whether it was cut. */
+async function readEnd(response: Response): Promise<{ body: string; isCut: boolean }> {
   const chunks: Uint8Array[] = [];
   let size = 0;
-  let isCut = false;
+  let total = 0;
   for await (const chunk of response.body ?? []) {
     chunks.push(chunk);
     size += chunk.length;
+    total += chunk.length;
     while (size - chunks[0]!.length >= MAX_DOWNLOAD_BYTES) {
       size -= chunks.shift()!.length;
-      isCut = true;
     }
   }
-  const bytes = Buffer.concat(chunks);
-  const text = bytes.subarray(-MAX_DOWNLOAD_BYTES).toString("utf8");
-  return isCut || bytes.length > MAX_DOWNLOAD_BYTES ? text.slice(text.indexOf("\n") + 1) : text;
+  const text = Buffer.concat(chunks).subarray(-MAX_DOWNLOAD_BYTES).toString("utf8");
+  const isCut = total > MAX_DOWNLOAD_BYTES;
+  return { body: isCut ? text.slice(text.indexOf("\n") + 1) : text, isCut };
 }
 
 /** The milliseconds to wait before trying again, or null when trying again is pointless. */

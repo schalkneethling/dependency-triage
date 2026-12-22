@@ -127,8 +127,19 @@ export function groupFamilies(changes: LockfileChange[]): Family[] {
   }));
 }
 
-export const hasMajorBump = ({ removed: [from], added }: LockfileChange) =>
-  from !== undefined && added.some((to) => semverLevel(from, to) === "major");
+/**
+ * Whether a new version has another major version than every old one, or the reverse. Several
+ * lockfiles or copies can change one package, and their order must not matter.
+ */
+export function hasMajorBump({ removed, added }: LockfileChange): boolean {
+  const isMajor = (from: string, to: string) => semverLevel(from, to) === "major";
+  return (
+    removed.length > 0 &&
+    added.length > 0 &&
+    (added.some((to) => removed.every((from) => isMajor(from, to))) ||
+      removed.some((from) => added.every((to) => isMajor(from, to))))
+  );
+}
 
 /** The start that all names share, up to the last `/` or `-` in it. */
 function commonPrefix(names: string[]): string {

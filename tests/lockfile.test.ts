@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import { parseDiff } from "../src/core/diff.ts";
 import {
   groupFamilies,
+  hasMajorBump,
   lockfileChanges,
   lockfileOnlyChanges,
   projectVersions,
@@ -168,4 +169,18 @@ test("two lockfiles that move through the same version keep both changes", () =>
   expect(lockfileOnlyChanges(changes, [{ name: "a", from: "1.0.0", to: "1.1.0" }])).toEqual([
     { name: "a", removed: ["1.1.0"], added: ["1.2.0"] },
   ]);
+});
+
+test.each([
+  [["1.0.0"], ["2.0.0"], true],
+  [["1.0.0"], ["1.1.0"], false],
+  [["2.0.0", "1.0.0"], ["2.0.1"], true],
+  [["1.0.0", "2.0.0"], ["2.0.1"], true],
+  [["1.0.0", "2.0.0"], ["1.0.1", "2.0.1"], false],
+  [["2.0.0", "1.0.0"], ["1.0.1", "2.0.1"], false],
+  [["1.0.0"], ["1.0.1", "2.0.0"], true],
+  [[], ["2.0.0"], false],
+  [["1.0.0"], [], false],
+])("%j to %j has a major bump: %s", (removed, added, expected) => {
+  expect(hasMajorBump({ name: "a", removed, added })).toBe(expected);
 });
