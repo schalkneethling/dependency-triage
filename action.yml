@@ -1,6 +1,25 @@
 name: "Dependency triage"
 description: "Reviews a Dependabot pull request once all of its checks have finished, and posts one comment."
 author: "Schalk Neethling"
+inputs:
+  github-token:
+    description: "The token that reads the pull request, its checks, and its comments. It needs the permissions pull-requests: read, checks: read, statuses: read, and actions: read. Keep the default, because the Action recognizes only comments by github-actions[bot] as its own."
+    required: false
+    default: "${{ github.token }}"
+  config-path:
+    description: "The path of the optional JSON configuration file, relative to the workspace. Check out the default branch first, so a pull request cannot change its own review."
+    required: false
+    default: ".github/dependency-triage.json"
+  pull-request:
+    description: "The number of the pull request to review. Required for workflow_dispatch and ignored for every other event."
+    required: false
+outputs:
+  readiness:
+    description: "ready, not ready, or unknown. Empty when no review ran."
+  reviewed:
+    description: "true when a review ran, and false when it did not."
+  skipped-reason:
+    description: "Why no review ran: unsupported-event, not-reviewable, not-open, stale-event, checks-pending, or already-reviewed. Empty when a review ran, or when the run failed before it could decide."
 runs:
   using: "node24"
   main: "dist/index.js"

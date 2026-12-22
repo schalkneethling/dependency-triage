@@ -10,7 +10,23 @@ Filled in by [#11](https://github.com/schalkneethling/dependency-triage/issues/1
 
 ## Configuration
 
-Filled in by [#6](https://github.com/schalkneethling/dependency-triage/issues/6) (the configuration file), [#12](https://github.com/schalkneethling/dependency-triage/issues/12), [#14](https://github.com/schalkneethling/dependency-triage/issues/14), and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) (the model inputs and spend caps).
+The Action reads an optional JSON file, `.github/dependency-triage.json`, from the checkout. The `config-path` input changes the path. Check out the default branch, not the pull request, so that a pull request cannot change its own review.
+
+```json
+{
+  "requiredChecks": ["Check, test, and build"],
+  "maxModelReviews": 5
+}
+```
+
+| Key               | Default | Meaning                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requiredChecks`  | `[]`    | Names of checks that must have reported before a review runs. Use it for a check that starts late, because the Action cannot wait for a check that does not exist yet. A job that waits for another job through `needs` is such a check: GitHub creates it only when the other job has finished. A name that never reports stops every review that an event starts. |
+| `maxModelReviews` | `5`     | How many reviews of one pull request may use a model. It has no effect until [#12](https://github.com/schalkneethling/dependency-triage/issues/12) adds the first model.                                                                                                                                                                                            |
+
+When a key has the wrong type, the Action uses the default for that key, shows a configuration error in the job summary, and fails the run, whether or not it reviews the pull request. An unknown key or a missing file is only a warning in the job summary.
+
+The inputs and outputs are described in [action.yml](action.yml). [#12](https://github.com/schalkneethling/dependency-triage/issues/12), [#14](https://github.com/schalkneethling/dependency-triage/issues/14), and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add the model inputs and spend caps.
 
 ## Security
 
