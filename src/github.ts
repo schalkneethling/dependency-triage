@@ -1,5 +1,5 @@
 import type { CheckRun, CommitStatus, WorkflowRun } from "./core/checks.ts";
-import { createHttpClient } from "./http.ts";
+import { createHttpClient, HttpError } from "./http.ts";
 
 export interface Account {
   login: string;
@@ -11,8 +11,14 @@ export interface PullRequest {
   number: number;
   state: string;
   user: Account | null;
-  head: { sha: string; repo: { full_name: string } | null };
+  body: string | null;
+  head: { ref: string; sha: string; repo: { full_name: string } | null };
   base: { repo: { full_name: string } };
+}
+
+export interface Commit {
+  author: Account | null;
+  commit: { message: string };
 }
 
 export interface Comment {
@@ -67,6 +73,19 @@ export function createGitHub({
     repository,
     async pullRequest(number: number) {
       return (await getJson<PullRequest>(`${base}/pulls/${number}`)).data;
+    },
+    commits: (number: number) => getAll(`/pulls/${number}/commits`, (page: Commit[]) => page),
+    /** The unified diff, or null when it has more files or lines than GitHub sends. */
+    async diff(number: number): Promise<string | null> {
+      try {
+        const accept = "application/vnd.github.diff";
+        return (await http.get(`${base}/pulls/${number}`, { ...headers, accept })).body;
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 406) {
+          return null;
+        }
+        throw error;
+      }
     },
     pullRequestsForCommit: (sha: string) =>
       getAll(`/commits/${sha}/pulls`, (page: PullRequest[]) => page),

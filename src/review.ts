@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { loadConfig } from "./config.ts";
 import { type Check, readiness, readinessLine } from "./core/checks.ts";
 import { codeSpan } from "./core/text.ts";
+import { gatherFacts, updateSections } from "./facts.ts";
 import {
   findPullRequest,
   isAlreadyReviewed,
@@ -55,7 +56,8 @@ export async function review({
     if ("skip" in found) {
       return skip(found.skip);
     }
-    const { number, head } = found.pull;
+    const { pull } = found;
+    const { number, head } = pull;
     summary.push(`Pull request #${number} at commit \`${head.sha.slice(0, 7)}\`.`);
 
     const { config, errors, warnings } = loadConfig(
@@ -84,10 +86,16 @@ export async function review({
     }
 
     // The gate has passed. Code that reads a key or requests a token belongs below this line.
+    const facts = await gatherFacts(github, pull);
+    // The commits and the diff are read by number, so they can belong to a newer commit than the
+    // checks. That commit starts its own review.
+    if ((await github.pullRequest(number)).head.sha !== head.sha) {
+      return skip("stale-event");
+    }
     const result = readiness(checks);
     outputs.readiness = result.value;
     outputs.reviewed = "true";
-    summary.push(readinessLine(result), ...checkLists(checks ?? []));
+    summary.push(readinessLine(result), ...checkLists(checks ?? []), ...updateSections(facts));
   };
 
   try {
@@ -109,7 +117,7 @@ const skipText: Record<SkipReason, string> = {
   "unsupported-event": "this event does not start a review",
   "not-reviewable": "no Dependabot pull request from this repository matches the event",
   "not-open": "the pull request is closed",
-  "stale-event": "the event is for an older commit than the pull request's head",
+  "stale-event": "the pull request has a newer commit than the one that this run is for",
   "checks-pending": "at least one check has not finished",
   "already-reviewed": "this commit was already reviewed with the same check results",
 };

@@ -28,6 +28,20 @@ When a key has the wrong type, the Action uses the default for that key, shows a
 
 The inputs and outputs are described in [action.yml](action.yml). [#12](https://github.com/schalkneethling/dependency-triage/issues/12), [#14](https://github.com/schalkneethling/dependency-triage/issues/14), and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add the model inputs and spend caps.
 
+## What the report says about the updates
+
+Plain code reads Dependabot's commit message and the diff, and lists each update with its old and new version, its semantic version level, its dependency type, and a tier:
+
+| Tier | Updates                                                             |
+| ---- | ------------------------------------------------------------------- |
+| A    | Production dependencies, every major update, and every security fix |
+| B    | Development dependencies                                            |
+| C    | Indirect dependencies                                               |
+
+When the commit message and the diff give different versions, the report uses the one in the diff. When the commit message contradicts itself and the diff settles nothing, it uses the version in the sentence. Both cases are listed under "Could not verify".
+
+The report also lists the packages that change only in the lockfile. This works for pnpm lockfiles (`lockfileVersion` 6 and 9). For another lockfile, the report says that its changes are not listed.
+
 ## Security
 
 Filled in by [#11](https://github.com/schalkneethling/dependency-triage/issues/11), including the answer to "Can someone else use my Anthropic credentials?". Until then, see [SECURITY.md](SECURITY.md) and the [setup decision record](docs/adr/0001-setup-and-design.md).
