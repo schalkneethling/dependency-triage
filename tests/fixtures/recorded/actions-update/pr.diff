@@ -1,0 +1,48 @@
+diff --git a/.github/workflows/ci-a.yml b/.github/workflows/ci-a.yml
+index 0fdb1a9..63b045c 100644
+--- a/.github/workflows/ci-a.yml
++++ b/.github/workflows/ci-a.yml
+@@ -20,7 +20,7 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     steps:
+-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           persist-credentials: false
+ 
+@@ -46,7 +46,7 @@ jobs:
+       contents: read # actions/checkout reads .github/scripts/oidc-claims.mjs
+       id-token: write # lets the job request a GitHub OIDC token
+     steps:
+-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           persist-credentials: false
+ 
+diff --git a/.github/workflows/codeql.yml b/.github/workflows/codeql.yml
+index b268d2e..36f2c86 100644
+--- a/.github/workflows/codeql.yml
++++ b/.github/workflows/codeql.yml
+@@ -20,7 +20,7 @@ jobs:
+       contents: read
+       security-events: write
+     steps:
+-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           persist-credentials: false
+ 
+diff --git a/.github/workflows/runtime-local.yml b/.github/workflows/runtime-local.yml
+index 59a4a99..5b2cd2f 100644
+--- a/.github/workflows/runtime-local.yml
++++ b/.github/workflows/runtime-local.yml
+@@ -15,7 +15,7 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     steps:
+-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           persist-credentials: false
+ 
