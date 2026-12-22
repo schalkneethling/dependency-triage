@@ -1,6 +1,11 @@
 import { expect, test } from "vite-plus/test";
 import { parseDiff } from "../src/core/diff.ts";
-import { groupFamilies, lockfileChanges, lockfileOnlyChanges } from "../src/core/lockfile.ts";
+import {
+  groupFamilies,
+  lockfileChanges,
+  lockfileOnlyChanges,
+  projectVersions,
+} from "../src/core/lockfile.ts";
 import { recordedCase, recordedPull } from "./support/recorded.ts";
 
 const devalue = parseDiff(recordedCase("failing-checks").diff);
@@ -37,6 +42,49 @@ test("the grouped tauri update brings one family that it does not name", () => {
   expect(groupFamilies(lockfileOnlyChanges(changes, updates))).toEqual([
     { label: "@tauri-apps/cli-*", count: 11, removed: ["2.12.4"], added: ["2.12.6"] },
   ]);
+});
+
+test("the projects' own entries give the versions that they install", () => {
+  const lines = [
+    "       '@s/a':",
+    "-        specifier: ^1.0.0",
+    "-        version: 1.0.0(peer@2.0.0)",
+    "+        specifier: 1.1.x",
+    "+        version: 1.1.0(peer@2.0.0)",
+    "       '@s/b':",
+    "         specifier: ^3.0.0",
+    "-        version: 3.0.0",
+    "+        version: 3.0.1",
+    "       c:",
+    "         specifier: ^4.0.0",
+    "-        version: 4.0.0(peer@2.0.0)",
+    "+        version: 4.0.0(peer@2.1.0)",
+    "       d:",
+    "         specifier: workspace:*",
+    "+        version: link:../d",
+  ];
+  const versions = (name: string, path?: string) => [
+    ...projectVersions(lock("importers:", lines, path), name),
+  ];
+  expect(versions("@s/a")).toEqual(["1.1.0"]);
+  expect(versions("@s/b")).toEqual(["3.0.1"]);
+  // Only its peer dependency changed.
+  expect(versions("c")).toEqual([]);
+  expect(versions("d")).toEqual([]);
+  expect(versions("@s/a", "other.yaml")).toEqual([]);
+});
+
+test("a folder with the name of a package is not its entry", () => {
+  const lines = [
+    "   a:",
+    "     dependencies:",
+    "       b:",
+    "         specifier: ^1.0.0",
+    "-        version: 1.0.0",
+    "+        version: 1.1.0",
+  ];
+  expect([...projectVersions(lock("importers:", lines), "a")]).toEqual([]);
+  expect([...projectVersions(lock("importers:", lines), "b")]).toEqual(["1.1.0"]);
 });
 
 test("only the packages section counts, also when it starts inside a hunk", () => {

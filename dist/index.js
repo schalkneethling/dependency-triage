@@ -210,13 +210,11 @@ function parseDiff(diff) {
 		path: filePath(line.slice(4)) || oldPath,
 		hunks: []
 	});
-	else if (line.startsWith("Binary files ")) {
-		const [, from = "", to = ""] = /^Binary files (.+) and (.+) differ$/.exec(line) ?? [];
-		files.push({
-			path: filePath(to) || filePath(from),
-			hunks: []
-		});
-	} else {
+	else if (line.startsWith("Binary files ")) files.push({
+		path: binaryPath(line),
+		hunks: []
+	});
+	else {
 		const match = HUNK.exec(line);
 		if (match) {
 			oldLines = Number(match[1] ?? 1);
@@ -229,6 +227,19 @@ function parseDiff(diff) {
 		}
 	}
 	return files;
+}
+/**
+* Reads the path from `Binary files a/x and b/x differ`. A path can hold ` and b/` itself, so the
+* right place to split is where both sides are the same path, or where one side is missing.
+*/
+function binaryPath(line) {
+	const sides = line.slice(13, -7);
+	const splits = [...sides.matchAll(/ and (?="?b\/|\/dev\/null$)/g)].map(({ index }) => ({
+		from: filePath(sides.slice(0, index)),
+		to: filePath(sides.slice(index + 5))
+	}));
+	const split = splits.find(({ from, to }) => !from || !to || from === to) ?? splits[0];
+	return split?.to || split?.from || "";
 }
 /**
 * Reads the path from a file header, without its `a/` or `b/`. Git puts a tab after a path that has
@@ -273,13 +284,13 @@ function semverLevel(from, to) {
 }
 // src/core/lockfile.ts
 const PACKAGE_KEY = /^([-+]) {2}'?\/?((?:@[^@'\s/]+\/)?[^@'\s/]+)@([^('\s]+)(?:\(.*\))?'?:$/;
+const isLockfile = ({ path }) => /(^|\/)pnpm-lock\.yaml$/.test(path);
 /**
 * Reads every pnpm lockfile in a diff. The versions are copied from the `-` and `+` lines, and a
 * package that several lockfiles change has one entry.
 */
 function lockfileChanges(files) {
-	const lockfiles = files.filter(({ path }) => /(^|\/)pnpm-lock\.yaml$/.test(path));
-	return [...Map.groupBy(lockfiles.flatMap(changesInFile), ({ name }) => name)].map(([name, changes]) => ({
+	return [...Map.groupBy(files.filter(isLockfile).flatMap(changesInFile), ({ name }) => name)].map(([name, changes]) => ({
 		name,
 		removed: [...new Set(changes.flatMap(({ removed }) => removed))],
 		added: [...new Set(changes.flatMap(({ added }) => added))]
@@ -307,6 +318,31 @@ function changesInFile({ hunks }) {
 		removed: [...removed.difference(added)],
 		added: [...added.difference(removed)]
 	})).filter(hasVersions);
+}
+/**
+* Lists the new versions of a package that the projects depend on directly. Each project has an
+* entry with the package's name, and one level deeper its `specifier` and `version`, which can end
+* in peer dependencies: `version: 1.2.3(peer@2.0.0)`.
+*/
+function projectVersions(files, name) {
+	const added = /* @__PURE__ */ new Set();
+	for (const { lines } of files.filter(isLockfile).flatMap(({ hunks }) => hunks)) {
+		let entryIndent;
+		let removed = "";
+		for (const line of lines) {
+			const [, sign, { length: indent } = "", key, value = ""] = /^([-+ ])( *)'?([^'\s:]+)'?:(?: (.*))?$/.exec(line) ?? [];
+			if (key === name && !value) {
+				entryIndent = indent;
+				removed = "";
+			} else if (key && entryIndent !== void 0 && indent <= entryIndent) entryIndent = void 0;
+			else if (key === "version" && entryIndent !== void 0 && indent === entryIndent + 2) {
+				const version = /^\d[^\s(]*/.exec(value)?.[0] ?? "";
+				if (sign === "-") removed = version;
+				else if (sign === "+" && version && version !== removed) added.add(version);
+			}
+		}
+	}
+	return added;
 }
 /** Leaves out the versions of the updates that the pull request names. */
 function lockfileOnlyChanges(changes, updates) {
@@ -389,12 +425,14 @@ function parseUpdates({ message, body, files }) {
 				})
 			}];
 		}
-		return matchVersions(listed, describedVersions(message, name, entries.length === 1)).map(({ entry, told }) => {
+		const pairs = matchVersions(listed, describedVersions(message, name, entries.length === 1));
+		const targets = new Set(pairs.map(({ entry, told }) => told?.to || entry.version));
+		return pairs.map(({ entry, told }) => {
 			const added = versionsAddedByDiff(files, name, {
 				from: told?.from ?? "",
 				to: told?.to || entry.version
 			});
-			const { to, note } = told?.isRange ? { to: told.to } : decideNewVersion(entry, told?.to, added, listed.length === 1);
+			const { to, note } = told?.isRange ? { to: told.to } : decideNewVersion(entry, told?.to, added, targets.size === 1);
 			if (note) notes.add(note);
 			const from = told?.from ?? "";
 			const { type } = entry;
@@ -505,13 +543,13 @@ function matchVersions(listed, told) {
 }
 /** Leaves out the backticks around a commit hash and the `v` before a number. */
 const clean = (version) => version.replaceAll("`", "").replace(/^v(?=\d)/, "");
-function decideNewVersion({ name, version: listed }, told, added, onlyEntry) {
+function decideNewVersion({ name, version: listed }, told, added, onlyTarget) {
 	const agree = !told || !listed || told === listed || isShortHashOf(told, listed);
 	const stated = told || listed;
 	const [inDiff, ...others] = [...added];
 	const confirms = (version) => added.has(version) || [...added].some((part) => version.startsWith(`${part}.`));
 	if (agree) {
-		if (!inDiff || confirms(stated) || !onlyEntry) return { to: stated };
+		if (!inDiff || confirms(stated) || !onlyTarget) return { to: stated };
 		return {
 			to: others.length === 0 ? inDiff : stated,
 			note: `The commit message lists ${codeSpan(name)} as ${codeSpan(stated)}, but the diff sets ${[...added].map(codeSpan).join(" and ")}.`
@@ -525,7 +563,7 @@ function decideNewVersion({ name, version: listed }, told, added, onlyEntry) {
 		to: told,
 		note: `The commit message lists ${codeSpan(name)} as ${codeSpan(listed)}, but the diff sets ${codeSpan(told)}.`
 	};
-	if (inDiff && others.length === 0 && onlyEntry && !confirms(told) && !confirms(listed)) return {
+	if (inDiff && others.length === 0 && onlyTarget && !confirms(told) && !confirms(listed)) return {
 		to: inDiff,
 		note: `The commit message gives ${codeSpan(name)} as ${codeSpan(listed)} and ${codeSpan(told)}, but the diff sets ${codeSpan(inDiff)}.`
 	};
@@ -536,11 +574,15 @@ function decideNewVersion({ name, version: listed }, told, added, onlyEntry) {
 }
 const isShortHashOf = (short, hash) => /^[0-9a-f]{40,}$/i.test(hash) && short.length >= 7 && hash.startsWith(short);
 /**
-* The lockfile holds the version that is installed, so it goes before the manifests. A version with
-* another major number than the message gives is another copy of the package, which some other
-* dependency needs, unless the only version that the lockfile removes is the old one.
+* The lockfile holds the version that is installed, so it goes before the manifests. The projects'
+* own entries in it say most, because another copy of the package can be there for some other
+* dependency. An indirect dependency has no such entry. For it, a version with another major number
+* than the message gives is taken for another copy, unless the only version that the lockfile
+* removes is the old one.
 */
 function versionsAddedByDiff(files, name, { from, to }) {
+	const direct = projectVersions(files, name);
+	if (direct.size > 0) return direct;
 	const { removed: replaced = [], added: installed = [] } = lockfileChanges(files).find((change) => change.name === name) ?? {};
 	const replacesOld = replaced.length === 1 && replaced[0] === from;
 	const locked = installed.filter((version) => replacesOld || semverLevel(to, version) !== "major");

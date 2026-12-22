@@ -250,6 +250,53 @@ describe("the commit message", () => {
     expect(unclear.updates).toMatchObject([{ to: "1.0.1", tier: "C" }]);
   });
 
+  // The version that the pull request names was already in the lockfile, for another package, so
+  // only the projects' own entries show it.
+  test.each([
+    ["another major version", "  a@1.0.0:", "  a@2.0.0:", []],
+    ["another project's version", "  a@1.1.0:", "  a@1.2.0:", ["1.1.0", "1.2.0"]],
+  ])("a project's own entry wins over %s", (_case, removed, added, other) => {
+    const text = message("Bumps [a](u) from 1.0.0 to 1.0.1.", [entry("a", "1.0.1")]);
+    const project = (from: string, to: string) => [
+      " a:",
+      "-  specifier: ^1",
+      `-  version: ${from}(peer@3.0.0)`,
+      "+  specifier: ^1",
+      `+  version: ${to}(peer@3.0.0)`,
+    ];
+    const projects = [
+      ...project("1.0.0", "1.0.1"),
+      ...(other.length > 0 ? project(other[0]!, other[1]!) : []),
+    ];
+    const count = projects.length === 5 ? 3 : 6;
+    const diff = `--- a/pnpm-lock.yaml\n+++ b/pnpm-lock.yaml\n@@ -1,${count} +1,${count} @@ importers:\n${projects.join("\n")}\n@@ -20 +20 @@ packages:\n-${removed}\n+${added}\n`;
+    const { updates, notes } = parse({ message: text, diff });
+    expect(updates).toMatchObject([{ from: "1.0.0", to: "1.0.1", level: "patch" }]);
+    expect(notes).toEqual([]);
+  });
+
+  test("two folders with the same entry leave no doubt about the version in the diff", () => {
+    const sentence = "Updates `a` from 1.0.0 to 1.0.1";
+    const text = message(`${sentence}\n\n${sentence}`, [entry("a", "1.0.1"), entry("a", "1.0.1")]);
+    const diff = ["x", "y"]
+      .map((folder) => manifest(`${folder}/package.json`, '"a": "^1.0.0"', '"a": "^1.1.0"'))
+      .join("");
+    const { updates, notes } = parse({ message: text, diff });
+    expect(updates).toMatchObject([{ from: "1.0.0", to: "1.1.0", level: "minor" }]);
+    expect(notes).toHaveLength(1);
+  });
+
+  test("two folders with different new versions keep the versions in the message", () => {
+    const text = message("Updates `a` from 1.0.0 to 1.0.1\n\nUpdates `a` from 2.0.0 to 2.0.1", [
+      entry("a", "1.0.1"),
+      entry("a", "2.0.1"),
+    ]);
+    const diff = manifest("x/package.json", '"a": "^1.0.0"', '"a": "^1.1.0"');
+    const { updates, notes } = parse({ message: text, diff });
+    expect(updates).toMatchObject([{ to: "1.0.1" }, { to: "2.0.1" }]);
+    expect(notes).toEqual([]);
+  });
+
   test.each([
     ["package.json", manifest("package.json", '"a": "^1.0.0"', '"a": "^1.0.3"')],
     [

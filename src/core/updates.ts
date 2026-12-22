@@ -1,5 +1,5 @@
 import type { FileDiff } from "./diff.ts";
-import { lockfileChanges } from "./lockfile.ts";
+import { lockfileChanges, projectVersions } from "./lockfile.ts";
 import { type Level, semverLevel } from "./semver.ts";
 import { codeSpan } from "./text.ts";
 import { type Tier, tier } from "./tiers.ts";
@@ -64,27 +64,27 @@ export function parseUpdates({
           { name, from, to: "", level, type, security, tier: tier({ type, level, security }) },
         ];
       }
-      return matchVersions(listed, describedVersions(message, name, entries.length === 1)).map(
-        ({ entry, told }) => {
-          const added = versionsAddedByDiff(files, name, {
-            from: told?.from ?? "",
-            to: told?.to || entry.version,
-          });
-          const { to, note } = told?.isRange
-            ? { to: told.to }
-            : decideNewVersion(entry, told?.to, added, listed.length === 1);
-          if (note) {
-            notes.add(note);
-          }
-          const from = told?.from ?? "";
-          const { type } = entry;
-          const compared = told?.isRange
-            ? semverLevel(lastVersion(from), lastVersion(to))
-            : semverLevel(from, to);
-          const level = compared === "unknown" ? statedLevel(entry.updateType) : compared;
-          return { name, from, to, level, type, security, tier: tier({ type, level, security }) };
-        },
-      );
+      const pairs = matchVersions(listed, describedVersions(message, name, entries.length === 1));
+      const targets = new Set(pairs.map(({ entry, told }) => told?.to || entry.version));
+      return pairs.map(({ entry, told }) => {
+        const added = versionsAddedByDiff(files, name, {
+          from: told?.from ?? "",
+          to: told?.to || entry.version,
+        });
+        const { to, note } = told?.isRange
+          ? { to: told.to }
+          : decideNewVersion(entry, told?.to, added, targets.size === 1);
+        if (note) {
+          notes.add(note);
+        }
+        const from = told?.from ?? "";
+        const { type } = entry;
+        const compared = told?.isRange
+          ? semverLevel(lastVersion(from), lastVersion(to))
+          : semverLevel(from, to);
+        const level = compared === "unknown" ? statedLevel(entry.updateType) : compared;
+        return { name, from, to, level, type, security, tier: tier({ type, level, security }) };
+      });
     },
   );
   // Dependabot repeats an update for each folder that it changes.
@@ -190,7 +190,7 @@ function decideNewVersion(
   { name, version: listed }: Entry,
   told: string | undefined,
   added: Set<string>,
-  onlyEntry: boolean,
+  onlyTarget: boolean,
 ): { to: string; note?: string } {
   const agree = !told || !listed || told === listed || isShortHashOf(told, listed);
   const stated = told || listed;
@@ -199,8 +199,8 @@ function decideNewVersion(
   const confirms = (version: string) =>
     added.has(version) || [...added].some((part) => version.startsWith(`${part}.`));
   if (agree) {
-    // With several entries, the diff can show the version of another one.
-    if (!inDiff || confirms(stated) || !onlyEntry) {
+    // When the message names several new versions, the diff can show another one of them.
+    if (!inDiff || confirms(stated) || !onlyTarget) {
       return { to: stated };
     }
     return {
@@ -220,7 +220,7 @@ function decideNewVersion(
       note: `The commit message lists ${codeSpan(name)} as ${codeSpan(listed)}, but the diff sets ${codeSpan(told)}.`,
     };
   }
-  if (inDiff && others.length === 0 && onlyEntry && !confirms(told) && !confirms(listed)) {
+  if (inDiff && others.length === 0 && onlyTarget && !confirms(told) && !confirms(listed)) {
     return {
       to: inDiff,
       note: `The commit message gives ${codeSpan(name)} as ${codeSpan(listed)} and ${codeSpan(told)}, but the diff sets ${codeSpan(inDiff)}.`,
@@ -237,11 +237,17 @@ const isShortHashOf = (short: string, hash: string) =>
   /^[0-9a-f]{40,}$/i.test(hash) && short.length >= 7 && hash.startsWith(short);
 
 /**
- * The lockfile holds the version that is installed, so it goes before the manifests. A version with
- * another major number than the message gives is another copy of the package, which some other
- * dependency needs, unless the only version that the lockfile removes is the old one.
+ * The lockfile holds the version that is installed, so it goes before the manifests. The projects'
+ * own entries in it say most, because another copy of the package can be there for some other
+ * dependency. An indirect dependency has no such entry. For it, a version with another major number
+ * than the message gives is taken for another copy, unless the only version that the lockfile
+ * removes is the old one.
  */
 function versionsAddedByDiff(files: FileDiff[], name: string, { from, to }: Versions): Set<string> {
+  const direct = projectVersions(files, name);
+  if (direct.size > 0) {
+    return direct;
+  }
   const { removed: replaced = [], added: installed = [] } =
     lockfileChanges(files).find((change) => change.name === name) ?? {};
   const replacesOld = replaced.length === 1 && replaced[0] === from;

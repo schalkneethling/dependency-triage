@@ -560,17 +560,22 @@ describe("the updates in the report", () => {
   });
 
   test("a new commit that arrives while the facts are read stops the review", async () => {
-    const answers = [
-      passing.pull,
-      { ...passing.pull, head: { ...passing.pull.head, sha: OLD_SHA } },
-    ];
+    let sha = SHA;
     const changing = routes();
-    Object.defineProperty(changing, "/pulls/1457", { get: () => answers.shift() });
+    Object.defineProperty(changing, "/pulls/1457", {
+      get: () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
+    });
+    Object.defineProperty(changing, "/pulls/1457/commits?per_page=100", {
+      get: () => {
+        sha = OLD_SHA;
+        return passing.commits;
+      },
+    });
     const result = await runAction({ ...manual, routes: changing });
     expect(result.exitCode).toBe(0);
     expect(result.outputs).toEqual(skipped("stale-event"));
     expect(result.summary).not.toContain("### Updates");
-    expect(answers).toEqual([]);
+    expect(sha).toBe(OLD_SHA); // the commits were read
   });
 
   test("only a commit by Dependabot is read", async () => {

@@ -65,6 +65,11 @@ test.each([
   [String.raw`"a/caf\303\251/bun.lockb" and "b/caf\303\251/bun.lockb"`, "café/bun.lockb"],
   ["a/bun.lockb and /dev/null", "bun.lockb"],
   ["/dev/null and b/bun.lockb", "bun.lockb"],
+  ["a/foo and bar/bun.lockb and b/foo and bar/bun.lockb", "foo and bar/bun.lockb"],
+  ["a/foo and b/bun.lockb and b/foo and b/bun.lockb", "foo and b/bun.lockb"],
+  ["a/foo and b/bun.lockb and /dev/null", "foo and b/bun.lockb"],
+  ["/dev/null and b/foo and b/bun.lockb", "foo and b/bun.lockb"],
+  ["a/old.lockb and b/bun.lockb", "bun.lockb"],
 ])("a binary file has a path and no hunks: %s", (paths, path) => {
   expect(parseDiff(`Binary files ${paths} differ\n`)).toEqual([{ path, hunks: [] }]);
 });

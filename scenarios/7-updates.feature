@@ -37,6 +37,13 @@ Feature: Say in plain code what a Dependabot pull request changes
     Then each old version is paired with its own new version, and repeats are listed once
 
   @test
+  Scenario: The lockfile gets another copy of the package for another dependency
+    Given Dependabot bumps "a" from 1.0.0 to 1.0.1, which the lockfile already had
+    And the lockfile adds a@2.0.0 for another dependency
+    When the updates are parsed
+    Then the project's own entry in the lockfile decides: the new version is 1.0.1
+
+  @test
   Scenario: A github-actions update
     Given a pull request that moves actions/checkout from one pinned commit to another
     When the updates are parsed

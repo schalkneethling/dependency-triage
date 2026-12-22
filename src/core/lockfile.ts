@@ -20,13 +20,14 @@ export interface Family {
 // with a slash and adds the peer dependencies in parentheses.
 const PACKAGE_KEY = /^([-+]) {2}'?\/?((?:@[^@'\s/]+\/)?[^@'\s/]+)@([^('\s]+)(?:\(.*\))?'?:$/;
 
+const isLockfile = ({ path }: FileDiff) => /(^|\/)pnpm-lock\.yaml$/.test(path);
+
 /**
  * Reads every pnpm lockfile in a diff. The versions are copied from the `-` and `+` lines, and a
  * package that several lockfiles change has one entry.
  */
 export function lockfileChanges(files: FileDiff[]): LockfileChange[] {
-  const lockfiles = files.filter(({ path }) => /(^|\/)pnpm-lock\.yaml$/.test(path));
-  return [...Map.groupBy(lockfiles.flatMap(changesInFile), ({ name }) => name)]
+  return [...Map.groupBy(files.filter(isLockfile).flatMap(changesInFile), ({ name }) => name)]
     .map(([name, changes]) => ({
       name,
       removed: [...new Set(changes.flatMap(({ removed }) => removed))],
@@ -58,6 +59,37 @@ function changesInFile({ hunks }: FileDiff): LockfileChange[] {
       added: [...added.difference(removed)],
     }))
     .filter(hasVersions);
+}
+
+/**
+ * Lists the new versions of a package that the projects depend on directly. Each project has an
+ * entry with the package's name, and one level deeper its `specifier` and `version`, which can end
+ * in peer dependencies: `version: 1.2.3(peer@2.0.0)`.
+ */
+export function projectVersions(files: FileDiff[], name: string): Set<string> {
+  const added = new Set<string>();
+  for (const { lines } of files.filter(isLockfile).flatMap(({ hunks }) => hunks)) {
+    let entryIndent: number | undefined;
+    let removed = "";
+    for (const line of lines) {
+      const [, sign, { length: indent } = "", key, value = ""] =
+        /^([-+ ])( *)'?([^'\s:]+)'?:(?: (.*))?$/.exec(line) ?? [];
+      if (key === name && !value) {
+        entryIndent = indent;
+        removed = "";
+      } else if (key && entryIndent !== undefined && indent <= entryIndent) {
+        entryIndent = undefined;
+      } else if (key === "version" && entryIndent !== undefined && indent === entryIndent + 2) {
+        const version = /^\d[^\s(]*/.exec(value)?.[0] ?? "";
+        if (sign === "-") {
+          removed = version;
+        } else if (sign === "+" && version && version !== removed) {
+          added.add(version);
+        }
+      }
+    }
+  }
+  return added;
 }
 
 /** Leaves out the versions of the updates that the pull request names. */

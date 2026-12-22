@@ -36,8 +36,7 @@ export function parseDiff(diff: string): FileDiff[] {
     } else if (line.startsWith("+++ ")) {
       files.push({ path: filePath(line.slice("+++ ".length)) || oldPath, hunks: [] });
     } else if (line.startsWith("Binary files ")) {
-      const [, from = "", to = ""] = /^Binary files (.+) and (.+) differ$/.exec(line) ?? [];
-      files.push({ path: filePath(to) || filePath(from), hunks: [] });
+      files.push({ path: binaryPath(line), hunks: [] });
     } else {
       const match = HUNK.exec(line);
       if (match) {
@@ -49,6 +48,20 @@ export function parseDiff(diff: string): FileDiff[] {
     }
   }
   return files;
+}
+
+/**
+ * Reads the path from `Binary files a/x and b/x differ`. A path can hold ` and b/` itself, so the
+ * right place to split is where both sides are the same path, or where one side is missing.
+ */
+function binaryPath(line: string): string {
+  const sides = line.slice("Binary files ".length, -" differ".length);
+  const splits = [...sides.matchAll(/ and (?="?b\/|\/dev\/null$)/g)].map(({ index }) => ({
+    from: filePath(sides.slice(0, index)),
+    to: filePath(sides.slice(index + " and ".length)),
+  }));
+  const split = splits.find(({ from, to }) => !from || !to || from === to) ?? splits[0];
+  return split?.to || split?.from || "";
 }
 
 /**
