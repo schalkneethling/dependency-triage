@@ -1101,7 +1101,8 @@ async function gatherLogs(github, checks) {
 // src/gate.ts
 /** Returns null for an event that does not start a review. */
 function readTrigger(event, payload, pullRequestInput) {
-	if ((event === "workflow_run" || event === "check_run") && payload.action !== "completed") return null;
+	const isStart = event === "workflow_run" && ["requested", "in_progress"].includes(payload.action);
+	if ((event === "workflow_run" || event === "check_run") && !isStart && payload.action !== "completed") return null;
 	switch (event) {
 		case "workflow_dispatch":
 			if (!/^[1-9]\d*$/.test(pullRequestInput)) throw new Error("A manual run needs the pull-request input: a pull request number.");
@@ -1113,19 +1114,22 @@ function readTrigger(event, payload, pullRequestInput) {
 			kind: "commit",
 			sha: payload.workflow_run.head_sha,
 			numbers: payload.workflow_run.pull_requests.filter((pull) => pull.base.repo.id === payload.repository.id).map((pull) => pull.number),
-			strict: false
+			strict: false,
+			isStart
 		};
 		case "check_run": return {
 			kind: "commit",
 			sha: payload.check_run.head_sha,
 			numbers: [],
-			strict: true
+			strict: true,
+			isStart
 		};
 		case "status": return {
 			kind: "commit",
 			sha: payload.sha,
 			numbers: [],
-			strict: true
+			strict: true,
+			isStart
 		};
 		default: return null;
 	}
@@ -1158,20 +1162,6 @@ async function readChecks(github, sha, requiredChecks) {
 			checks: null,
 			error
 		};
-	}
-}
-const DATA_BLOCK = /<!-- dependency-review:data (.*?) -->/;
-/** The review key is the head commit plus the state of every check on it. */
-function isAlreadyReviewed(comments, headSha, checks) {
-	const report = comments.findLast(({ user, body }) => user?.login === "github-actions[bot]" && user.type === "Bot" && body?.startsWith("<!-- dependency-review:report -->"));
-	const data = parseJson(DATA_BLOCK.exec(report?.body ?? "")?.[1] ?? "null");
-	return data?.headSha === headSha && data?.checksDigest === checksDigest(checks);
-}
-function parseJson(text) {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return null;
 	}
 }
 // src/http.ts
@@ -1207,14 +1197,14 @@ function createHttpClient({ allowed, fetch }) {
 		return url;
 	}
 	/** Sends one request. `read` gets every answer, with the status that it expects. */
-	async function send(url, headers, expected, read) {
+	async function send(url, request, expected, read) {
 		const abort = new AbortController();
 		const timer = setTimeout(() => {
 			abort.abort(/* @__PURE__ */ new Error(`${url.host} gave no answer within ${TIMEOUT_MS / 1e3} seconds`));
 		}, TIMEOUT_MS);
 		try {
 			const response = await fetch(url, {
-				headers,
+				...request,
 				redirect: "manual",
 				signal: abort.signal
 			});
@@ -1230,10 +1220,36 @@ function createHttpClient({ allowed, fetch }) {
 	return {
 		async get(address, headers) {
 			const url = check(address);
-			return withRetries(() => send(url, headers, "ok", async (response) => ({
+			return withRetries(() => send(url, { headers }, "ok", async (response) => ({
 				body: await response.text(),
 				headers: response.headers
 			})));
+		},
+		/**
+		* Sends a change. Only a DELETE is sent again here. What another request should say can change
+		* during the wait, so whoever sends it decides again, inside its own `withRetries`. A POST that
+		* failed may still have been applied, so that is allowed only when a rate limit refused it.
+		*/
+		async write(method, address, headers, body) {
+			const url = check(address);
+			const request = {
+				method,
+				headers: {
+					...headers,
+					"content-type": "application/json"
+				},
+				body: body ? JSON.stringify(body) : void 0
+			};
+			const attempt = () => send(url, request, "ok", (response) => response.body?.cancel());
+			if (method === "DELETE") {
+				await withRetries(attempt);
+				return;
+			}
+			try {
+				await attempt();
+			} catch (error) {
+				throw method === "POST" && !isRateLimit(error) ? markFinal(error) : error;
+			}
 		},
 		/**
 		* Reads a file that the API keeps on another host, to which it answers with a redirect. The
@@ -1243,24 +1259,29 @@ function createHttpClient({ allowed, fetch }) {
 		async download(address, headers, isAllowed) {
 			const url = check(address);
 			return withRetries(async () => {
-				const location = await send(url, headers, 302, async (response) => {
+				const location = await send(url, { headers }, 302, async (response) => {
 					await response.body?.cancel();
 					return response.headers.get("location") ?? "";
 				});
 				const target = URL.canParse(location) ? new URL(location) : null;
 				const isPlain = target?.protocol === "https:" && !target.port && !target.username && !target.password;
 				if (!target || !isPlain || !isAllowed(target.hostname)) throw new RefusedError(`the redirect leads to ${target?.origin ?? "no address"}`);
-				return send(target, {}, "ok", readEnd);
+				return send(target, { headers: {} }, "ok", readEnd);
 			});
 		}
 	};
+}
+const finalErrors = /* @__PURE__ */ new WeakSet();
+function markFinal(error) {
+	if (error instanceof Error) finalErrors.add(error);
+	return error;
 }
 async function withRetries(attempt) {
 	for (let retries = 0;; retries++) try {
 		return await attempt();
 	} catch (error) {
 		const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
-		if (wait === null) throw error;
+		if (wait === null) throw markFinal(error);
 		await new Promise((resolve) => setTimeout(resolve, wait));
 	}
 }
@@ -1282,11 +1303,13 @@ async function readEnd(response) {
 		isCut
 	};
 }
+/** GitHub answers 403 with Retry-After when a secondary rate limit is reached. */
+const isRateLimit = (error) => error instanceof HttpError && (error.status === 429 || error.status === 403 && error.retryAfterMs !== null);
 /** The milliseconds to wait before trying again, or null when trying again is pointless. */
 function retryDelay(error, retries) {
-	if (error instanceof RefusedError) return null;
+	if (error instanceof RefusedError || error instanceof Error && finalErrors.has(error)) return null;
 	if (error instanceof HttpError) {
-		if (!(error.status === 429 || error.status === 403 && error.retryAfterMs !== null) && error.status < 500) return null;
+		if (!isRateLimit(error) && error.status < 500) return null;
 		if (error.retryAfterMs !== null) return error.retryAfterMs <= MAX_RETRY_AFTER_MS ? error.retryAfterMs : null;
 	}
 	return Math.random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** retries);
@@ -1318,6 +1341,16 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 			data: parse(response.body),
 			link: response.headers.get("link") ?? ""
 		};
+	}
+	/** Changes a comment, and returns false when it does not exist anymore. */
+	async function change(method, id, body) {
+		try {
+			await http.write(method, `${base}/issues/comments/${id}`, headers, body && { body });
+			return true;
+		} catch (error) {
+			if (error instanceof HttpError && error.status === 404) return false;
+			throw error;
+		}
 	}
 	/** Follows the `next` link as GitHub gives it, because it names the repository by its ID. */
 	async function getAll(path, items) {
@@ -1355,7 +1388,10 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 		statuses: (sha) => getAll(`/commits/${sha}/status`, (page) => page.statuses),
 		/** The log of a job, or the end of a very long one. It needs the permission `actions: read`. */
 		jobLog: (id) => http.download(`${base}/actions/jobs/${id}/logs`, headers, (host) => LOG_HOST.test(host)),
-		comments: (number) => getAll(`/issues/${number}/comments`, (page) => page)
+		comments: (number) => getAll(`/issues/${number}/comments`, (page) => page),
+		createComment: (number, body) => http.write("POST", `${base}/issues/${number}/comments`, headers, { body }),
+		updateComment: (id, body) => change("PATCH", id, body),
+		deleteComment: (id) => change("DELETE", id)
 	};
 }
 /** JSON.parse puts a part of the text in its message, and errors are printed. */
@@ -1364,6 +1400,85 @@ function parse(text) {
 		return JSON.parse(text);
 	} catch {
 		throw new Error("GitHub's answer is not valid JSON");
+	}
+}
+// src/post.ts
+const MARKER = "<!-- dependency-review:report -->";
+const SCHEMA = 1;
+const FORM = /^<!-- dependency-review:report -->\s*<!-- dependency-review:data (.*?) -->\s*/;
+/** True when the newest report has this review key, and no newer commit made it outdated. */
+function isAlreadyReviewed(comments, key) {
+	const data = readData(reportsIn(comments).at(-1));
+	return data.schema === SCHEMA && data.headSha === key.headSha && data.checksDigest === key.checksDigest && data.outdated === void 0;
+}
+/** How many reviews of this pull request used a model, from the highest count in its reports. */
+function countModelReviews(comments) {
+	const counts = reportsIn(comments).map((report) => readData(report).modelReviews);
+	return Math.max(0, ...counts.filter((count) => Number.isInteger(count)));
+}
+function reportBody(review, report) {
+	const { headSha, checksDigest, readiness, modelReviews } = review;
+	return withData({
+		schema: SCHEMA,
+		headSha,
+		checksDigest,
+		readiness,
+		engines: [],
+		tokens: {
+			input: 0,
+			output: 0
+		},
+		modelReviews
+	}, report);
+}
+const withData = (data, text) => `${MARKER}\n<!-- dependency-review:data ${JSON.stringify(data)} -->\n\n${text}`;
+/**
+* Updates the newest report, or posts one when there is none. `comments` must have been read just
+* before, because another run can post at any time.
+*/
+async function writeReport(github, number, comments, render) {
+	const body = render(countModelReviews(comments));
+	const newest = reportsIn(comments).at(-1);
+	if (!newest) return github.createComment(number, body);
+	if (!await github.updateComment(newest.id, body)) return writeReport(github, number, comments.filter((comment) => comment !== newest), render);
+}
+/**
+* Two runs that both found no report each post one. Every run that ends with a report calls this,
+* so an older one does not stay when the run that posted it was stopped.
+*/
+async function deleteOlderReports(github, comments) {
+	for (const { id } of reportsIn(comments).slice(0, -1)) await github.deleteComment(id);
+}
+/** Says in the newest report that the checks of a newer commit have started. */
+function markOutdated(github, number, sha) {
+	return withRetries(async () => {
+		const report = reportsIn(await github.comments(number)).at(-1);
+		const body = report && outdatedBody(report.body ?? "", sha);
+		return body ? github.updateComment(report.id, body) : false;
+	});
+}
+/** Returns null when the report is for this commit, or already says that the commit is checked. */
+function outdatedBody(body, sha) {
+	const data = readData({ body });
+	const reviewed = data.headSha;
+	if (typeof reviewed !== "string" || !/^[0-9a-f]{40,64}$/.test(reviewed)) return null;
+	if (reviewed === sha || data.outdated === sha) return null;
+	const commit = reviewed.slice(0, 7);
+	const lines = body.replace(FORM, "").replace(/^outdated: commit \S+ is being checked\r?\nThe review below is for commit \S+\s+/, "").trimEnd().split("\n");
+	const last = lines.pop().replace(/^Merge readiness: /, `Stale readiness, for commit ${commit}: `);
+	const report = [...lines, last].join("\n");
+	return withData({
+		...data,
+		outdated: sha
+	}, `outdated: commit ${sha.slice(0, 7)} is being checked\nThe review below is for commit ${commit}.\n\n${report}`);
+}
+/** The Action's own comments, oldest first, as the API lists them. Anyone can paste the marker. */
+const reportsIn = (comments) => comments.filter(({ user, body }) => user?.login === "github-actions[bot]" && user.type === "Bot" && body?.startsWith(MARKER));
+function readData(comment) {
+	try {
+		return JSON.parse(FORM.exec(comment?.body ?? "")?.[1] ?? "") ?? {};
+	} catch {
+		return {};
 	}
 }
 // src/runtime.ts
@@ -1434,6 +1549,10 @@ async function review({ env, fetch }) {
 		const { pull } = found;
 		const { number, head } = pull;
 		summary.push(`Pull request #${number} at commit \`${head.sha.slice(0, 7)}\`.`);
+		if (trigger.kind === "commit" && trigger.isStart) {
+			if (await markOutdated(github, number, head.sha)) summary.push("The comment is marked as outdated.");
+			return skip("checks-pending");
+		}
 		const { config, errors, warnings } = loadConfig(resolve(env.GITHUB_WORKSPACE ?? "", getInput(env, "config-path")));
 		for (const error of errors) fail("Configuration error", error);
 		for (const warning of warnings) summary.push(`Configuration warning: ${codeSpan(warning)}`);
@@ -1443,19 +1562,59 @@ async function review({ env, fetch }) {
 			summary.push(`The checks could not be read: ${codeSpan(messageOf(error))}`);
 		}
 		if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) return skip("checks-pending");
-		if (isAlreadyReviewed(await github.comments(number), head.sha, checks)) return skip("already-reviewed");
+		const key = {
+			headSha: head.sha,
+			checksDigest: checksDigest(checks)
+		};
+		const listed = await github.comments(number);
+		if (isAlreadyReviewed(listed, key)) {
+			await deleteOlderReports(github, listed);
+			return skip("already-reviewed");
+		}
 		const [facts, logs] = await Promise.all([gatherFacts(github, pull), gatherLogs(github, checks ?? [])]);
-		if ((await github.pullRequest(number)).head.sha !== head.sha) return skip("stale-event");
 		const result = readiness(checks);
-		outputs.readiness = result.value;
-		outputs.reviewed = "true";
-		summary.push(renderComment({
+		const report = renderComment({
 			checks,
 			readiness: result,
 			facts,
 			logs
-		}));
-		status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the job summary.`;
+		});
+		const writeIfCurrent = async () => {
+			const [latest, again, comments] = await Promise.all([
+				github.pullRequest(number),
+				readChecks(github, head.sha, config.requiredChecks),
+				github.comments(number)
+			]);
+			if (latest.head.sha !== head.sha) return "head-moved";
+			if (latest.state !== "open") return "not-open";
+			if (checks !== null && again.checks === null) throw again.error;
+			if (checksDigest(again.checks) !== key.checksDigest) return "checks-changed";
+			if (isAlreadyReviewed(comments, key)) return "already-reviewed";
+			await writeReport(github, number, comments, (modelReviews) => reportBody({
+				...key,
+				readiness: result.value,
+				modelReviews
+			}, report));
+			return null;
+		};
+		let reason = null;
+		let problem = "";
+		try {
+			reason = await withRetries(writeIfCurrent);
+		} catch (error) {
+			problem = messageOf(error);
+		}
+		if (reason) return skip(reason);
+		outputs.readiness = result.value;
+		outputs.reviewed = "true";
+		summary.push(report);
+		if (problem) return fail("The comment could not be written", problem);
+		try {
+			await deleteOlderReports(github, await github.comments(number));
+		} catch (error) {
+			fail("An older comment could not be deleted", messageOf(error));
+		}
+		status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the pull request's comment and in the job summary.`;
 	};
 	try {
 		await run();
@@ -1477,6 +1636,8 @@ const skipText = {
 	"not-open": "the pull request is closed",
 	"stale-event": "the pull request has a newer commit than the one that this run is for",
 	"checks-pending": "at least one check has not finished",
+	"head-moved": "a new commit arrived while the review ran, and it starts its own review",
+	"checks-changed": "a check got another result while the review ran, and that result starts its own review",
 	"already-reviewed": "this commit was already reviewed with the same check results"
 };
 const messageOf = (error) => error instanceof Error ? error.message : String(error);

@@ -9,15 +9,62 @@ const API = "https://api.github.com";
 
 const LOG_HOST = "https://productionresultssa0.blob.core.windows.net";
 
-type Answer = { status?: number; body?: unknown; raw?: string; link?: string };
+type Answer = {
+  status?: number;
+  body?: unknown;
+  raw?: string;
+  link?: string;
+  headers?: Record<string, string>;
+};
 
-/** A fake GitHub API: a path that is not in `routes` answers 404. Every request is recorded. */
+interface StoredComment {
+  id: number;
+  body: string;
+  user?: unknown;
+}
+
+/**
+ * A fake GitHub API: a path that is not in `routes` answers 404. Every request is recorded. A route
+ * can be a function, which is called for each request. Comments that are written change what the
+ * next request lists, unless a route such as "POST /issues/1/comments" gives another answer.
+ */
 function githubStub(routes: Record<string, unknown>) {
   const requests: string[] = [];
+  const writes: { request: string; body: string }[] = [];
+  const posted: StoredComment[] = [];
+  const updated = new Map<number, string>();
+  const deleted = new Set<number>();
+  const current = (listed: StoredComment[]) =>
+    [...listed, ...posted]
+      .filter(({ id }) => !deleted.has(id))
+      .map((comment) => ({ ...comment, body: updated.get(comment.id) ?? comment.body }));
+
+  function write(method: string, route: string, init: RequestInit) {
+    const { body } = init.body ? JSON.parse(init.body as string) : { body: "" };
+    writes.push({ request: `${method} ${route}`, body });
+    const planned = resolve(routes[`${method} ${route}`]);
+    if (planned instanceof Reply) {
+      return new Response("", { status: planned.status, headers: planned.headers });
+    }
+    if (method === "POST") {
+      const id = 9000 + posted.length;
+      posted.push({ id, body, user: { login: "github-actions[bot]", type: "Bot" } });
+      return Response.json({ id }, { status: 201 });
+    }
+    const id = Number(route.split("/").at(-1));
+    if (method === "DELETE") {
+      deleted.add(id);
+      return new Response(null, { status: 204 });
+    }
+    updated.set(id, body);
+    return Response.json({ id });
+  }
+
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(new Request(input).url);
     const path = url.href.replace(API, "");
-    requests.push(path);
+    const method = init?.method ?? "GET";
+    requests.push(method === "GET" ? path : `${method} ${path}`);
     if (url.origin === LOG_HOST) {
       const log = routes[url.pathname];
       const isAnonymous = !new Headers(init?.headers).has("authorization");
@@ -28,21 +75,29 @@ function githubStub(routes: Record<string, unknown>) {
     }
     const isDiff = new Headers(init?.headers).get("accept") === "application/vnd.github.diff";
     const route = `${path.replace(`/repos/${REPO}`, "")}${isDiff ? " as a diff" : ""}`;
+    if (method !== "GET") {
+      return write(method, route, init!);
+    }
     if (!Object.hasOwn(routes, route)) {
       return new Response("", { status: 404 });
     }
     if (/^\/actions\/jobs\/\d+\/logs$/.test(route) && typeof routes[route] === "string") {
       return new Response(null, { status: 302, headers: { location: `${LOG_HOST}${route}` } });
     }
-    const value = routes[route];
-    const { status, body, raw, link }: Answer = value instanceof Reply ? value : { body: value };
+    const planned = resolve(routes[route]);
+    const value =
+      /^\/issues\/\d+\/comments/.test(route) && Array.isArray(planned) ? current(planned) : planned;
+    const { status, body, raw, link, headers }: Answer =
+      value instanceof Reply ? value : { body: value };
     return new Response(raw ?? JSON.stringify(body ?? null), {
       status: status ?? 200,
-      headers: link ? { link } : {},
+      headers: { ...headers, ...(link && { link }) },
     });
   };
-  return { fetch, requests };
+  return { fetch, requests, writes };
 }
+
+const resolve = (route: unknown): unknown => (typeof route === "function" ? route() : route);
 
 /** An answer with a status or a Link header; any other route value is sent as JSON with 200. */
 export class Reply implements Answer {
@@ -50,6 +105,7 @@ export class Reply implements Answer {
   body?: unknown;
   raw?: string;
   link?: string;
+  headers?: Record<string, string>;
   constructor(answer: Answer) {
     Object.assign(this, answer);
   }
@@ -112,7 +168,7 @@ export async function runAction({
   const spy = vi.spyOn(console, "log").mockImplementation((text: string) => {
     printed.push(...text.split("\n"));
   });
-  const { fetch, requests } = githubStub(routes);
+  const { fetch, requests, writes } = githubStub(routes);
   try {
     const exitCode = await review({ env, fetch });
     return {
@@ -126,6 +182,7 @@ export async function runAction({
       summary: readFileSync(summaryFile, "utf8"),
       printed,
       requests,
+      writes,
       variablesRead,
     };
   } finally {

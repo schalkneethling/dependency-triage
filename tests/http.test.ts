@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { createHttpClient, HttpError } from "../src/http.ts";
+import { createHttpClient, HttpError, withRetries } from "../src/http.ts";
 
 const API = "https://api.github.com";
 
@@ -94,6 +94,46 @@ describe("retries", () => {
     const { error } = await settle(createHttpClient({ allowed: API, fetch }).get(`${API}/x`, {}));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect((error as HttpError).status).toBe(429);
+  });
+});
+
+describe("a request that changes something", () => {
+  const write = (method: "POST" | "PATCH" | "DELETE", fetch: typeof globalThis.fetch) =>
+    createHttpClient({ allowed: API, fetch }).write(method, `${API}/x`, { a: "b" }, { body: "c" });
+
+  test("sends its method, headers, and JSON body", async () => {
+    const { fetch } = answers(status(201));
+    await write("POST", fetch);
+    expect(fetch.mock.calls[0]![1]).toMatchObject({
+      method: "POST",
+      headers: { a: "b", "content-type": "application/json" },
+      body: '{"body":"c"}',
+      redirect: "manual",
+    });
+  });
+
+  test.each([
+    ["POST", 1],
+    ["PATCH", 1],
+    ["DELETE", 5],
+  ] as const)("a %s that answers 502 is sent %i times", async (method, times) => {
+    const { fetch } = answers(status(502));
+    const { error } = await settle(write(method, fetch));
+    expect(fetch).toHaveBeenCalledTimes(times);
+    expect((error as HttpError).status).toBe(502);
+  });
+
+  test.each([
+    ["POST", status(502), 1],
+    ["POST", () => Promise.reject(new TypeError("fetch failed")), 1],
+    ["POST", status(429), 5],
+    ["PATCH", status(502), 5],
+    // The inner request already gave up, so trying five times more would only take longer.
+    ["DELETE", status(502), 5],
+  ] as const)("withRetries around a %s, case %#", async (method, answer, times) => {
+    const { fetch } = answers(answer);
+    await settle(withRetries(() => write(method, fetch)));
+    expect(fetch).toHaveBeenCalledTimes(times);
   });
 });
 

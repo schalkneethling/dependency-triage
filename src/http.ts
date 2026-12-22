@@ -55,7 +55,7 @@ export function createHttpClient({
   /** Sends one request. `read` gets every answer, with the status that it expects. */
   async function send<T>(
     url: URL,
-    headers: Record<string, string>,
+    request: { headers: Record<string, string>; method?: string; body?: string },
     expected: number | "ok",
     read: (response: Response) => T | Promise<T>,
   ): Promise<T> {
@@ -65,7 +65,7 @@ export function createHttpClient({
     }, TIMEOUT_MS);
     try {
       // A redirect could lead outside the allowlist, so it is reported as an error, not followed.
-      const response = await fetch(url, { headers, redirect: "manual", signal: abort.signal });
+      const response = await fetch(url, { ...request, redirect: "manual", signal: abort.signal });
       if (expected === "ok" ? !response.ok : response.status !== expected) {
         await response.body?.cancel();
         throw new HttpError(url, response);
@@ -81,11 +81,40 @@ export function createHttpClient({
     async get(address: string, headers: Record<string, string>) {
       const url = check(address);
       return withRetries(() =>
-        send(url, headers, "ok", async (response) => ({
+        send(url, { headers }, "ok", async (response) => ({
           body: await response.text(),
           headers: response.headers,
         })),
       );
+    },
+
+    /**
+     * Sends a change. Only a DELETE is sent again here. What another request should say can change
+     * during the wait, so whoever sends it decides again, inside its own `withRetries`. A POST that
+     * failed may still have been applied, so that is allowed only when a rate limit refused it.
+     */
+    async write(
+      method: "POST" | "PATCH" | "DELETE",
+      address: string,
+      headers: Record<string, string>,
+      body?: unknown,
+    ): Promise<void> {
+      const url = check(address);
+      const request = {
+        method,
+        headers: { ...headers, "content-type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      };
+      const attempt = () => send(url, request, "ok", (response) => response.body?.cancel());
+      if (method === "DELETE") {
+        await withRetries(attempt);
+        return;
+      }
+      try {
+        await attempt();
+      } catch (error) {
+        throw method === "POST" && !isRateLimit(error) ? markFinal(error) : error;
+      }
     },
 
     /**
@@ -101,7 +130,7 @@ export function createHttpClient({
       const url = check(address);
       // Each try asks for a new address, because GitHub's are valid for one minute.
       return withRetries(async () => {
-        const location = await send(url, headers, 302, async (response) => {
+        const location = await send(url, { headers }, 302, async (response) => {
           await response.body?.cancel();
           return response.headers.get("location") ?? "";
         });
@@ -111,20 +140,30 @@ export function createHttpClient({
         if (!target || !isPlain || !isAllowed(target.hostname)) {
           throw new RefusedError(`the redirect leads to ${target?.origin ?? "no address"}`);
         }
-        return send(target, {}, "ok", readEnd);
+        return send(target, { headers: {} }, "ok", readEnd);
       });
     },
   };
 }
 
-async function withRetries<T>(attempt: () => Promise<T>): Promise<T> {
+// The errors after which nothing is sent again, also not by a `withRetries` around another one.
+const finalErrors = new WeakSet<Error>();
+
+function markFinal(error: unknown) {
+  if (error instanceof Error) {
+    finalErrors.add(error);
+  }
+  return error;
+}
+
+export async function withRetries<T>(attempt: () => Promise<T>): Promise<T> {
   for (let retries = 0; ; retries++) {
     try {
       return await attempt();
     } catch (error) {
       const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
       if (wait === null) {
-        throw error;
+        throw markFinal(error);
       }
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
@@ -149,16 +188,18 @@ async function readEnd(response: Response): Promise<{ body: string; isCut: boole
   return { body: isCut ? text.slice(text.indexOf("\n") + 1) : text, isCut };
 }
 
+/** GitHub answers 403 with Retry-After when a secondary rate limit is reached. */
+const isRateLimit = (error: unknown) =>
+  error instanceof HttpError &&
+  (error.status === 429 || (error.status === 403 && error.retryAfterMs !== null));
+
 /** The milliseconds to wait before trying again, or null when trying again is pointless. */
 function retryDelay(error: unknown, retries: number): number | null {
-  if (error instanceof RefusedError) {
+  if (error instanceof RefusedError || (error instanceof Error && finalErrors.has(error))) {
     return null;
   }
   if (error instanceof HttpError) {
-    // GitHub answers 403 with Retry-After when a secondary rate limit is reached.
-    const rateLimited =
-      error.status === 429 || (error.status === 403 && error.retryAfterMs !== null);
-    if (!rateLimited && error.status < 500) {
+    if (!isRateLimit(error) && error.status < 500) {
       return null;
     }
     if (error.retryAfterMs !== null) {

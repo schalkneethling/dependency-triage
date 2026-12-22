@@ -28,6 +28,18 @@ When a key has the wrong type, the Action uses the default for that key, shows a
 
 The inputs and outputs are described in [action.yml](action.yml). [#12](https://github.com/schalkneethling/dependency-triage/issues/12), [#14](https://github.com/schalkneethling/dependency-triage/issues/14), and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add the model inputs and spend caps.
 
+## The comment
+
+The Action keeps one comment on each pull request, and needs the permission `pull-requests: write` for it. It writes the comment again when the pull request has a new commit or a check has a new result. When neither changed, it writes nothing.
+
+When the checks of a new commit start, the comment first says `outdated: commit 9ab41d2 is being checked`, and its readiness line is marked as stale. This needs a workflow that also runs on the `workflow_run` types `requested` and `in_progress`.
+
+Several runs can work on the same pull request at the same moment. Right before each write, the Action looks again at the commit, the checks, and the comments, and stops when one of them changed. That leaves a gap of a single request, which only the workflow can close: give it a [`concurrency` group](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) with `queue: max`, so that its runs wait for each other. Without `queue: max`, GitHub cancels a waiting run when a newer one arrives, and the canceled run can be the one that had to write the review.
+
+The comment holds a small block of data that the page does not show, and the Action keeps nothing anywhere else. It counts the reviews of the pull request that used a model, so when you delete the comment, the count for `maxModelReviews` starts again at zero.
+
+The Action changes and deletes only comments by `github-actions[bot]` that start with its own marker. The job summary holds the same report, also when the comment cannot be written.
+
 ## What the report says about the checks
 
 The report starts with the checks, because a failed check decides whether the update can be merged. It names each failed check and links to its page. For a job of GitHub Actions, it also reads the log and quotes at most 20 lines from the failed step, starting at the first line that names an error, or the last lines when none does. When more than two steps failed, it quotes only the first and the last. The report says how many lines and steps it leaves out, so open the log for the full account. When a quoted line names a package and version that the update changes, the report says whether the pull request names that change or only the lockfile has it.
