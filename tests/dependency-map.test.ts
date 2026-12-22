@@ -895,6 +895,11 @@ describe("URLs that contain node_modules", () => {
     for (const url of [
       "https://a.test/node_modules/react/index.js",
       "HTTP://a.test/node_modules/react",
+      "https:a.test/node_modules/react/index.js",
+      "http:/a.test/node_modules/react",
+      "ftp:a.test/node_modules/react",
+      "wss:a.test/node_modules/react",
+      "a+b://a.test/node_modules/react",
       "//a.test/node_modules/react",
       `data:text/css,@import "/node_modules/react"`,
       "blob:https://a.test/node_modules/react/index.js",

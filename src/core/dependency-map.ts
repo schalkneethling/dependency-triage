@@ -901,8 +901,11 @@ export function parseStyleReferences(source: string, lineComments = true) {
  * only declared packages are reported.
  */
 export function toPackageName(specifier: string) {
-  // A remote URL can hold node_modules/ in its path, but it loads nothing from the project.
-  if (/^(?:blob:|data:|(?:(?!file:)[a-z][a-z0-9+.-]*:)?\/\/)/i.test(specifier)) return null;
+  // A remote URL can hold node_modules/ in its path, but it loads nothing from the project. The
+  // // is optional after schemes such as https:. Other prefixes, as in url:../a.png, can come
+  // before a path.
+  if (/^(?:(?:blob|data|https?|ftp|wss?):|(?:(?!file:)[a-z][a-z0-9+.-]*:)?\/\/)/i.test(specifier))
+    return null;
 
   // A path into node_modules, a Sass pkg: URL, and a bundler query such as ?raw name a package.
   const path = specifier
@@ -1116,7 +1119,10 @@ type SkippedFile = { file: string; size: number; reason: string };
 function readRegularFile(path: string) {
   // Everything uses one descriptor, so the file that is checked is the file that is read.
   // Without O_NONBLOCK, opening a named pipe would wait for a program that writes to it.
-  const descriptor = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  const flags = constants.O_RDONLY | constants.O_NONBLOCK;
+  // The mode is for new files, which these flags never create. It is here because CodeQL reports
+  // a call without one as an insecure temporary file.
+  const descriptor = openSync(path, flags, 0o600);
   try {
     const file = fstatSync(descriptor);
     if (!file.isFile()) throw new Error(`Not a regular file: ${path}`);
