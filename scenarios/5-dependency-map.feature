@@ -73,6 +73,19 @@ Feature: A dependency map that can run without a person checking its answers
     And both name build and vendor under skipped folders
 
   @local
+  Scenario: A failed Git command is visible in the output
+    Given a project with a .git entry that Git cannot read
+    When the map runs
+    Then it walks the folders and reports the scan as "walk-git-failed"
+
+  @local
+  Scenario: A "*" range hides only workspace members
+    Given a root package.json that declares a and b as "*" and has the workspaces field ["packages/*"]
+    And a is the name of a package in packages/, and b the name of a test fixture
+    When the map runs
+    Then the output lists b and leaves out a
+
+  @local
   Scenario: A file over the size limit is reported
     Given a source file of 1 MiB plus one byte
     When the map runs

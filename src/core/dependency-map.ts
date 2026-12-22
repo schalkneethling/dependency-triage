@@ -42,13 +42,16 @@
  *   - Symlinks are skipped, so the map reads no project file through a link. The one exception
  *     is node_modules, which package managers build from links: the map follows them to read
  *     the bin names of a package.
- *   - When the root has no .git, the map walks the folders and does not read .gitignore.
+ *   - When the root has no .git, the map walks the folders and does not read .gitignore. It does
+ *     the same when Git fails, and then reports the scan as walk-git-failed and not as walk.
+ *   - A workspace package that is declared as "*" is left out of the map only when the
+ *     workspaces field of the root package.json includes it.
  */
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, extname, join, matchesGlob, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const CODE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]);
@@ -143,7 +146,10 @@ const JSX_CLOSING_TAG = /<\/\s*([\w$.:-]*)/g;
 // After these words comes a value, so a / starts a regular expression and a < starts JSX.
 const WORDS_BEFORE_VALUE = new Set([
   "await",
+  "break",
   "case",
+  "continue",
+  "debugger",
   "default",
   "delete",
   "do",
@@ -160,7 +166,8 @@ const WORDS_BEFORE_VALUE = new Set([
 ]);
 const WORDS_BEFORE_CONDITION = new Set(["if", "while", "for", "with"]);
 // After these tokens, or at the start of the file, a { opens a block and not an object.
-const TOKENS_BEFORE_BLOCK = [";", "{", "}", ")", "=>", "else", "do"];
+const TOKENS_BEFORE_BLOCK = "; { } ) => else do break continue debugger".split(" ");
+const LINE_ENDING = /\r\n|[\n\r\u2028\u2029]/;
 
 function matchAt(pattern: RegExp, source: string, index: number) {
   pattern.lastIndex = index;
@@ -247,14 +254,45 @@ const scanRegex: Scan = (source, start) => {
       const flags = matchAt(WORD, source, index + 1);
       return { end: index + 1 + (flags?.[0].length ?? 0), closed: true };
     }
-    if (/[\n\r\u2028\u2029]/.test(source[index] ?? "")) break;
+    if (LINE_ENDING.test(source[index] ?? "")) break;
   }
   return { end: index, closed: false };
 };
 
-/** Whether a file can hold JSX. In the others, <a>b is a type assertion. */
-function canHoldJsx(source: string, extension: string) {
-  if (SFC_EXTENSIONS.has(extension)) return /\slang\s*=\s*["']?[jt]sx\b/.test(source);
+const ESCAPE =
+  /\\(?:u\{0*([\da-f]{1,6})\}|u([\da-f]{4})|x([\da-f]{2})|([0-3]?[0-7]{1,2})|\r\n|([^]))/gi;
+const ESCAPED_CHARACTERS: Record<string, string> = {
+  b: "\b",
+  f: "\f",
+  n: "\n",
+  r: "\r",
+  t: "\t",
+  v: "\v",
+  // A backslash at the end of a line continues the string on the next one.
+  "\n": "",
+  "\r": "",
+  "\u2028": "",
+  "\u2029": "",
+};
+
+/** Replaces the escapes in the text of a JavaScript string with the characters they stand for. */
+function decodeEscapes(text: string) {
+  return text.replace(ESCAPE, (_, braced, unicode, hex, octal, character) => {
+    const digits = braced ?? unicode ?? hex;
+    const code = digits ? parseInt(digits, 16) : parseInt(octal, 8);
+    if (code <= 0x10ffff) return String.fromCodePoint(code);
+    // Not a valid escape. Without its backslash, it can match no package name.
+    if (digits) return `u{${digits}}`;
+    return character === undefined ? "" : (ESCAPED_CHARACTERS[character] ?? character);
+  });
+}
+
+/**
+ * Whether a file, or a script block with these attributes, can hold JSX. In the others, <a>b is
+ * a type assertion.
+ */
+function canHoldJsx(extension: string, attributes: string) {
+  if (SFC_EXTENSIONS.has(extension)) return /\slang\s*=\s*["']?[jt]sx\b/.test(attributes);
   return !/^\.[cm]?ts$/.test(extension);
 }
 
@@ -311,9 +349,13 @@ function lexScript(source: string, jsx: boolean): Token[] {
     if (!afterValue) frames.push({ kind: "substitution" });
     // A template literal without substitutions is the same as a string.
     const isString = source[index] === "`" && afterValue;
-    push(isString ? "string" : "template", end + (afterValue ? 1 : 2), source.slice(start, end));
+    const text = source.slice(start, end);
+    if (isString) push("string", end + 1, decodeEscapes(text));
+    else push("template", end + (afterValue ? 1 : 2), text);
     return true;
   };
+
+  const isAfterLineEnding = () => LINE_ENDING.test(source.slice(previous?.end ?? 0, index));
 
   const readTag = (frame: Extract<Frame, { kind: "tag" }>) => {
     const character = source[index];
@@ -410,8 +452,7 @@ function lexScript(source: string, jsx: boolean): Token[] {
       afterValue = !(frame?.kind === "parenthesis" && frame.control);
     } else if (value === "!") {
       // A TypeScript ! after a value, as in a!.b, leaves it a value.
-      const sameLine = !/[\n\r]/.test(source.slice(previous?.end ?? 0, index));
-      afterValue &&= sameLine && source[index + 1] !== "=";
+      afterValue &&= !isAfterLineEnding();
     } else if (value !== "++" && value !== "--") {
       afterValue = value === "]";
     }
@@ -454,7 +495,7 @@ function lexScript(source: string, jsx: boolean): Token[] {
     if (character === '"' || character === "'") {
       const end = scanFrom(scanString, index);
       if (end !== -1) {
-        push("string", end, source.slice(index + 1, end - 1));
+        push("string", end, decodeEscapes(source.slice(index + 1, end - 1)));
         afterValue = true;
         continue;
       }
@@ -473,8 +514,10 @@ function lexScript(source: string, jsx: boolean): Token[] {
 
     const word = matchAt(WORD, source, index);
     if (word) {
+      const isLabel = (keyword === "break" || keyword === "continue") && !isAfterLineEnding();
       push("word", index + word[0].length);
-      afterValue = !WORDS_BEFORE_VALUE.has(keyword);
+      afterValue = !isLabel && !WORDS_BEFORE_VALUE.has(keyword);
+      if (isLabel) previous = undefined; // a { after it opens a block
       if (keyword === "case" || keyword === "default") labelLevel = frames.length;
       continue;
     }
@@ -650,8 +693,9 @@ function hashCommentSpans(source: string, extension: string) {
 
 function commentSpans(source: string, extension: string): { start: number; end: number }[] {
   const isComment = ({ kind }: Token) => kind === "comment";
-  const jsx = canHoldJsx(source, extension);
-  if (CODE_EXTENSIONS.has(extension)) return lexScript(source, jsx).filter(isComment);
+  if (CODE_EXTENSIONS.has(extension)) {
+    return lexScript(source, canHoldJsx(extension, "")).filter(isComment);
+  }
   if (STYLE_EXTENSIONS.has(extension)) {
     return lexStyle(source, extension !== ".css").filter(isComment);
   }
@@ -667,7 +711,9 @@ function commentSpans(source: string, extension: string): { start: number; end: 
     const block = source.slice(start, end);
     // A style block with a lang attribute holds SCSS, Sass, or Less.
     const tokens =
-      kind === "script" ? lexScript(block, jsx) : lexStyle(block, /\slang\s*=/i.test(attributes));
+      kind === "script"
+        ? lexScript(block, canHoldJsx(extension, attributes))
+        : lexStyle(block, /\slang\s*=/i.test(attributes));
     add(tokens.filter(isComment), start);
     index = end;
   }
@@ -843,6 +889,9 @@ export function parseStyleReferences(source: string, lineComments = true) {
  * only declared packages are reported.
  */
 export function toPackageName(specifier: string) {
+  // A remote URL can hold node_modules/ in its path, but it loads nothing from the project.
+  if (/^(?:data:|(?:(?!file:)[a-z][a-z0-9+.-]*:)?\/\/)/i.test(specifier)) return null;
+
   // A path into node_modules, a Sass pkg: URL, and a bundler query such as ?raw name a package.
   const path = specifier
     .replace(/^.*\bnode_modules\//, "")
@@ -862,11 +911,15 @@ export function toPackageName(specifier: string) {
   return /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(name) ? name : null;
 }
 
-export function extractScriptBlocks(source: string, extension: string) {
-  if (!SFC_EXTENSIONS.has(extension)) return [source];
+function findScripts(source: string, extension: string) {
+  if (!SFC_EXTENSIONS.has(extension)) return [{ text: source, attributes: "" }];
   return findBlocks(source, extension)
     .filter(({ kind }) => kind === "script")
-    .map(({ start, end }) => source.slice(start, end));
+    .map(({ start, end, attributes }) => ({ text: source.slice(start, end), attributes }));
+}
+
+export function extractScriptBlocks(source: string, extension: string) {
+  return findScripts(source, extension).map(({ text }) => text);
 }
 
 // The longest name npm allows has 214 characters.
@@ -884,9 +937,7 @@ export function parseMarkers(text: string) {
     removeWhen: string | null;
     line: number;
   }[] = [];
-  const lines = text.split(/\r?\n/);
-
-  lines.forEach((lineText, index) => {
+  text.split(LINE_ENDING).forEach((lineText, index) => {
     const match = MARKER.exec(lineText);
     if (!match) return;
 
@@ -922,7 +973,7 @@ function parseCommentMarkers(source: string, extension: string) {
   let line = 1;
   let index = 0;
   return commentSpans(source, extension).flatMap(({ start, end }) => {
-    line += source.slice(index, start).split("\n").length - 1;
+    line += source.slice(index, start).split(LINE_ENDING).length - 1;
     index = start;
     const markers = parseMarkers(source.slice(start, end));
     return markers.map((marker) => ({ ...marker, line: line + marker.line - 1 }));
@@ -974,14 +1025,21 @@ function listGitFiles(
   skippedFolders: Set<string>,
   missing: Set<string>,
 ) {
-  const links = new Map<string, boolean>();
-  const isLink = (folder: string) => {
-    const known = links.get(folder);
-    if (known !== undefined) return known;
+  type Status = "read" | "ignored" | "skipped" | "link";
+  const statuses = new Map<string, Status>();
+  const readStatus = (folder: string): Status => {
+    const name = basename(folder);
+    if (name === "node_modules") return "ignored";
+    if (SKIPPED_DIRECTORIES.has(name)) return "skipped";
     const entry = lstatSync(join(root, folder), { throwIfNoEntry: false });
-    const link = entry?.isSymbolicLink() ?? false;
-    links.set(folder, link);
-    return link;
+    if (entry?.isSymbolicLink()) return "link";
+    // Git still lists the files it tracked before the folder became a repository of its own.
+    return existsSync(join(root, folder, ".git")) ? "skipped" : "read";
+  };
+  const getStatus = (folder: string) => {
+    const status = statuses.get(folder) ?? readStatus(folder);
+    statuses.set(folder, status);
+    return status;
   };
 
   const output = execFileSync(
@@ -996,18 +1054,17 @@ function listGitFiles(
   );
   for (const listed of output.split("\0").filter(Boolean)) {
     const path = listed.replace(/\/$/, ""); // a nested repository that is not a submodule
-    const folders = path.split("/").slice(0, -1);
-    const skipped = folders.findIndex((folder) => SKIPPED_DIRECTORIES.has(folder));
-    if (skipped !== -1) {
-      if (folders[skipped] !== "node_modules") {
-        skippedFolders.add(folders.slice(0, skipped + 1).join("/"));
-      }
-      continue;
-    }
+    const names = path.split("/").slice(0, -1);
+    const folder = names
+      .map((_, depth) => names.slice(0, depth + 1).join("/"))
+      .find((ancestor) => getStatus(ancestor) !== "read");
+    const status = folder === undefined ? "read" : getStatus(folder);
+    if (folder !== undefined && status === "skipped") skippedFolders.add(folder);
+    if (status === "skipped" || status === "ignored") continue;
     // Like the directory walk, skip symlinks, so a link cannot make the map read a file
     // outside the project.
-    const isLinked = folders.some((_, depth) => isLink(folders.slice(0, depth + 1).join("/")));
-    const entry = isLinked ? undefined : lstatSync(join(root, path), { throwIfNoEntry: false });
+    const entry =
+      status === "link" ? undefined : lstatSync(join(root, path), { throwIfNoEntry: false });
     if (entry?.isFile()) found.add(path);
     else if (entry?.isDirectory()) skippedFolders.add(path);
     // A deleted file, or one that a sparse checkout leaves out, is still in the index.
@@ -1025,10 +1082,11 @@ function listFiles(root: string) {
       listGitFiles(root, found, skippedFolders, missing);
       mode = "git";
     } catch {
-      // Fall through to the directory walk.
+      // The walk also reads files that Git ignores, so the output says that Git failed.
+      mode = "walk-git-failed";
     }
   }
-  if (mode === "walk") walk(root, "", found, skippedFolders);
+  if (mode !== "git") walk(root, "", found, skippedFolders);
   return {
     files: [...found].sort(),
     skippedFiles: [...missing]
@@ -1097,6 +1155,24 @@ function readManifests(root: string, files: string[], skippedFiles: SkippedFile[
     });
 }
 
+/** Returns the names of the packages that the workspaces field of the root package.json includes. */
+function readWorkspaceNames(manifests: ReturnType<typeof readManifests>) {
+  const field = manifests.find(({ file }) => file === "package.json")?.json.workspaces;
+  // Yarn also accepts an object that holds the patterns.
+  const isObject = typeof field === "object" && field !== null;
+  const list = isObject && "packages" in field ? field.packages : field;
+  const patterns = Array.isArray(list) ? list.filter((item) => typeof item === "string") : [];
+  const matches = (file: string, pattern: string) =>
+    matchesGlob(file, posix.join(pattern, "package.json"));
+
+  const members = manifests.filter(
+    ({ file }) =>
+      patterns.some((pattern) => !pattern.startsWith("!") && matches(file, pattern)) &&
+      !patterns.some((pattern) => pattern.startsWith("!") && matches(file, pattern.slice(1))),
+  );
+  return new Set(members.map(({ json }) => json.name));
+}
+
 /** Reads the commands an installed package provides. The names are null when it is not installed. */
 function readBins(root: string, packageName: string): { source: string; names: string[] | null } {
   const source = `node_modules/${packageName}/package.json`;
@@ -1128,14 +1204,15 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
   const manifests = readManifests(absoluteRoot, files, skippedFiles);
 
   const internalNames = new Set(manifests.map((manifest) => manifest.json.name).filter(Boolean));
+  const workspaceNames = readWorkspaceNames(manifests);
   const declared = new Map<string, { manifest: string; section: string; range: string }[]>();
   for (const { file, json } of manifests) {
     for (const section of DEPENDENCY_SECTIONS) {
       for (const [name, range] of stringEntries(json[section])) {
         // A linked workspace package has no release to review. A name alone does not tell,
         // because a test fixture can have the name of a real dependency.
-        if (internalNames.has(name) && /^(?:workspace|file|link|portal):|^\*$/.test(range))
-          continue;
+        if (internalNames.has(name) && /^(?:workspace|file|link|portal):/.test(range)) continue;
+        if (workspaceNames.has(name) && range === "*") continue;
         const declarations = declared.get(name) ?? [];
         declarations.push({ manifest: file, section, range });
         declared.set(name, declarations);
@@ -1164,10 +1241,10 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
 
     let references: ReturnType<typeof parseModuleReferences> = [];
     if (isCode) {
-      const jsx = canHoldJsx(text, extension);
-      references = extractScriptBlocks(text, extension).flatMap((block) =>
-        parseModuleReferences(stripComments(block, jsx), jsx),
-      );
+      references = findScripts(text, extension).flatMap((script) => {
+        const jsx = canHoldJsx(extension, script.attributes);
+        return parseModuleReferences(stripComments(script.text, jsx), jsx);
+      });
     } else if (isStyle) {
       references = parseStyleReferences(text, extension !== ".css");
     }

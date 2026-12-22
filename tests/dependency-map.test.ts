@@ -787,6 +787,38 @@ describe("a / starts a regular expression", () => {
       assert.deepEqual(reactFiles("a.js", `${before} { b } /require("react")/;`), []);
     });
   }
+
+  const jumps = ["break", "continue", "break a", "continue a", "break /* b\n */", "debugger"];
+  for (const jump of jumps) {
+    it(`on the line after ${JSON.stringify(jump)}`, () => {
+      const source = `a:\nfor (;;) { ${jump}\n/require("react")/.test(b); }`;
+      assert.deepEqual(reactFiles("a.js", source), []);
+    });
+
+    it(`after a block that follows ${JSON.stringify(jump)}`, () => {
+      const source = `a: for (;;) { ${jump}\n{ b }\n/require("react")/.test(b); }`;
+      assert.deepEqual(reactFiles("a.js", source), []);
+    });
+  }
+
+  it("but not after a value on the line after break", () => {
+    const source = `for (;;) { break\na / require("react") / b; }`;
+    assert.deepEqual(reactFiles("a.js", source), ["a.js"]);
+  });
+
+  it("after a ! that starts a line or belongs to an operator", () => {
+    for (const source of [
+      `a\n!/require("react")/.test(b);`,
+      `a !== /require("react")/;`,
+      `a != /require("react")/;`,
+    ]) {
+      assert.deepEqual(reactFiles("a.js", source), [], source);
+    }
+  });
+
+  it("but not after a property named break", () => {
+    assert.deepEqual(reactFiles("a.js", `a.break / require("react") / b;`), ["a.js"]);
+  });
 });
 
 describe("files that cannot hold JSX", () => {
@@ -799,8 +831,83 @@ describe("files that cannot hold JSX", () => {
 
   it("reads it as a type assertion in a script block without JSX", () => {
     assert.deepEqual(reactFiles("a.vue", `<script lang="ts">${source}</script>`), ["a.vue"]);
-    const jsx = `<script lang="tsx">const b = <p>'{require("react")}</p>;</script>`;
-    assert.deepEqual(reactFiles("a.vue", jsx), ["a.vue"]);
+    for (const lang of [`lang="tsx"`, `lang='jsx'`, `lang=tsx`, `lang = "jsx"`]) {
+      const jsx = `<script ${lang}>const b = <p>'{require("react")}</p>;</script>`;
+      assert.deepEqual(reactFiles("a.vue", jsx), ["a.vue"], lang);
+      const text = `<script ${lang}>const b = <p>require("react")</p>;</script>`;
+      assert.deepEqual(reactFiles("a.vue", text), [], lang);
+    }
+  });
+
+  it("ignores the lang attribute of other tags", () => {
+    const text = `<script lang="ts">${source} // ${mark("c")}\n</script><Code lang="tsx" />`;
+    assert.deepEqual(reactFiles("a.vue", text), ["a.vue"]);
+    assert.deepEqual(markersIn("a.vue", text), ["c@3"]);
+    const astro = `---\n${source}\n---\n<Code lang="tsx" />`;
+    assert.deepEqual(reactFiles("a.astro", astro), ["a.astro"]);
+  });
+});
+
+describe("escapes in a specifier", () => {
+  for (const specifier of [
+    String.raw`re\u0061ct`,
+    String.raw`re\u{61}ct`,
+    String.raw`re\u{000061}ct`,
+    String.raw`re\x61ct`,
+    String.raw`re\141ct`,
+    String.raw`re\act`,
+    "re\\\nact",
+    "re\\\r\nact",
+    "re\\\ract",
+    "re\\\u2028act",
+    "re\\\u2029act",
+  ]) {
+    it(`are decoded in ${JSON.stringify(specifier)}`, () => {
+      for (const source of [
+        `import "${specifier}";`,
+        `import a from '${specifier}';`,
+        `require("${specifier}");`,
+        `import(\`${specifier}\`);`,
+      ]) {
+        assert.deepEqual(reactFiles("a.js", source), ["a.js"], source);
+      }
+    });
+  }
+
+  it("become the characters they stand for", () => {
+    const source = String.raw`import "\b\f\n\r\t\v\0\\\"\u{1F600}\u{10FFFF}\u{110000}";`;
+    const [{ specifier }] = parseModuleReferences(source);
+    assert.equal(specifier, '\b\f\n\r\t\v\0\\"\u{1F600}\u{10FFFF}u{110000}');
+  });
+
+  it("do not turn the text of a string into an import", () => {
+    const source = String.raw`const a = "\x22; import \x22react\x22;";`;
+    assert.deepEqual(reactFiles("a.js", source), []);
+  });
+});
+
+describe("URLs that contain node_modules", () => {
+  it("name no package when they are remote", () => {
+    for (const url of [
+      "https://a.test/node_modules/react/index.js",
+      "HTTP://a.test/node_modules/react",
+      "//a.test/node_modules/react",
+      `data:text/css,@import "/node_modules/react"`,
+    ]) {
+      assert.equal(toPackageName(url), null, url);
+    }
+  });
+
+  it("name a package when they are paths", () => {
+    for (const path of [
+      "file:///a/node_modules/react/index.js",
+      "/node_modules/react",
+      "../node_modules/react/index.js",
+      "C:/a/node_modules/react",
+      "pkg:react",
+    ]) {
+      assert.equal(toPackageName(path), "react", path);
+    }
   });
 });
 
@@ -1098,6 +1205,28 @@ describe("markers are read from comments only", () => {
   });
 });
 
+describe("the line of a marker", () => {
+  for (const [name, newline] of [
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+    ["CR", "\r"],
+    ["U+2028", "\u2028"],
+    ["U+2029", "\u2029"],
+  ]) {
+    it(`counts ${name} as one line ending`, () => {
+      const lines = [
+        "a;",
+        `// ${mark("b")}`,
+        `/* ${mark("c")}`,
+        `${mark("d")} */`,
+        `// ${mark("e")}`,
+      ];
+      const text = lines.join(newline);
+      assert.deepEqual(markersIn("a.js", text), ["b@2", "c@3", "d@4", "e@5"]);
+    });
+  }
+});
+
 describe("the files and folders that are read", () => {
   const code = ".js .mjs .cjs .jsx .ts .mts .cts .tsx".split(" ");
   const styles = ".css .scss .sass .less .pcss".split(" ");
@@ -1175,6 +1304,26 @@ describe("git mode and walk mode", () => {
     });
   });
 
+  it("skip a nested repository whose files the outer repository tracks", () => {
+    withProject({ "a.js": "", "b/c/d.js": "", "b/c/build/e.js": "" }, (root) => {
+      const git = (folder: string, ...args: string[]) =>
+        execFileSync("git", args, { cwd: join(root, folder) });
+      git("", "init", "--quiet");
+      git("", "add", ".");
+      git("b/c", "init", "--quiet");
+      const { mode, filesScanned, skippedFolders } = buildMap({ root });
+      assert.deepEqual([mode, filesScanned, skippedFolders], ["git", 1, ["b/c"]]);
+    });
+  });
+
+  it("differ on ignored files, which only the walk reads", () => {
+    withProject({ ".gitignore": "b.js", "a.js": "", "b.js": "" }, (root) => {
+      assert.equal(buildMap({ root }).filesScanned, 3);
+      execFileSync("git", ["init", "--quiet"], { cwd: root });
+      assert.equal(buildMap({ root }).filesScanned, 2);
+    });
+  });
+
   it("list a file with a merge conflict once", () => {
     withProject({ "a.js": `// ${mark("c")}\n` }, (root) => {
       const git = (args: string[], input?: string) =>
@@ -1221,8 +1370,9 @@ describe("git mode and walk mode", () => {
   it("fall back to the walk when git fails, and say so", () => {
     withProject({ ".git": "not a repository", "a.js": "" }, (root) => {
       const map = buildMap({ root });
-      assert.equal(map.mode, "walk");
+      assert.equal(map.mode, "walk-git-failed");
       assert.equal(map.filesScanned, 1);
+      assert.ok(formatText(map).includes("scan=walk-git-failed"));
     });
   });
 });
@@ -1333,9 +1483,8 @@ describe("declared packages", () => {
 
   it("leave out workspace packages that are linked", () => {
     const files = {
-      "package.json": manifest("a", { b: "workspace:*", c: "*", d: "file:./d", e: "link:./e" }),
+      "package.json": manifest("a", { b: "workspace:*", d: "file:./d", e: "link:./e" }),
       "b/package.json": manifest("b"),
-      "c/package.json": manifest("c"),
       "d/package.json": manifest("d"),
     };
     withProject(files, (root) => {
@@ -1344,6 +1493,52 @@ describe("declared packages", () => {
         ["e"],
       );
     });
+  });
+
+  /** The packages reported when a and b have package.json files and the root needs any version. */
+  const reported = (workspaces: unknown, range = "*") => {
+    const files = {
+      "package.json": JSON.stringify({ workspaces, dependencies: { a: range, b: range } }),
+      "apps/c/package.json": JSON.stringify({ workspaces: ["d"] }),
+      "packages/a/package.json": manifest("a", { b: "*" }),
+      "tests/fixtures/b/package.json": manifest("b"),
+    };
+    let names: string[] = [];
+    withProject(files, (root) => {
+      names = buildMap({ root }).packages.map(({ name }) => name);
+    });
+    return names;
+  };
+
+  it("leave out workspace members that accept any version", () => {
+    for (const patterns of [
+      ["packages/*"],
+      ["./packages/a/"],
+      ["packages/**"],
+      [1, "packages/a"],
+      ["packages/*", "!packages/c"],
+    ]) {
+      assert.deepEqual(reported(patterns), ["b"]);
+      assert.deepEqual(reported({ packages: patterns }), ["b"]);
+    }
+  });
+
+  it("include workspace members that need a released version", () => {
+    assert.deepEqual(reported(["packages/*"], "^1.0.0"), ["a", "b"]);
+  });
+
+  it("include a package that accepts any version when no workspace has its name", () => {
+    const patterns = [
+      undefined,
+      null,
+      "packages/*",
+      {},
+      ["packages"],
+      ["packages/*", "!packages/a"],
+    ];
+    for (const workspaces of patterns) {
+      assert.deepEqual(reported(workspaces), ["a", "b"]);
+    }
   });
 });
 
