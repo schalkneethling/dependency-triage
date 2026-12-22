@@ -108,3 +108,16 @@ test("major bumps are named in full, and unrelated packages are not a family", (
     ]),
   ).toEqual(["lightningcss", "lightningcss-darwin-*"]);
 });
+
+test("two lockfiles that move through the same version keep both changes", () => {
+  const file = (path: string, from: string, to: string) =>
+    `--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@ packages:\n-  a@${from}:\n+  a@${to}:\n`;
+  const files = parseDiff(
+    file("x/pnpm-lock.yaml", "1.0.0", "1.1.0") + file("y/pnpm-lock.yaml", "1.1.0", "1.2.0"),
+  );
+  const changes = lockfileChanges(files);
+  expect(changes).toEqual([{ name: "a", removed: ["1.0.0", "1.1.0"], added: ["1.1.0", "1.2.0"] }]);
+  expect(lockfileOnlyChanges(changes, [{ name: "a", from: "1.0.0", to: "1.1.0" }])).toEqual([
+    { name: "a", removed: ["1.1.0"], added: ["1.2.0"] },
+  ]);
+});

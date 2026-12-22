@@ -66,7 +66,10 @@ export function parseUpdates({
       }
       return matchVersions(listed, describedVersions(message, name, entries.length === 1)).map(
         ({ entry, told }) => {
-          const added = versionsAddedByDiff(files, name, told?.to || entry.version);
+          const added = versionsAddedByDiff(files, name, {
+            from: told?.from ?? "",
+            to: told?.to || entry.version,
+          });
           const { to, note } = told?.isRange
             ? { to: told.to }
             : decideNewVersion(entry, told?.to, added, listed.length === 1);
@@ -193,10 +196,11 @@ function decideNewVersion(
   const stated = told || listed;
   const [inDiff, ...others] = [...added];
   // A manifest can hold less than the full version: `^26` and `# v26` both agree with `26.6.12`.
-  const isConfirmed = added.has(stated) || [...added].some((part) => stated.startsWith(`${part}.`));
+  const confirms = (version: string) =>
+    added.has(version) || [...added].some((part) => version.startsWith(`${part}.`));
   if (agree) {
     // With several entries, the diff can show the version of another one.
-    if (!inDiff || isConfirmed || !onlyEntry) {
+    if (!inDiff || confirms(stated) || !onlyEntry) {
       return { to: stated };
     }
     return {
@@ -216,6 +220,12 @@ function decideNewVersion(
       note: `The commit message lists ${codeSpan(name)} as ${codeSpan(listed)}, but the diff sets ${codeSpan(told)}.`,
     };
   }
+  if (inDiff && others.length === 0 && onlyEntry && !confirms(told) && !confirms(listed)) {
+    return {
+      to: inDiff,
+      note: `The commit message gives ${codeSpan(name)} as ${codeSpan(listed)} and ${codeSpan(told)}, but the diff sets ${codeSpan(inDiff)}.`,
+    };
+  }
   // Dependabot can leave an old version in the block when it updates the pull request.
   return {
     to: told,
@@ -228,13 +238,15 @@ const isShortHashOf = (short: string, hash: string) =>
 
 /**
  * The lockfile holds the version that is installed, so it goes before the manifests. A version with
- * another major number is another copy of the package, which some other dependency needs.
+ * another major number than the message gives is another copy of the package, which some other
+ * dependency needs, unless the only version that the lockfile removes is the old one.
  */
-function versionsAddedByDiff(files: FileDiff[], name: string, stated: string): Set<string> {
-  const locked = lockfileChanges(files)
-    .find((change) => change.name === name)
-    ?.added.filter((version) => semverLevel(stated, version) !== "major");
-  if (locked?.length) {
+function versionsAddedByDiff(files: FileDiff[], name: string, { from, to }: Versions): Set<string> {
+  const { removed: replaced = [], added: installed = [] } =
+    lockfileChanges(files).find((change) => change.name === name) ?? {};
+  const replacesOld = replaced.length === 1 && replaced[0] === from;
+  const locked = installed.filter((version) => replacesOld || semverLevel(to, version) !== "major");
+  if (locked.length > 0) {
     return new Set(locked);
   }
   const removed = new Set<string>();

@@ -20,21 +20,33 @@ export interface Family {
 // with a slash and adds the peer dependencies in parentheses.
 const PACKAGE_KEY = /^([-+]) {2}'?\/?((?:@[^@'\s/]+\/)?[^@'\s/]+)@([^('\s]+)(?:\(.*\))?'?:$/;
 
-/** Reads every pnpm lockfile in a diff. The versions are copied from the `-` and `+` lines. */
+/**
+ * Reads every pnpm lockfile in a diff. The versions are copied from the `-` and `+` lines, and a
+ * package that several lockfiles change has one entry.
+ */
 export function lockfileChanges(files: FileDiff[]): LockfileChange[] {
+  const lockfiles = files.filter(({ path }) => /(^|\/)pnpm-lock\.yaml$/.test(path));
+  return [...Map.groupBy(lockfiles.flatMap(changesInFile), ({ name }) => name)]
+    .map(([name, changes]) => ({
+      name,
+      removed: [...new Set(changes.flatMap(({ removed }) => removed))],
+      added: [...new Set(changes.flatMap(({ added }) => added))],
+    }))
+    .toSorted(byName);
+}
+
+function changesInFile({ hunks }: FileDiff): LockfileChange[] {
   const packages = new Map<string, { removed: Set<string>; added: Set<string> }>();
-  for (const file of files.filter(({ path }) => /(^|\/)pnpm-lock\.yaml$/.test(path))) {
-    for (const { heading, lines } of file.hunks) {
-      let section = heading;
-      for (const line of lines) {
-        section = /^[-+ ]([a-zA-Z]+:)/.exec(line)?.[1] ?? section;
-        const [, sign, name, version] = PACKAGE_KEY.exec(line) ?? [];
-        // `snapshots` repeats the keys, and `overrides` holds keys that are not packages.
-        if (section === "packages:" && name && version) {
-          const change = packages.get(name) ?? { removed: new Set(), added: new Set() };
-          packages.set(name, change);
-          change[sign === "-" ? "removed" : "added"].add(version);
-        }
+  for (const { heading, lines } of hunks) {
+    let section = heading;
+    for (const line of lines) {
+      section = /^[-+ ]([a-zA-Z]+:)/.exec(line)?.[1] ?? section;
+      const [, sign, name, version] = PACKAGE_KEY.exec(line) ?? [];
+      // `snapshots` repeats the keys, and `overrides` holds keys that are not packages.
+      if (section === "packages:" && name && version) {
+        const change = packages.get(name) ?? { removed: new Set(), added: new Set() };
+        packages.set(name, change);
+        change[sign === "-" ? "removed" : "added"].add(version);
       }
     }
   }
@@ -45,8 +57,7 @@ export function lockfileChanges(files: FileDiff[]): LockfileChange[] {
       removed: [...removed.difference(added)],
       added: [...added.difference(removed)],
     }))
-    .filter(hasVersions)
-    .toSorted(byName);
+    .filter(hasVersions);
 }
 
 /** Leaves out the versions of the updates that the pull request names. */

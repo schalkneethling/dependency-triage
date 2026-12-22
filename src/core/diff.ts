@@ -11,7 +11,10 @@ export interface FileDiff {
 
 const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
 
-/** Reads a unified diff as Git writes it. A file without a text change is left out. */
+/**
+ * Reads a unified diff as Git writes it. A binary file has no hunks, and a file that is only moved
+ * or gets another mode is left out.
+ */
 export function parseDiff(diff: string): FileDiff[] {
   const files: FileDiff[] = [];
   let oldPath = "";
@@ -29,10 +32,12 @@ export function parseDiff(diff: string): FileDiff[] {
         newLines -= line.startsWith("-") ? 0 : 1;
       }
     } else if (line.startsWith("--- ")) {
-      oldPath = line.slice("--- a/".length);
+      oldPath = filePath(line.slice("--- ".length));
     } else if (line.startsWith("+++ ")) {
-      const deleted = line === "+++ /dev/null";
-      files.push({ path: deleted ? oldPath : line.slice("+++ b/".length), hunks: [] });
+      files.push({ path: filePath(line.slice("+++ ".length)) || oldPath, hunks: [] });
+    } else if (line.startsWith("Binary files ")) {
+      const [, from = "", to = ""] = /^Binary files (.+) and (.+) differ$/.exec(line) ?? [];
+      files.push({ path: filePath(to) || filePath(from), hunks: [] });
     } else {
       const match = HUNK.exec(line);
       if (match) {
@@ -44,4 +49,38 @@ export function parseDiff(diff: string): FileDiff[] {
     }
   }
   return files;
+}
+
+/**
+ * Reads the path from a file header, without its `a/` or `b/`. Git puts a tab after a path that has
+ * a space, and writes a path with special characters in quotes, with escapes as in C. The result is
+ * empty for `/dev/null`, the missing side of a new or deleted file.
+ */
+function filePath(header: string): string {
+  const name = header.replace(/\t$/, "");
+  if (name === "/dev/null") {
+    return "";
+  }
+  return (name.startsWith('"') ? unquote(name.slice(1, -1)) : name).slice("a/".length);
+}
+
+const ESCAPES: Record<string, string> = {
+  a: "\x07",
+  b: "\b",
+  f: "\f",
+  n: "\n",
+  r: "\r",
+  t: "\t",
+  v: "\v",
+};
+
+/** An octal escape stands for one byte of UTF-8, so the bytes are decoded together. */
+function unquote(quoted: string): string {
+  const parts = quoted.matchAll(/\\([0-7]{3})|\\(.)|[^\\]+/g);
+  const bytes = [...parts].map(([text, octal, letter]) =>
+    octal
+      ? Buffer.from([Number.parseInt(octal, 8)])
+      : Buffer.from(letter ? (ESCAPES[letter] ?? letter) : text),
+  );
+  return Buffer.concat(bytes).toString("utf8");
 }

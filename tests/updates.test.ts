@@ -234,6 +234,45 @@ describe("the commit message", () => {
     expect(notes).toEqual([]);
   });
 
+  test("a lockfile that replaces the old version with another major decides", () => {
+    const text = message("Bumps [a](u) from 1.0.0 to 1.0.1.", [entry("a", "1.0.1", "indirect")]);
+    const lock = (...lines: string[]) =>
+      `--- a/pnpm-lock.yaml\n+++ b/pnpm-lock.yaml\n@@ -1,${lines.filter((line) => line.startsWith("-")).length} +1 @@ packages:\n${lines.join("\n")}\n`;
+    const replaced = parse({ message: text, diff: lock("-  a@1.0.0:", "+  a@2.0.0:") });
+    expect(replaced.updates).toMatchObject([{ to: "2.0.0", level: "major", tier: "A" }]);
+    expect(replaced.notes).toHaveLength(1);
+
+    // Two old copies: the new one can belong to either.
+    const unclear = parse({
+      message: text,
+      diff: lock("-  a@1.0.0:", "-  a@1.9.0:", "+  a@2.0.0:"),
+    });
+    expect(unclear.updates).toMatchObject([{ to: "1.0.1", tier: "C" }]);
+  });
+
+  test.each([
+    ["package.json", manifest("package.json", '"a": "^1.0.0"', '"a": "^1.0.3"')],
+    [
+      "the lockfile",
+      "--- a/pnpm-lock.yaml\n+++ b/pnpm-lock.yaml\n@@ -1 +1 @@ packages:\n-  a@1.0.0:\n+  a@1.0.3:\n",
+    ],
+  ])("the only version in %s wins over two others in the message", (_case, diff) => {
+    const text = message("Updates `a` from 1.0.0 to 1.0.2", [entry("a", "1.0.1")]);
+    const { updates, notes } = parse({ message: text, diff });
+    expect(updates).toMatchObject([{ from: "1.0.0", to: "1.0.3" }]);
+    expect(notes).toEqual([
+      "The commit message gives `a` as `1.0.1` and `1.0.2`, but the diff sets `1.0.3`.",
+    ]);
+  });
+
+  test("a range that fits both versions in the message does not settle it", () => {
+    const text = message("Updates `a` from 1.0.0 to 2.0.2", [entry("a", "2.0.1")]);
+    const diff = manifest("package.json", '"a": "^1"', '"a": "^2"');
+    const { updates, notes } = parse({ message: text, diff });
+    expect(updates).toMatchObject([{ to: "2.0.2" }]);
+    expect(notes).toEqual([expect.stringContaining("the diff does not confirm it")]);
+  });
+
   // The message of https://github.com/beschetnova/mesto_social-network/pull/1, shortened.
   describe("a removed package", () => {
     const text = message("Removes `gone`\n\nUpdates `a` from 5.0.4 to 6.4.1", [

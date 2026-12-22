@@ -559,6 +559,20 @@ describe("the updates in the report", () => {
     expect(result.outputs).toEqual({ readiness: "", reviewed: "false", "skipped-reason": "" });
   });
 
+  test("a new commit that arrives while the facts are read stops the review", async () => {
+    const answers = [
+      passing.pull,
+      { ...passing.pull, head: { ...passing.pull.head, sha: OLD_SHA } },
+    ];
+    const changing = routes();
+    Object.defineProperty(changing, "/pulls/1457", { get: () => answers.shift() });
+    const result = await runAction({ ...manual, routes: changing });
+    expect(result.exitCode).toBe(0);
+    expect(result.outputs).toEqual(skipped("stale-event"));
+    expect(result.summary).not.toContain("### Updates");
+    expect(answers).toEqual([]);
+  });
+
   test("only a commit by Dependabot is read", async () => {
     const message = passing.commits[0]!.commit.message.replaceAll("devalue", "forged");
     const forged = { author: { login: "octocat", type: "User" }, commit: { message } };

@@ -141,3 +141,12 @@ test("a removed package", () => {
     "| `gone` | `1.0.0` | none | removed | indirect | C |",
   );
 });
+
+test("a binary lockfile is named", async () => {
+  const { pull, commits } = recordedPull("actions-update");
+  const diff = "Binary files a/bun.lockb and b/bun.lockb differ\n";
+  const { notes } = await gatherFacts(github(commits, diff), pull);
+  expect(notes).toEqual([
+    "The changes in `bun.lockb` are not listed: only pnpm lockfiles are read.",
+  ]);
+});

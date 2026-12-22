@@ -21,9 +21,14 @@ Feature: Say in plain code what a Dependabot pull request changes
     And a note for the could-not-verify section says that the block lists 2.12.5
 
   @test
-  Scenario: The two versions in the message differ and the diff shows neither
+  Scenario: The two versions in the message differ and the diff shows none
     When the updates are parsed
     Then the version in the "Updates" sentence is used, and a note names both
+
+  @test
+  Scenario: The two versions in the message differ and the diff shows a third one
+    When the updates are parsed
+    Then the version in the diff is used, and a note names all three
 
   @test
   Scenario: One package is updated in several folders
@@ -125,6 +130,11 @@ Feature: Say in plain code what a Dependabot pull request changes
   Scenario: The commits or the diff cannot be read for another reason
     When the review runs
     Then the run exits 1 and "reviewed" is "false"
+
+  @test
+  Scenario: A new commit arrives while the commits and the diff are read
+    When the review runs
+    Then the run exits 0 with skipped-reason "stale-event", and no updates are listed
 
   @test
   Scenario: A person pushed a commit to Dependabot's branch

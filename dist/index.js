@@ -189,7 +189,10 @@ function nameList(checks) {
 }
 // src/core/diff.ts
 const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
-/** Reads a unified diff as Git writes it. A file without a text change is left out. */
+/**
+* Reads a unified diff as Git writes it. A binary file has no hunks, and a file that is only moved
+* or gets another mode is left out.
+*/
 function parseDiff(diff) {
 	const files = [];
 	let oldPath = "";
@@ -202,11 +205,15 @@ function parseDiff(diff) {
 			oldLines -= line.startsWith("+") ? 0 : 1;
 			newLines -= line.startsWith("-") ? 0 : 1;
 		}
-	} else if (line.startsWith("--- ")) oldPath = line.slice(6);
-	else if (line.startsWith("+++ ")) {
-		const deleted = line === "+++ /dev/null";
+	} else if (line.startsWith("--- ")) oldPath = filePath(line.slice(4));
+	else if (line.startsWith("+++ ")) files.push({
+		path: filePath(line.slice(4)) || oldPath,
+		hunks: []
+	});
+	else if (line.startsWith("Binary files ")) {
+		const [, from = "", to = ""] = /^Binary files (.+) and (.+) differ$/.exec(line) ?? [];
 		files.push({
-			path: deleted ? oldPath : line.slice(6),
+			path: filePath(to) || filePath(from),
 			hunks: []
 		});
 	} else {
@@ -222,6 +229,30 @@ function parseDiff(diff) {
 		}
 	}
 	return files;
+}
+/**
+* Reads the path from a file header, without its `a/` or `b/`. Git puts a tab after a path that has
+* a space, and writes a path with special characters in quotes, with escapes as in C. The result is
+* empty for `/dev/null`, the missing side of a new or deleted file.
+*/
+function filePath(header) {
+	const name = header.replace(/\t$/, "");
+	if (name === "/dev/null") return "";
+	return (name.startsWith("\"") ? unquote(name.slice(1, -1)) : name).slice(2);
+}
+const ESCAPES = {
+	a: "\x07",
+	b: "\b",
+	f: "\f",
+	n: "\n",
+	r: "\r",
+	t: "	",
+	v: "\v"
+};
+/** An octal escape stands for one byte of UTF-8, so the bytes are decoded together. */
+function unquote(quoted) {
+	const bytes = [...quoted.matchAll(/\\([0-7]{3})|\\(.)|[^\\]+/g)].map(([text, octal, letter]) => octal ? Buffer.from([Number.parseInt(octal, 8)]) : Buffer.from(letter ? ESCAPES[letter] ?? letter : text));
+	return Buffer.concat(bytes).toString("utf8");
 }
 // src/core/semver.ts
 const VERSION = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[\w.-]+)?(?:\+[\w.-]+)?$/;
@@ -242,10 +273,21 @@ function semverLevel(from, to) {
 }
 // src/core/lockfile.ts
 const PACKAGE_KEY = /^([-+]) {2}'?\/?((?:@[^@'\s/]+\/)?[^@'\s/]+)@([^('\s]+)(?:\(.*\))?'?:$/;
-/** Reads every pnpm lockfile in a diff. The versions are copied from the `-` and `+` lines. */
+/**
+* Reads every pnpm lockfile in a diff. The versions are copied from the `-` and `+` lines, and a
+* package that several lockfiles change has one entry.
+*/
 function lockfileChanges(files) {
+	const lockfiles = files.filter(({ path }) => /(^|\/)pnpm-lock\.yaml$/.test(path));
+	return [...Map.groupBy(lockfiles.flatMap(changesInFile), ({ name }) => name)].map(([name, changes]) => ({
+		name,
+		removed: [...new Set(changes.flatMap(({ removed }) => removed))],
+		added: [...new Set(changes.flatMap(({ added }) => added))]
+	})).toSorted(byName);
+}
+function changesInFile({ hunks }) {
 	const packages = /* @__PURE__ */ new Map();
-	for (const file of files.filter(({ path }) => /(^|\/)pnpm-lock\.yaml$/.test(path))) for (const { heading, lines } of file.hunks) {
+	for (const { heading, lines } of hunks) {
 		let section = heading;
 		for (const line of lines) {
 			section = /^[-+ ]([a-zA-Z]+:)/.exec(line)?.[1] ?? section;
@@ -264,7 +306,7 @@ function lockfileChanges(files) {
 		name,
 		removed: [...removed.difference(added)],
 		added: [...added.difference(removed)]
-	})).filter(hasVersions).toSorted(byName);
+	})).filter(hasVersions);
 }
 /** Leaves out the versions of the updates that the pull request names. */
 function lockfileOnlyChanges(changes, updates) {
@@ -348,7 +390,10 @@ function parseUpdates({ message, body, files }) {
 			}];
 		}
 		return matchVersions(listed, describedVersions(message, name, entries.length === 1)).map(({ entry, told }) => {
-			const added = versionsAddedByDiff(files, name, told?.to || entry.version);
+			const added = versionsAddedByDiff(files, name, {
+				from: told?.from ?? "",
+				to: told?.to || entry.version
+			});
 			const { to, note } = told?.isRange ? { to: told.to } : decideNewVersion(entry, told?.to, added, listed.length === 1);
 			if (note) notes.add(note);
 			const from = told?.from ?? "";
@@ -464,9 +509,9 @@ function decideNewVersion({ name, version: listed }, told, added, onlyEntry) {
 	const agree = !told || !listed || told === listed || isShortHashOf(told, listed);
 	const stated = told || listed;
 	const [inDiff, ...others] = [...added];
-	const isConfirmed = added.has(stated) || [...added].some((part) => stated.startsWith(`${part}.`));
+	const confirms = (version) => added.has(version) || [...added].some((part) => version.startsWith(`${part}.`));
 	if (agree) {
-		if (!inDiff || isConfirmed || !onlyEntry) return { to: stated };
+		if (!inDiff || confirms(stated) || !onlyEntry) return { to: stated };
 		return {
 			to: others.length === 0 ? inDiff : stated,
 			note: `The commit message lists ${codeSpan(name)} as ${codeSpan(stated)}, but the diff sets ${[...added].map(codeSpan).join(" and ")}.`
@@ -480,6 +525,10 @@ function decideNewVersion({ name, version: listed }, told, added, onlyEntry) {
 		to: told,
 		note: `The commit message lists ${codeSpan(name)} as ${codeSpan(listed)}, but the diff sets ${codeSpan(told)}.`
 	};
+	if (inDiff && others.length === 0 && onlyEntry && !confirms(told) && !confirms(listed)) return {
+		to: inDiff,
+		note: `The commit message gives ${codeSpan(name)} as ${codeSpan(listed)} and ${codeSpan(told)}, but the diff sets ${codeSpan(inDiff)}.`
+	};
 	return {
 		to: told,
 		note: `The commit message gives two new versions of ${codeSpan(name)}, ${codeSpan(listed)} and ${codeSpan(told)}. The second one is shown, and the diff does not confirm it.`
@@ -488,11 +537,14 @@ function decideNewVersion({ name, version: listed }, told, added, onlyEntry) {
 const isShortHashOf = (short, hash) => /^[0-9a-f]{40,}$/i.test(hash) && short.length >= 7 && hash.startsWith(short);
 /**
 * The lockfile holds the version that is installed, so it goes before the manifests. A version with
-* another major number is another copy of the package, which some other dependency needs.
+* another major number than the message gives is another copy of the package, which some other
+* dependency needs, unless the only version that the lockfile removes is the old one.
 */
-function versionsAddedByDiff(files, name, stated) {
-	const locked = lockfileChanges(files).find((change) => change.name === name)?.added.filter((version) => semverLevel(stated, version) !== "major");
-	if (locked?.length) return new Set(locked);
+function versionsAddedByDiff(files, name, { from, to }) {
+	const { removed: replaced = [], added: installed = [] } = lockfileChanges(files).find((change) => change.name === name) ?? {};
+	const replacesOld = replaced.length === 1 && replaced[0] === from;
+	const locked = installed.filter((version) => replacesOld || semverLevel(to, version) !== "major");
+	if (locked.length > 0) return new Set(locked);
 	const removed = /* @__PURE__ */ new Set();
 	const added = /* @__PURE__ */ new Set();
 	for (const { path, hunks } of files) {
@@ -897,6 +949,7 @@ async function review({ env, fetch }) {
 		if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) return skip("checks-pending");
 		if (isAlreadyReviewed(await github.comments(number), head.sha, checks)) return skip("already-reviewed");
 		const facts = await gatherFacts(github, pull);
+		if ((await github.pullRequest(number)).head.sha !== head.sha) return skip("stale-event");
 		const result = readiness(checks);
 		outputs.readiness = result.value;
 		outputs.reviewed = "true";
@@ -920,7 +973,7 @@ const skipText = {
 	"unsupported-event": "this event does not start a review",
 	"not-reviewable": "no Dependabot pull request from this repository matches the event",
 	"not-open": "the pull request is closed",
-	"stale-event": "the event is for an older commit than the pull request's head",
+	"stale-event": "the pull request has a newer commit than the one that this run is for",
 	"checks-pending": "at least one check has not finished",
 	"already-reviewed": "this commit was already reviewed with the same check results"
 };
