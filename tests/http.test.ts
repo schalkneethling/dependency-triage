@@ -179,7 +179,7 @@ describe("the allowlist", () => {
 
 describe("a download that GitHub sends elsewhere", () => {
   const LOG = "https://productionresultssa0.blob.core.windows.net/x?sig=SECRET";
-  const isLogHost = (host: string) => host.endsWith("sa0.blob.core.windows.net");
+  const isLogHost = (host: string) => host === "productionresultssa0.blob.core.windows.net";
   const redirect = (location?: string) => status(302, location ? { location } : {});
   const download = (fetch: typeof globalThis.fetch) =>
     settle(

@@ -55,7 +55,7 @@ function splitCode(text) {
 const TARGET = String.raw`(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\])`;
 const IMAGE = new RegExp(String.raw`!\[(?:[^[\]]|\[[^[\]]*\])*\]${TARGET}?`, "g");
 const LINK = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
-const TAG = /(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
+const HTML = /<!--[\s\S]*?--!?>|(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
 const ENTITIES = {
 	lt: "<",
 	gt: ">",
@@ -64,7 +64,17 @@ const ENTITIES = {
 	amp: "&"
 };
 function plainWords(text) {
-	return text.replace(IMAGE, "").replace(LINK, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1").replace(/<!--.*?-->/g, "").replace(TAG, "").replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name) => ENTITIES[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
+	return withoutHtml(text.replace(IMAGE, "").replace(LINK, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name) => ENTITIES[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
+}
+/** Repeats, because what is left of `<<b>img src=x>` is a tag again. */
+function withoutHtml(text) {
+	let result = text;
+	let previous;
+	do {
+		previous = result;
+		result = result.replace(HTML, "");
+	} while (result !== previous);
+	return result;
 }
 const PLAIN = /^[\p{L}\p{M}\p{N}\p{Extended_Pictographic}.,;:!?'"’‘“”()%+=/…–—-]+$/u;
 const ACTIVE = /www\.|[0-9a-f]{7}|gh-\d|cve-\d|ghsa-|\/.*\/|:[^:]+:/i;

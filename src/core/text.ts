@@ -69,20 +69,32 @@ function splitCode(text: string): { text: string; isCode: boolean }[] {
 const TARGET = String.raw`(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\])`;
 const IMAGE = new RegExp(String.raw`!\[(?:[^[\]]|\[[^[\]]*\])*\]${TARGET}?`, "g");
 const LINK = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
-// After a letter, only what cannot be a type such as `Promise<string>` counts as an HTML tag.
-const TAG = /(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
+// A comment, or a tag. After a letter, only what cannot be a type such as `Promise<string>` counts.
+const HTML =
+  /<!--[\s\S]*?--!?>|(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
 const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" };
 
 function plainWords(text: string): string {
-  return text
-    .replace(IMAGE, "")
-    .replace(LINK, "$1")
-    .replace(/<(https?:[^<>\s]+)>/gi, "$1")
-    .replace(/<!--.*?-->/g, "")
-    .replace(TAG, "")
+  return withoutHtml(
+    text
+      .replace(IMAGE, "")
+      .replace(LINK, "$1")
+      .replace(/<(https?:[^<>\s]+)>/gi, "$1"),
+  )
     .replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name: string) => ENTITIES[name]!)
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/[^ ]+/g, safeWord);
+}
+
+/** Repeats, because what is left of `<<b>img src=x>` is a tag again. */
+function withoutHtml(text: string): string {
+  let result = text;
+  let previous;
+  do {
+    previous = result;
+    result = result.replace(HTML, "");
+  } while (result !== previous);
+  return result;
 }
 
 // Letters, digits, and punctuation without a meaning in GitHub's Markdown.

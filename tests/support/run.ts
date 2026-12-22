@@ -15,10 +15,11 @@ type Answer = { status?: number; body?: unknown; raw?: string; link?: string };
 function githubStub(routes: Record<string, unknown>) {
   const requests: string[] = [];
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
-    const path = new Request(input).url.replace(API, "");
+    const url = new URL(new Request(input).url);
+    const path = url.href.replace(API, "");
     requests.push(path);
-    if (path.startsWith(LOG_HOST)) {
-      const log = routes[path.slice(LOG_HOST.length)];
+    if (url.origin === LOG_HOST) {
+      const log = routes[url.pathname];
       const isAnonymous = !new Headers(init?.headers).has("authorization");
       return new Response(isAnonymous ? (log as string) : "", { status: isAnonymous ? 200 : 400 });
     }
