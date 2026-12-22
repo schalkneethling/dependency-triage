@@ -50,7 +50,18 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { basename, extname, join, matchesGlob, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -136,7 +147,7 @@ type Frame =
 
 // A number such as 1.5, or a run of characters that are neither spaces nor ASCII punctuation
 // other than $ and _.
-const WORD = /\d[\w.]*|[^\s!-#%-/:-@[-^`{-~]+/y;
+const WORD = /\d[\w.]*|[^\s!"#%&'()*+,\-./:;<=>?@[\\\]^`{|}~]+/y;
 const PUNCTUATION = /\.\.\.|\?\.|=>|<<|\+\+|--|[^]/y;
 const LINE = /[^\n\r\u2028\u2029]*/y;
 // In a file that can hold JSX, <T,> and <T extends a> are type parameters.
@@ -727,14 +738,15 @@ function commentSpans(source: string, extension: string): { start: number; end: 
 
 /**
  * Removes // and block comments, and leaves a space in their place so that the words around
- * one stay apart. Newlines inside block comments are kept so line counts do not change.
+ * one stay apart. Line endings inside block comments are kept, because they count as lines and
+ * can end a statement.
  */
 export function stripComments(source: string, jsx = true) {
   let output = "";
   let index = 0;
   for (const { kind, value, start, end } of lexScript(source, jsx)) {
     if (kind !== "comment") continue;
-    output += `${source.slice(index, start)} ${value.replace(/[^\n]/g, "")}`;
+    output += `${source.slice(index, start)} ${value.replace(/[^\n\r\u2028\u2029]/g, "")}`;
     index = end;
   }
   return output + source.slice(index);
@@ -890,7 +902,7 @@ export function parseStyleReferences(source: string, lineComments = true) {
  */
 export function toPackageName(specifier: string) {
   // A remote URL can hold node_modules/ in its path, but it loads nothing from the project.
-  if (/^(?:data:|(?:(?!file:)[a-z][a-z0-9+.-]*:)?\/\/)/i.test(specifier)) return null;
+  if (/^(?:blob:|data:|(?:(?!file:)[a-z][a-z0-9+.-]*:)?\/\/)/i.test(specifier)) return null;
 
   // A path into node_modules, a Sass pkg: URL, and a bundler query such as ?raw name a package.
   const path = specifier
@@ -1100,17 +1112,31 @@ function listFiles(root: string) {
 
 type SkippedFile = { file: string; size: number; reason: string };
 
+/** Reads a file. The text is null when the file is over the size limit. */
+function readRegularFile(path: string) {
+  // Everything uses one descriptor, so the file that is checked is the file that is read.
+  // Without O_NONBLOCK, opening a named pipe would wait for a program that writes to it.
+  const descriptor = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const file = fstatSync(descriptor);
+    if (!file.isFile()) throw new Error(`Not a regular file: ${path}`);
+    const text = file.size <= MAX_FILE_BYTES ? readFileSync(descriptor, "utf8") : null;
+    return { size: file.size, text };
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 /** Returns the text of a file, or adds the file to skippedFiles and returns null. */
 function readText(root: string, file: string, skippedFiles: SkippedFile[]) {
-  const full = join(root, file);
   let size = 0;
   let reason = `over the ${MAX_FILE_BYTES}-byte limit`;
   try {
-    size = statSync(full).size;
-    if (size <= MAX_FILE_BYTES) {
-      const text = readFileSync(full, "utf8");
+    const content = readRegularFile(join(root, file));
+    size = content.size;
+    if (content.text !== null) {
       // The byte order mark of UTF-16 is not valid UTF-8, so each byte becomes this character.
-      if (!text.startsWith("\uFFFD\uFFFD")) return text;
+      if (!content.text.startsWith("\uFFFD\uFFFD")) return content.text;
       reason = "not UTF-8 text";
     }
   } catch {
@@ -1176,14 +1202,10 @@ function readWorkspaceNames(manifests: ReturnType<typeof readManifests>) {
 /** Reads the commands an installed package provides. The names are null when it is not installed. */
 function readBins(root: string, packageName: string): { source: string; names: string[] | null } {
   const source = `node_modules/${packageName}/package.json`;
-  const path = join(root, source);
+  // The names come from the project, so ../a must not leave node_modules.
+  if (toPackageName(packageName) !== packageName) return { source, names: null };
   try {
-    // The names come from the project, so ../a must not leave node_modules, and a link to a
-    // device must not be read.
-    const file = statSync(path);
-    const isReadable = file.isFile() && file.size <= MAX_FILE_BYTES;
-    if (toPackageName(packageName) !== packageName || !isReadable) return { source, names: null };
-    const { bin } = JSON.parse(readFileSync(path, "utf8"));
+    const { bin } = JSON.parse(readRegularFile(join(root, source)).text ?? "");
     if (typeof bin === "string") return { source, names: [packageName.replace(/^@[^/]+\//, "")] };
     return { source, names: Object.keys(bin ?? {}) };
   } catch {

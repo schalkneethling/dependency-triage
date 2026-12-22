@@ -802,8 +802,12 @@ describe("a / starts a regular expression", () => {
   }
 
   it("but not after a value on the line after break", () => {
-    const source = `for (;;) { break\na / require("react") / b; }`;
-    assert.deepEqual(reactFiles("a.js", source), ["a.js"]);
+    for (const newline of ["\n", "\r", "\r\n", "\u2028", "\u2029"]) {
+      for (const space of [newline, `/*${newline}*/`]) {
+        const source = `for (;;) { break ${space} a / require("react") / b; }`;
+        assert.deepEqual(reactFiles("a.js", source), ["a.js"], JSON.stringify(source));
+      }
+    }
   });
 
   it("after a ! that starts a line or belongs to an operator", () => {
@@ -893,6 +897,8 @@ describe("URLs that contain node_modules", () => {
       "HTTP://a.test/node_modules/react",
       "//a.test/node_modules/react",
       `data:text/css,@import "/node_modules/react"`,
+      "blob:https://a.test/node_modules/react/index.js",
+      "blob:null/node_modules/react",
     ]) {
       assert.equal(toPackageName(url), null, url);
     }
@@ -904,6 +910,7 @@ describe("URLs that contain node_modules", () => {
       "/node_modules/react",
       "../node_modules/react/index.js",
       "C:/a/node_modules/react",
+      "url:../node_modules/react/a.png",
       "pkg:react",
     ]) {
       assert.equal(toPackageName(path), "react", path);
@@ -1649,10 +1656,12 @@ describe("the source of bin names", () => {
     withProject({ "b/package.json": bin, "node_modules/c/package.json": padded }, (root) => {
       mkdirSync(join(root, "node_modules/d"));
       symlinkSync("/dev/zero", join(root, "node_modules/d/package.json"));
-      const { packages } = buildMap({ root, packages: ["../b", "c", "d"] });
+      mkdirSync(join(root, "node_modules/e"));
+      execFileSync("mkfifo", [join(root, "node_modules/e/package.json")]);
+      const { packages } = buildMap({ root, packages: ["../b", "c", "d", "e"] });
       assert.deepEqual(
         packages.map(({ bins }) => bins?.names),
-        [null, null, null],
+        [null, null, null, null],
       );
     });
   }, 10_000);
