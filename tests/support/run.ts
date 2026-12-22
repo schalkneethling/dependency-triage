@@ -18,7 +18,8 @@ function githubStub(routes: Record<string, unknown>) {
     if (new Headers(init?.headers).get("authorization") !== "Bearer test-token") {
       return new Response("", { status: 401 });
     }
-    const route = path.replace(`/repos/${REPO}`, "");
+    const isDiff = new Headers(init?.headers).get("accept") === "application/vnd.github.diff";
+    const route = `${path.replace(`/repos/${REPO}`, "")}${isDiff ? " as a diff" : ""}`;
     if (!Object.hasOwn(routes, route)) {
       return new Response("", { status: 404 });
     }

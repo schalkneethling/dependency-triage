@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { checksDigest, toChecks } from "../src/core/checks.ts";
-import { recordedCase } from "./support/recorded.ts";
+import { recordedCase, recordedPull } from "./support/recorded.ts";
 import { Reply, REPO, runAction } from "./support/run.ts";
 
 const passing = recordedCase("passing-checks");
@@ -12,11 +12,13 @@ type Overrides = {
   checkRuns?: unknown;
   statuses?: unknown;
   comments?: unknown;
+  commits?: unknown;
+  diff?: unknown;
   extra?: Record<string, unknown>;
 };
 
 /** The API of a repository whose pull request #1457 is the recorded passing case. */
-function routes({ pull, checkRuns, statuses, comments, extra }: Overrides = {}) {
+function routes({ pull, checkRuns, statuses, comments, commits, diff, extra }: Overrides = {}) {
   const current = { ...passing.pull, ...pull };
   return {
     "/pulls/1457": current,
@@ -27,6 +29,8 @@ function routes({ pull, checkRuns, statuses, comments, extra }: Overrides = {}) 
       statuses: passing.statuses,
     },
     "/issues/1457/comments?per_page=100": comments ?? [],
+    "/pulls/1457/commits?per_page=100": commits ?? passing.commits,
+    "/pulls/1457 as a diff": diff ?? new Reply({ raw: passing.diff }),
     ...extra,
   };
 }
@@ -504,5 +508,65 @@ describe("what the run reports", () => {
     expect(result.exitCode).toBe(1);
     expect(result.summary).toContain("not valid JSON");
     expect(result.summary).not.toContain("html");
+  });
+});
+
+describe("the updates in the report", () => {
+  const grouped = recordedPull("grouped-update");
+
+  test("the recorded pull request lists its update and the other lockfile changes", async () => {
+    const { summary } = await runAction({ ...workflowRun(SHA), routes: routes() });
+    expect(summary).toContain("### Updates (npm)\n\n| Package | From | To | Level | Type | Tier |");
+    expect(summary).toContain("| `devalue` | `5.9.0` | `5.9.3` | patch | development | B |");
+    expect(summary).toContain("### Lockfile changes the pull request does not name");
+    expect(summary).toContain("- `postcss`: `8.5.28` to `8.5.31`\n");
+    expect(summary).toContain("- `@rolldown/binding-*` (15 packages): `1.2.7` to `1.2.14`\n");
+    expect(summary).toContain("- `shiki`: added `4.5.0`\n");
+    expect(summary).not.toContain("### Could not verify");
+  });
+
+  test("a disagreement between the commit message and the diff is reported", async () => {
+    const { summary } = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({
+        commits: grouped.commits,
+        diff: new Reply({ raw: grouped.diff }),
+      }),
+    });
+    expect(summary).toContain("| `@tauri-apps/cli` | `2.12.4` | `2.12.6` | patch |");
+    expect(summary).toContain(
+      "### Could not verify\n\n- The commit message lists `@tauri-apps/cli` as `2.12.5`, but the diff sets `2.12.6`.",
+    );
+  });
+
+  test("a diff that is too large leaves the commit message as the only source", async () => {
+    const { summary, outputs } = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({ diff: new Reply({ status: 406 }) }),
+    });
+    expect(outputs.reviewed).toBe("true");
+    expect(summary).toContain("| `devalue` | `5.9.0` | `5.9.3` |");
+    expect(summary).not.toContain("### Lockfile changes");
+    expect(summary).toContain("- The diff is too large for GitHub to send");
+  });
+
+  test.each(["commits", "diff"])("%s that cannot be read fail the run", async (part) => {
+    const result = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({ [part]: new Reply({ status: 403 }) }),
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.outputs).toEqual({ readiness: "", reviewed: "false", "skipped-reason": "" });
+  });
+
+  test("only a commit by Dependabot is read", async () => {
+    const message = passing.commits[0]!.commit.message.replaceAll("devalue", "forged");
+    const forged = { author: { login: "octocat", type: "User" }, commit: { message } };
+    const { summary } = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({ commits: [...passing.commits, forged, { ...forged, author: null }] }),
+    });
+    expect(summary).toContain("`devalue`");
+    expect(summary).not.toContain("forged");
   });
 });

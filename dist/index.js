@@ -187,6 +187,429 @@ function nameList(checks) {
 	const rest = checks.length - names.length;
 	return rest > 0 ? `${names.join(", ")}, and ${rest} more` : names.join(", ");
 }
+// src/core/diff.ts
+const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
+/** Reads a unified diff as Git writes it. A file without a text change is left out. */
+function parseDiff(diff) {
+	const files = [];
+	let oldPath = "";
+	let hunk;
+	let oldLines = 0;
+	let newLines = 0;
+	for (const line of diff.split("\n")) if (hunk && (oldLines > 0 || newLines > 0)) {
+		if (!line.startsWith("\\")) {
+			hunk.lines.push(line);
+			oldLines -= line.startsWith("+") ? 0 : 1;
+			newLines -= line.startsWith("-") ? 0 : 1;
+		}
+	} else if (line.startsWith("--- ")) oldPath = line.slice(6);
+	else if (line.startsWith("+++ ")) {
+		const deleted = line === "+++ /dev/null";
+		files.push({
+			path: deleted ? oldPath : line.slice(6),
+			hunks: []
+		});
+	} else {
+		const match = HUNK.exec(line);
+		if (match) {
+			oldLines = Number(match[1] ?? 1);
+			newLines = Number(match[2] ?? 1);
+			hunk = {
+				heading: match[3] ?? "",
+				lines: []
+			};
+			files.at(-1)?.hunks.push(hunk);
+		}
+	}
+	return files;
+}
+// src/core/semver.ts
+const VERSION = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[\w.-]+)?(?:\+[\w.-]+)?$/;
+/**
+* Names the first part that differs between two versions. A part that only one of them has counts
+* as different, so `4` to `4.1` is `minor`. Equal or unreadable versions give `unknown`.
+*/
+function semverLevel(from, to) {
+	const old = VERSION.exec(from);
+	const next = VERSION.exec(to);
+	if (!old || !next) return "unknown";
+	return [
+		"major",
+		"minor",
+		"patch",
+		"prerelease"
+	].find((_part, index) => old[index + 1] !== next[index + 1]) ?? "unknown";
+}
+// src/core/lockfile.ts
+const PACKAGE_KEY = /^([-+]) {2}'?\/?((?:@[^@'\s/]+\/)?[^@'\s/]+)@([^('\s]+)(?:\(.*\))?'?:$/;
+/** Reads every pnpm lockfile in a diff. The versions are copied from the `-` and `+` lines. */
+function lockfileChanges(files) {
+	const packages = /* @__PURE__ */ new Map();
+	for (const file of files.filter(({ path }) => /(^|\/)pnpm-lock\.yaml$/.test(path))) for (const { heading, lines } of file.hunks) {
+		let section = heading;
+		for (const line of lines) {
+			section = /^[-+ ]([a-zA-Z]+:)/.exec(line)?.[1] ?? section;
+			const [, sign, name, version] = PACKAGE_KEY.exec(line) ?? [];
+			if (section === "packages:" && name && version) {
+				const change = packages.get(name) ?? {
+					removed: /* @__PURE__ */ new Set(),
+					added: /* @__PURE__ */ new Set()
+				};
+				packages.set(name, change);
+				change[sign === "-" ? "removed" : "added"].add(version);
+			}
+		}
+	}
+	return [...packages].map(([name, { removed, added }]) => ({
+		name,
+		removed: [...removed.difference(added)],
+		added: [...added.difference(removed)]
+	})).filter(hasVersions).toSorted(byName);
+}
+/** Leaves out the versions of the updates that the pull request names. */
+function lockfileOnlyChanges(changes, updates) {
+	return changes.map(({ name, removed, added }) => {
+		const named = updates.filter((update) => update.name === name);
+		return {
+			name,
+			removed: removed.filter((version) => !named.some(({ from }) => from === version)),
+			added: added.filter((version) => !named.some(({ to }) => to === version))
+		};
+	}).filter(hasVersions);
+}
+/**
+* Puts packages with the same change and the same scope, or the same first word, on one line, such
+* as `@rolldown/binding-*`. A major bump always gets its own line.
+*/
+function groupFamilies(changes) {
+	return [...Map.groupBy(changes, ({ name, removed, added }) => {
+		const major = removed.length > 0 && added.some((to) => semverLevel(removed[0], to) === "major");
+		const family = /^@[^/]+\/|^[^-]+-/.exec(name)?.[0];
+		return JSON.stringify(major || !family ? [name] : [
+			family,
+			removed,
+			added
+		]);
+	}).values()].map((group) => ({
+		label: group.length > 1 ? `${commonPrefix(group.map(({ name }) => name))}*` : group[0].name,
+		count: group.length,
+		removed: group[0].removed,
+		added: group[0].added
+	}));
+}
+/** The start that all names share, up to the last `/` or `-` in it. */
+function commonPrefix(names) {
+	const [first = "", ...others] = names;
+	let length = 0;
+	while (length < first.length && others.every((name) => name[length] === first[length])) length++;
+	return /^.*[/-]/.exec(first.slice(0, length))?.[0] ?? "";
+}
+const hasVersions = ({ removed, added }) => removed.length + added.length > 0;
+/** Compares character codes, so the order does not depend on the runner's locale. */
+const byName = (a, b) => a.name < b.name ? -1 : Number(a.name > b.name);
+// src/core/tiers.ts
+/** The rules of the `dependency-review` plugin. A type that is not known gets tier A. */
+function tier(update) {
+	if (update.level === "major" || update.security) return "A";
+	if (update.type === "indirect") return "C";
+	return update.type === "direct:development" ? "B" : "A";
+}
+// src/core/updates.ts
+/**
+* Lists the updates in Dependabot's commit message. When the message and the diff disagree about a
+* new version, the diff decides, and a note says so.
+*/
+function parseUpdates({ message, body, files }) {
+	const entries = parseBlock(message);
+	if (entries.length === 0) return {
+		updates: [],
+		notes: ["The commit message has no list of updated dependencies."]
+	};
+	const notes = /* @__PURE__ */ new Set();
+	const updates = [...Map.groupBy(entries, ({ name }) => name)].flatMap(([name, listed]) => {
+		const security = hasSecuritySentence(body, name, entries.length === 1);
+		if (listed.every(({ version }) => !version) && isRemoved(message, name)) {
+			const { type } = listed[0];
+			const locked = lockfileChanges(files).find((change) => change.name === name)?.removed ?? [];
+			const from = locked.length === 1 ? locked[0] : "";
+			const level = "removed";
+			return [{
+				name,
+				from,
+				to: "",
+				level,
+				type,
+				security,
+				tier: tier({
+					type,
+					level,
+					security
+				})
+			}];
+		}
+		return matchVersions(listed, describedVersions(message, name, entries.length === 1)).map(({ entry, told }) => {
+			const added = versionsAddedByDiff(files, name, told?.to || entry.version);
+			const { to, note } = told?.isRange ? { to: told.to } : decideNewVersion(entry, told?.to, added, listed.length === 1);
+			if (note) notes.add(note);
+			const from = told?.from ?? "";
+			const { type } = entry;
+			const compared = told?.isRange ? semverLevel(lastVersion(from), lastVersion(to)) : semverLevel(from, to);
+			const level = compared === "unknown" ? statedLevel(entry.updateType) : compared;
+			return {
+				name,
+				from,
+				to,
+				level,
+				type,
+				security,
+				tier: tier({
+					type,
+					level,
+					security
+				})
+			};
+		});
+	});
+	return {
+		updates: [...new Map(updates.map((update) => [JSON.stringify(update), update])).values()],
+		notes: [...notes]
+	};
+}
+/** Reads the package ecosystem from Dependabot's branch name. */
+function ecosystem(branch) {
+	const name = /^dependabot([/_-])(npm_and_yarn|github_actions|[a-z]+)\1/.exec(branch)?.[2] ?? /^[^/]+\/([a-z_]+)\/./.exec(branch)?.[1] ?? "unknown";
+	return {
+		npm_and_yarn: "npm",
+		github_actions: "github-actions"
+	}[name] ?? name;
+}
+/** Reads the `updated-dependencies` block, a list of flat entries in YAML. */
+function parseBlock(message) {
+	const block = /^---\nupdated-dependencies:\n([\s\S]*?)\n\.\.\.$/m.exec(message)?.[1] ?? "";
+	const entries = [];
+	for (const line of block.split("\n")) {
+		const [, dash, key, value] = /^(- | {2})([a-z-]+): (.*)$/.exec(line) ?? [];
+		if (dash === "- ") entries.push({});
+		const entry = entries.at(-1);
+		if (entry && key && value) entry[key] = value.replace(/^(["'])(.*)\1$/, "$2");
+	}
+	return entries.map((entry) => ({
+		name: entry["dependency-name"] ?? "",
+		version: clean(entry["dependency-version"] ?? ""),
+		type: entry["dependency-type"] ?? "",
+		updateType: entry["update-type"] ?? ""
+	}));
+}
+/**
+* Reads the versions of one package from the sentences: `Updates` in a message with several
+* updates, and otherwise `Bumps`, or the title of a change to a version range.
+*/
+function describedVersions(message, name, single) {
+	const updates = [...message.matchAll(/^Updates `(\S+)` (?:from (\S+) )?to (\S+)$/gm)].filter((match) => match[1] === name).map((match) => ({
+		from: clean(match[2] ?? ""),
+		to: clean(match[3])
+	}));
+	if (updates.length > 0 || !single) return updates;
+	const match = /^Bumps .*?(?: from (\S+))? to (\S+?)\.(?: .*)?$/m.exec(message);
+	return match ? [{
+		from: clean(match[1] ?? ""),
+		to: clean(match[2])
+	}] : requirement(message);
+}
+/** Reads the title `Update x requirement from <2 to <3 in /folder`. */
+function requirement(message) {
+	const title = message.slice(0, message.indexOf("\n"));
+	const start = title.lastIndexOf(" requirement ");
+	if (start === -1) return [];
+	const [range = ""] = title.slice(start + 13).split(" in /");
+	const [from, to] = range.startsWith("from ") ? range.slice(5).split(" to ") : ["", range.replace(/^to /, "")];
+	return from !== void 0 && to ? [{
+		from,
+		to,
+		isRange: true
+	}] : [];
+}
+/** The upper end of a range: `3` in `>=1.0,<3`. */
+const lastVersion = (range) => range.match(/\d[\w.+-]*/g)?.at(-1) ?? "";
+const isRemoved = (message, name) => message.split("\n").includes(`Removes \`${name}\``);
+/**
+* Pairs the block's entries for one package with its sentences. A pull request for several folders
+* repeats both, in different orders and numbers, so equal versions are paired first and the rest in
+* order.
+*/
+function matchVersions(listed, told) {
+	const left = [...new Map(told.map((versions) => [JSON.stringify(versions), versions])).values()];
+	const pairs = [];
+	const unmatched = [];
+	const unique = new Map(listed.map((entry) => [JSON.stringify(entry), entry])).values();
+	const isTold = ({ version }, { to }) => to === version || isShortHashOf(to, version);
+	for (const entry of unique) {
+		const same = left.filter((versions) => isTold(entry, versions));
+		pairs.push(...same.map((versions) => ({
+			entry,
+			told: versions
+		})));
+		if (same.length === 0) unmatched.push(entry);
+	}
+	const rest = left.filter((versions) => !pairs.some((pair) => pair.told === versions));
+	pairs.push(...unmatched.map((entry, index) => ({
+		entry,
+		told: rest[index]
+	})));
+	return pairs;
+}
+/** Leaves out the backticks around a commit hash and the `v` before a number. */
+const clean = (version) => version.replaceAll("`", "").replace(/^v(?=\d)/, "");
+function decideNewVersion({ name, version: listed }, told, added, onlyEntry) {
+	const agree = !told || !listed || told === listed || isShortHashOf(told, listed);
+	const stated = told || listed;
+	const [inDiff, ...others] = [...added];
+	const isConfirmed = added.has(stated) || [...added].some((part) => stated.startsWith(`${part}.`));
+	if (agree) {
+		if (!inDiff || isConfirmed || !onlyEntry) return { to: stated };
+		return {
+			to: others.length === 0 ? inDiff : stated,
+			note: `The commit message lists ${codeSpan(name)} as ${codeSpan(stated)}, but the diff sets ${[...added].map(codeSpan).join(" and ")}.`
+		};
+	}
+	if (added.has(listed) && !added.has(told)) return {
+		to: listed,
+		note: `The commit message describes ${codeSpan(name)} as ${codeSpan(told)}, but the diff sets ${codeSpan(listed)}.`
+	};
+	if (added.has(told)) return {
+		to: told,
+		note: `The commit message lists ${codeSpan(name)} as ${codeSpan(listed)}, but the diff sets ${codeSpan(told)}.`
+	};
+	return {
+		to: told,
+		note: `The commit message gives two new versions of ${codeSpan(name)}, ${codeSpan(listed)} and ${codeSpan(told)}. The second one is shown, and the diff does not confirm it.`
+	};
+}
+const isShortHashOf = (short, hash) => /^[0-9a-f]{40,}$/i.test(hash) && short.length >= 7 && hash.startsWith(short);
+/**
+* The lockfile holds the version that is installed, so it goes before the manifests. A version with
+* another major number is another copy of the package, which some other dependency needs.
+*/
+function versionsAddedByDiff(files, name, stated) {
+	const locked = lockfileChanges(files).find((change) => change.name === name)?.added.filter((version) => semverLevel(stated, version) !== "major");
+	if (locked?.length) return new Set(locked);
+	const removed = /* @__PURE__ */ new Set();
+	const added = /* @__PURE__ */ new Set();
+	for (const { path, hunks } of files) {
+		const read = /(^|\/)package\.json$/.test(path) ? manifestVersion : /\.ya?ml$/.test(path) ? actionVersion : void 0;
+		for (const line of read ? hunks.flatMap(({ lines }) => lines) : []) {
+			const version = /^[-+]/.test(line) && read?.(line.slice(1), name);
+			if (version) (line.startsWith("-") ? removed : added).add(version);
+		}
+	}
+	return added.difference(removed);
+}
+/** Reads `"name": "^1.2.3"`. A range that is not based on one version is left out. */
+function manifestVersion(line, name) {
+	const [, key, version] = /^\s*"([^"]+)":\s*"[~^=]?v?(\d[^\s|"]*)",?$/.exec(line) ?? [];
+	return key === name ? version : void 0;
+}
+/** Reads `uses: owner/repo/path@<ref> # v1.2.3`. A pinned commit has its version in the comment. */
+function actionVersion(line, name) {
+	const [, action, ref, comment] = /^\s*(?:- )?uses:\s*["']?([^\s"'@]+)@([^\s"'#]+)["']?(?:\s+#\s*(.*))?$/.exec(line) ?? [];
+	if (!action || !ref || action !== name && !action.startsWith(`${name}/`)) return;
+	const isHash = /^[0-9a-f]{40,}$/i.test(ref);
+	return /^(?:tag=)?v?(\d\S*)/.exec(comment ?? "")?.[1] ?? (isHash ? void 0 : /^v?(\d\S*)$/.exec(ref)?.[1]);
+}
+/**
+* Dependabot ends its own sentence with this flag. The rest of the body is release-note text, so
+* only lines in the exact form count. A copy in that text could only raise the tier.
+*/
+function hasSecuritySentence(body, name, single) {
+	return body.split("\n").some((line, index, lines) => {
+		if (!/\*\*This update includes (?:a security fix|security fixes)\.\*\*$/.test(line.trimEnd())) return false;
+		return line.startsWith(`Updates \`${name}\` `) || single && line.startsWith("Bumps ") || line.startsWith(" **") && lines[index - 1]?.trimEnd() === `Removes \`${name}\``;
+	});
+}
+function statedLevel(updateType = "") {
+	return /^version-update:semver-(major|minor|patch)$/.exec(updateType)?.[1] ?? "unknown";
+}
+// src/facts.ts
+/** Reads the commit message and the diff, and lists what they change. */
+async function gatherFacts(github, pull) {
+	const [commits, diff] = await Promise.all([github.commits(pull.number), github.diff(pull.number)]);
+	const message = commits.filter(({ author }) => author?.login === "dependabot[bot]" && author.type === "Bot").findLast(({ commit }) => commit.message.includes("\nupdated-dependencies:\n"))?.commit.message ?? "";
+	const files = parseDiff(diff ?? "");
+	const { updates, notes } = parseUpdates({
+		message,
+		body: pull.body ?? "",
+		files
+	});
+	return {
+		ecosystem: ecosystem(pull.head.ref),
+		updates,
+		lockfileOnly: groupFamilies(lockfileOnlyChanges(lockfileChanges(files), updates)),
+		notes: [
+			...notes,
+			...diff === null ? ["The diff is too large for GitHub to send, so the versions come from the commit message."] : [],
+			...unreadLockfiles(files)
+		]
+	};
+}
+function unreadLockfiles(files) {
+	const other = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$/;
+	const oldKey = /^[-+ ] {2}\/(?:@[^/\s]+\/)?[^/@\s]+\/\d/;
+	return files.flatMap(({ path, hunks }) => {
+		const notListed = `The changes in ${codeSpan(path)} are not listed:`;
+		if (other.test(path)) return [`${notListed} only pnpm lockfiles are read.`];
+		return /(^|\/)pnpm-lock\.yaml$/.test(path) && hunks.some(({ lines }) => lines.some((line) => oldKey.test(line))) ? [`${notListed} its lockfile version is older than 6.`] : [];
+	});
+}
+const LARGE_GROUP = 5;
+/** The Markdown sections of the report. A section without content is left out. */
+function updateSections({ ecosystem, updates, lockfileOnly, notes }) {
+	const isRoutine = ({ level, tier }) => updates.length >= LARGE_GROUP && level === "patch" && tier !== "A";
+	const routine = updates.filter(isRoutine);
+	const listed = updates.filter((update) => !isRoutine(update));
+	const table = [
+		"| Package | From | To | Level | Type | Tier |",
+		"| --- | --- | --- | --- | --- | --- |",
+		...listed.map(({ name, from, to, level, type, tier, security }) => {
+			const newVersion = level === "removed" ? "none" : tableCell(to || "unknown");
+			const cells = [
+				tableCell(name),
+				tableCell(from || "unknown"),
+				newVersion
+			];
+			const kind = security ? `${level}, security fix` : level;
+			return `| ${[
+				...cells,
+				kind,
+				types[type] ?? "unknown",
+				tier
+			].join(" | ")} |`;
+		})
+	].join("\n");
+	const routineLine = `Routine patch bumps (${routine.length}): ${routine.map(({ name, from, to }) => `${codeSpan(name)} ${versions([from], [to])}`).join(", ")}`;
+	const lockfileList = lockfileOnly.map(({ label, count, removed, added }) => {
+		const packages = count > 1 ? ` (${count} packages)` : "";
+		return `- ${codeSpan(label)}${packages}: ${versions(removed, added)}`;
+	});
+	return [
+		...updates.length > 0 ? [`### Updates (${ecosystem})`] : [],
+		...listed.length > 0 ? [table] : [],
+		...routine.length > 0 ? [routineLine] : [],
+		...lockfileList.length > 0 ? ["### Lockfile changes the pull request does not name", lockfileList.join("\n")] : [],
+		...notes.length > 0 ? ["### Could not verify", notes.map((note) => `- ${note}`).join("\n")] : []
+	];
+}
+const types = {
+	"direct:production": "production",
+	"direct:development": "development",
+	indirect: "indirect"
+};
+/** A pipe ends a table cell, even inside a code span. */
+const tableCell = (text) => codeSpan(text).replaceAll("|", "\\|");
+function versions(removed, added) {
+	const [from, to] = [removed, added].map((list) => list.map(codeSpan).join(" and "));
+	if (!from || !to) return from ? `removed ${from}` : `added ${to}`;
+	return `${from} to ${to}`;
+}
 // src/gate.ts
 /** Returns null for an event that does not start a review. */
 function readTrigger(event, payload, pullRequestInput) {
@@ -369,6 +792,20 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 		async pullRequest(number) {
 			return (await getJson(`${base}/pulls/${number}`)).data;
 		},
+		commits: (number) => getAll(`/pulls/${number}/commits`, (page) => page),
+		/** The unified diff, or null when it has more files or lines than GitHub sends. */
+		async diff(number) {
+			try {
+				const accept = "application/vnd.github.diff";
+				return (await http.get(`${base}/pulls/${number}`, {
+					...headers,
+					accept
+				})).body;
+			} catch (error) {
+				if (error instanceof HttpError && error.status === 406) return null;
+				throw error;
+			}
+		},
 		pullRequestsForCommit: (sha) => getAll(`/commits/${sha}/pulls`, (page) => page),
 		checkRuns: (sha) => getAll(`/commits/${sha}/check-runs`, (page) => page.check_runs),
 		workflowRuns: (sha) => getAll(`/actions/runs?head_sha=${sha}`, (page) => page.workflow_runs),
@@ -446,7 +883,8 @@ async function review({ env, fetch }) {
 		});
 		const found = await findPullRequest(github, trigger);
 		if ("skip" in found) return skip(found.skip);
-		const { number, head } = found.pull;
+		const { pull } = found;
+		const { number, head } = pull;
 		summary.push(`Pull request #${number} at commit \`${head.sha.slice(0, 7)}\`.`);
 		const { config, errors, warnings } = loadConfig(resolve(env.GITHUB_WORKSPACE ?? "", getInput(env, "config-path")));
 		for (const error of errors) fail("Configuration error", error);
@@ -458,10 +896,11 @@ async function review({ env, fetch }) {
 		}
 		if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) return skip("checks-pending");
 		if (isAlreadyReviewed(await github.comments(number), head.sha, checks)) return skip("already-reviewed");
+		const facts = await gatherFacts(github, pull);
 		const result = readiness(checks);
 		outputs.readiness = result.value;
 		outputs.reviewed = "true";
-		summary.push(readinessLine(result), ...checkLists(checks ?? []));
+		summary.push(readinessLine(result), ...checkLists(checks ?? []), ...updateSections(facts));
 	};
 	try {
 		await run();

@@ -11,6 +11,11 @@ interface RollupEntry {
   state?: string;
 }
 
+interface RecordedCommit {
+  messageHeadline: string;
+  messageBody: string;
+}
+
 // The folder that holds pr-view.json for each recorded case. failing-checks and unreadable-logs
 // use the shared recording unchanged.
 const folders = {
@@ -23,6 +28,16 @@ const folders = {
   "multiple-prs/1459": "multiple-prs/pr-1459",
 };
 
+/** A pull request recorded through the REST API: its fields, its commits, and its diff. */
+export function recordedPull(folder: "grouped-update" | "actions-update" | "indirect-update") {
+  const read = (file: string) => readFileSync(new URL(`${folder}/${file}`, root), "utf8");
+  return {
+    pull: JSON.parse(read("pull.json")),
+    commits: JSON.parse(read("commits.json")),
+    diff: read("pr.diff"),
+  };
+}
+
 /** One recorded case, converted from the GitHub CLI's shape to the REST API's. */
 export function recordedCase(name: keyof typeof folders) {
   const view = JSON.parse(readFileSync(new URL(`${folders[name]}/pr-view.json`, root), "utf8"));
@@ -32,10 +47,19 @@ export function recordedCase(name: keyof typeof folders) {
     pull: {
       number: view.number as number,
       state: (view.state as string).toLowerCase(),
+      body: view.body as string,
       user: { login: "dependabot[bot]", type: "Bot" }, // the CLI writes "app/dependabot"
-      head: { sha: view.commits.at(-1).oid as string, repo },
+      head: { ref: view.headRefName as string, sha: view.commits.at(-1).oid as string, repo },
       base: { repo },
     },
+    commits: (view.commits as RecordedCommit[]).map((commit) => ({
+      commit: { message: `${commit.messageHeadline}\n\n${commit.messageBody}` },
+      author: { login: "dependabot[bot]", type: "Bot" },
+    })),
+    diff: readFileSync(
+      new URL(`${name.startsWith("multiple") ? folders[name] : "shared"}/pr.diff`, root),
+      "utf8",
+    ),
     checkRuns: rollup
       .filter((entry) => entry.__typename === "CheckRun")
       .map((entry) => ({
