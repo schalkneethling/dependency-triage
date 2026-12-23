@@ -1118,10 +1118,18 @@ function readUses(line, name) {
 function actionVersion(line, name) {
 	const uses = readUses(line, name);
 	if (!uses) return;
-	const { ref, comment } = uses;
-	const isHash = /^[0-9a-f]{40,}$/i.test(ref);
-	return /^(?:tag=)?v?(\d\S*)/.exec(comment)?.[1] ?? (isHash ? void 0 : /^v?(\d\S*)$/.exec(ref)?.[1]);
+	return versionInComment(uses.comment) ?? versionOfRef(uses.ref);
 }
+/**
+* The version that a step runs. A comment counts only next to a pinned commit, because next to a tag
+* it can be about something else, as in `@v3 # 4.0 is needed`.
+*/
+function versionInUse({ ref, comment }) {
+	return isHash(ref) ? versionInComment(comment) : versionOfRef(ref);
+}
+const isHash = (ref) => /^[0-9a-f]{40,}$/i.test(ref);
+const versionInComment = (comment) => /^(?:tag=)?v?(\d\S*)/.exec(comment)?.[1];
+const versionOfRef = (ref) => isHash(ref) ? void 0 : /^v?(\d\S*)$/.exec(ref)?.[1];
 /**
 * Dependabot ends its own sentence with this flag. The rest of the body is release-note text, so
 * only lines in the exact form count. A copy in that text could only raise the tier.
@@ -3139,7 +3147,8 @@ function gatherUse({ root, ecosystem, updates, files }) {
 				ecosystem,
 				files,
 				uses,
-				versions
+				versions,
+				removeWhen: marker.removeWhen
 			});
 			const result = evaluateMarker(marker.removeWhen, versions);
 			return result === "not yet" ? [] : [{
@@ -3183,19 +3192,22 @@ function gatherUse({ root, ecosystem, updates, files }) {
 * that evidence, a workaround can still be needed: another folder of the project can keep the old
 * version, and an indirect dependency can have several copies.
 */
-function isUpdatedFor(file, { name, declared }, { root, ecosystem, files, uses, versions }) {
+function isUpdatedFor(file, { name, declared }, { root, ecosystem, files, uses, versions, removeWhen }) {
 	const changed = (path) => files.filter((entry) => entry.path === path);
 	const linesOf = (path, sign) => changed(path).flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines)).filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
 	if (ecosystem === "github-actions") {
 		const own = uses.filter((entry) => entry.file === file);
 		const all = own.length > 0 ? own : uses;
-		const isGone = (use) => linesOf(use.file, "-").filter((line) => readUses(line, name)).length === use.count;
+		const usesIn = (path, sign) => linesOf(path, sign).flatMap((line) => readUses(line, name) ?? []);
+		const isGone = (use) => usesIn(use.file, "-").length === use.count && evaluateMarker(removeWhen, usesIn(use.file, "+").map((added) => versionInUse(added) ?? "")) === "removable";
 		return all.length > 0 && all.every(isGone);
 	}
 	if (ecosystem !== "npm") return false;
 	const hasNewRange = ({ manifest, range }) => {
-		const [before, after] = ["-", "+"].map((sign) => linesOf(manifest, sign).flatMap((line) => [...line.matchAll(/"([^"\\]+)"\s*:\s*"([^"]*)"/g)]).filter(([, key, value]) => key === name && value === range).length);
-		return before > after;
+		const rangesIn = (sign) => linesOf(manifest, sign).flatMap((line) => [...line.matchAll(/"([^"\\]+)"\s*:\s*"([^"]*)"/g)]).flatMap(([, key, value]) => key === name && value !== void 0 ? [value] : []);
+		const [before, after] = [rangesIn("-"), rangesIn("+")];
+		const countOf = (ranges) => ranges.filter((value) => value === range).length;
+		return countOf(before) > countOf(after) && after.some((value) => versions.includes(value.replace(/^[~^=]?v?/, "")));
 	};
 	const hasNewLock = ({ manifest, range }) => {
 		const lockfile = lockfileOf(root, manifest);

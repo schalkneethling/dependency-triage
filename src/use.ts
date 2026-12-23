@@ -5,7 +5,7 @@ import { evaluateMarker } from "./core/markers.ts";
 import { lockfileChanges } from "./core/lockfile.ts";
 import { codeSpan, codeSpans } from "./core/text.ts";
 import type { FileDiff } from "./core/diff.ts";
-import { readUses, type Update } from "./core/updates.ts";
+import { readUses, type Update, versionInUse } from "./core/updates.ts";
 
 type Package = DependencyMap["packages"][number];
 type Declaration = Package["declared"][number];
@@ -62,6 +62,7 @@ export function gatherUse({
         files,
         uses,
         versions,
+        removeWhen: marker.removeWhen,
       });
       const result = evaluateMarker(marker.removeWhen, versions);
       return result === "not yet"
@@ -118,7 +119,8 @@ function isUpdatedFor(
     files,
     uses,
     versions,
-  }: { root: string; ecosystem: string; versions: string[] } & {
+    removeWhen,
+  }: { root: string; ecosystem: string; versions: string[]; removeWhen: string | null } & {
     files: FileDiff[];
     /** The workflow files that use the package, when it is an action. */
     uses: Uses[];
@@ -134,8 +136,15 @@ function isUpdatedFor(
   if (ecosystem === "github-actions") {
     const own = uses.filter((entry) => entry.file === file);
     const all = own.length > 0 ? own : uses;
+    const usesIn = (path: string, sign: string) =>
+      linesOf(path, sign).flatMap((line) => readUses(line, name) ?? []);
+    // A line can also change without a new version, so the steps that replace the old ones count too.
     const isGone = (use: Uses) =>
-      linesOf(use.file, "-").filter((line) => readUses(line, name)).length === use.count;
+      usesIn(use.file, "-").length === use.count &&
+      evaluateMarker(
+        removeWhen,
+        usesIn(use.file, "+").map((added) => versionInUse(added) ?? ""),
+      ) === "removable";
     return all.length > 0 && all.every(isGone);
   }
   if (ecosystem !== "npm") {
@@ -143,13 +152,16 @@ function isUpdatedFor(
   }
 
   const hasNewRange = ({ manifest, range }: Declaration) => {
-    const [before, after] = ["-", "+"].map(
-      (sign) =>
-        linesOf(manifest, sign)
-          .flatMap((line) => [...line.matchAll(/"([^"\\]+)"\s*:\s*"([^"]*)"/g)])
-          .filter(([, key, value]) => key === name && value === range).length,
+    const rangesIn = (sign: string) =>
+      linesOf(manifest, sign)
+        .flatMap((line) => [...line.matchAll(/"([^"\\]+)"\s*:\s*"([^"]*)"/g)])
+        .flatMap(([, key, value]) => (key === name && value !== undefined ? [value] : []));
+    const [before, after] = [rangesIn("-"), rangesIn("+")];
+    const countOf = (ranges: string[]) => ranges.filter((value) => value === range).length;
+    return (
+      countOf(before) > countOf(after) &&
+      after.some((value) => versions.includes(value.replace(/^[~^=]?v?/, "")))
     );
-    return before! > after!;
   };
   // A pull request can also change only the lockfile. Equal ranges have the same version in it.
   const hasNewLock = ({ manifest, range }: Declaration) => {

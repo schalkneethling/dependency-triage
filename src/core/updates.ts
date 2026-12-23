@@ -304,12 +304,20 @@ function actionVersion(line: string, name: string): string | undefined {
   if (!uses) {
     return undefined;
   }
-  const { ref, comment } = uses;
-  const isHash = /^[0-9a-f]{40,}$/i.test(ref);
-  return (
-    /^(?:tag=)?v?(\d\S*)/.exec(comment)?.[1] ?? (isHash ? undefined : /^v?(\d\S*)$/.exec(ref)?.[1])
-  );
+  return versionInComment(uses.comment) ?? versionOfRef(uses.ref);
 }
+
+/**
+ * The version that a step runs. A comment counts only next to a pinned commit, because next to a tag
+ * it can be about something else, as in `@v3 # 4.0 is needed`.
+ */
+export function versionInUse({ ref, comment }: { ref: string; comment: string }) {
+  return isHash(ref) ? versionInComment(comment) : versionOfRef(ref);
+}
+
+const isHash = (ref: string) => /^[0-9a-f]{40,}$/i.test(ref);
+const versionInComment = (comment: string) => /^(?:tag=)?v?(\d\S*)/.exec(comment)?.[1];
+const versionOfRef = (ref: string) => (isHash(ref) ? undefined : /^v?(\d\S*)$/.exec(ref)?.[1]);
 
 /**
  * Dependabot ends its own sentence with this flag. The rest of the body is release-note text, so

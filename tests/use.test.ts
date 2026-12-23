@@ -215,6 +215,11 @@ describe("a workaround in a workspace", () => {
     expect(removable(files, other)).toEqual([]);
     const both = diffOf(path, [compact("^2.0.0", "1")], [compact("^2.1.0", "2")]);
     expect(removable(files, both)).toEqual(["packages/a/m.ts"]);
+    // The new range must be the one of the update.
+    expect(removable(files, diffOf(path, ['"x": "^2.0.0"'], ['"x": "^1.9.0"']))).toEqual([]);
+    expect(removable(files, diffOf(path, ['"x": "^2.0.0"'], []))).toEqual([]);
+    // The declaration stays, although another field gets the new version.
+    expect(removable(files, diffOf(path, [], ['"x": "2.1.0"']))).toEqual([]);
     // Another package can have the same range.
     expect(removable(files, diffOf(path, ['"y": "^2.0.0"'], ['"y": "^2.1.0"']))).toEqual([]);
     // In another field, the name does not say which version is installed.
@@ -274,6 +279,16 @@ test("a workaround for an action can be removed only where every use is updated"
   expect(removable(change(a!, 2) + change(s!, 1))).toEqual(Object.keys(files).sort());
   expect(removable("")).toEqual([]);
   expect(removable(diffOf(s!, ["name: x"], ["name: y"]))).toEqual([]);
+  // What replaces the old step decides, and not that its line changes.
+  const pinned = `      - uses: actions/cache@${"a".repeat(40)}`;
+  const isEnough = (after: string) =>
+    removable(diffOf(a!, [step, `${step} # old`], [step.replace("v3", "v4"), after])).length > 0;
+  expect(isEnough(`${step} # new`)).toBe(false);
+  expect(isEnough(`${step} # 4.0 is needed`)).toBe(false);
+  expect(isEnough(pinned)).toBe(false);
+  expect(isEnough(`${pinned} # v3.9.0`)).toBe(false);
+  expect(isEnough(step.replace("v3", "main"))).toBe(false);
+  expect(isEnough(`${pinned} # v4.1.0`)).toBe(true);
   const unused = { "notes.yml": marker };
   expect(removableFiles(unused, [update("actions/cache", "4")], "github-actions")).toEqual([]);
 });
