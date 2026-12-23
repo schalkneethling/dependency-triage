@@ -129,7 +129,8 @@ export async function triage({
     reason: `a review sends at most ${config.maxItems} (\`maxItems\`)`,
   }));
   const triaged = new Map<Item, TriagedItem>();
-  const deadline = Date.now() + MAX_MINUTES * 60_000;
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), MAX_MINUTES * 60_000);
   const giveUp = (reason: string) => {
     missed.push(...queue.splice(0).map((item) => ({ item, reason })));
   };
@@ -143,14 +144,17 @@ export async function triage({
     const item = queue.shift()!;
     const { state, questions, workarounds } = questionsAbout(item, facts);
     try {
-      const { answers, tokens } = await ask(state, questions);
+      const { answers, tokens } = await ask(state, questions, deadline.signal);
       count(tokens);
       triaged.set(item, { ...item, ...decide(answers, thresholds, item, workarounds) });
     } catch (error) {
       if (!(error instanceof ProviderError)) {
         throw error;
       }
-      const reason = reasonOf(error, provider.name);
+      const isTooLate = error.kind === "retryable" && deadline.signal.aborted;
+      const reason = isTooLate
+        ? `a review spends at most ${MAX_MINUTES} minutes on them`
+        : reasonOf(error, provider.name);
       missed.push({ item, reason });
       if (error.kind === "invalid-answer") {
         count(error.tokens);
@@ -161,16 +165,16 @@ export async function triage({
   };
   const work = async () => {
     while (queue.length > 0) {
-      if (Date.now() < deadline) {
-        await next();
-      } else {
-        giveUp(`a review spends at most ${MAX_MINUTES} minutes on them`);
-      }
+      await next();
     }
   };
-  // The first one goes alone, so a key that does not work is tried only once.
-  await next();
-  await Promise.all(Array.from({ length: MAX_IN_FLIGHT }, work));
+  try {
+    // The first one goes alone, so a key that does not work is tried only once.
+    await next();
+    await Promise.all(Array.from({ length: MAX_IN_FLIGHT }, work));
+  } finally {
+    clearTimeout(timer);
+  }
 
   result.items = all.flatMap((item) => triaged.get(item) ?? []);
   const groups = Map.groupBy(missed, ({ item, reason }) => `${item.package}\n${reason}`);

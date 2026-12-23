@@ -63,6 +63,7 @@ export function createHttpClient({
     request: { headers: Record<string, string>; method?: string; body?: string },
     expected: number | "ok" | "any",
     read: (response: Response) => T | Promise<T>,
+    signal?: AbortSignal,
   ): Promise<T> {
     const abort = new AbortController();
     const timer = setTimeout(() => {
@@ -71,7 +72,11 @@ export function createHttpClient({
     try {
       // A redirect could lead outside the allowlist, so it is an error here. `get` and `download`
       // look at where it leads.
-      const response = await fetch(url, { ...request, redirect: "manual", signal: abort.signal });
+      const response = await fetch(url, {
+        ...request,
+        redirect: "manual",
+        signal: signal ? AbortSignal.any([signal, abort.signal]) : abort.signal,
+      });
       const isExpected =
         expected === "any" || (expected === "ok" ? response.ok : response.status === expected);
       if (!isExpected) {
@@ -145,13 +150,15 @@ export function createHttpClient({
 
     /**
      * Sends a question to an API that takes it as a POST. It changes nothing there, so it is sent
-     * again as in `get`. `readType` finds the kind of an error in the body of the answer.
+     * again as in `get`. `readType` finds the kind of an error in the body of the answer. `signal`
+     * ends the request, and the wait before the next one.
      */
     async ask(
       address: string,
       headers: Record<string, string>,
       question: unknown,
       readType: (body: string) => string,
+      signal: AbortSignal,
     ): Promise<string> {
       const url = check(address);
       const request = {
@@ -159,15 +166,17 @@ export function createHttpClient({
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify(question),
       };
-      return withRetries(() =>
-        send(url, request, "any", async (response) => {
-          const body = await response.text();
-          if (!response.ok) {
-            throw new HttpError(url, response, readType(body));
-          }
-          return body;
-        }),
-      );
+      const read = async (response: Response) => {
+        if (response.ok) {
+          return response.text();
+        }
+        // The status says enough when the body cannot be read.
+        const body = await response.text().catch(() => "");
+        const error = new HttpError(url, response, readType(body));
+        // Only GitHub uses 403 for a rate limit. Here it says that the key does not work.
+        throw error.status === 403 ? markFinal(error) : error;
+      };
+      return withRetries(() => send(url, request, "any", read, signal), signal);
     },
 
     /**
@@ -209,18 +218,30 @@ function markFinal(error: unknown) {
   return error;
 }
 
-export async function withRetries<T>(attempt: () => Promise<T>): Promise<T> {
+export async function withRetries<T>(attempt: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   for (let retries = 0; ; retries++) {
     try {
       return await attempt();
     } catch (error) {
       const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
-      if (wait === null) {
+      if (wait === null || !(await sleep(wait, signal))) {
         throw markFinal(error);
       }
-      await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
+}
+
+/** Returns false when the signal ended the wait. */
+function sleep(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", end);
+      resolve(!signal?.aborted);
+    };
+    const timer = setTimeout(end, signal?.aborted ? 0 : milliseconds);
+    signal?.addEventListener("abort", end);
+  });
 }
 
 /** Reads the last part of a body as text, from the start of a line, and says whether it was cut. */

@@ -798,9 +798,9 @@ describe("the triage of the release notes", () => {
       "Breaking changes",
     )!.split("\n")[0];
 
-  test("a breaking change in a package that nothing uses does not impact the project", () => {
+  test("a breaking change in a package without a known use should not impact the project", () => {
     expect(impact({})).toBe(
-      "`a` does not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows and shell scripts were not searched.",
+      "No use of `a` was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows, shell scripts, and imports with a computed name, such as `import(name)`, were not searched.",
     );
   });
 

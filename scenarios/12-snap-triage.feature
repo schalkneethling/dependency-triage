@@ -82,7 +82,8 @@ Feature: Sort release notes into routine changes and changes that need a closer 
   @test
   Scenario: A slow provider
     When the items take more than 10 minutes
-    Then no further item is sent, so that the comment is written before the job is stopped
+    Then the open requests and the waits between tries are stopped, and no further item is sent
+    And the items without an answer are listed as not triaged
 
   @test
   Scenario: The rules depend only on the interface
@@ -109,6 +110,16 @@ Feature: Sort release notes into routine changes and changes that need a closer 
     Then it is rejected without a request, and no message quotes the key
 
   @test
+  Scenario: A 403 with a Retry-After header
+    When SubQ answers 403 with a Retry-After header
+    Then the key counts as rejected, and it is not tried again
+
+  @test
+  Scenario: An error whose body cannot be read
+    When SubQ answers 401 and the connection breaks before the end of the body
+    Then the key counts as rejected
+
+  @test
   Scenario: SubQ is asked not to store the text
     When a request is sent
     Then it holds "store": false
@@ -123,8 +134,8 @@ Feature: Sort release notes into routine changes and changes that need a closer 
   Scenario: A breaking change in a package that the project does not use
     Given a "breaking" answer of 0.93 for a package that the map shows as unused
     When the report is written
-    Then it says that the package does not impact the code of the project
-    And it says that workflows and shell scripts were not searched
+    Then it says that no use was found, so the change should not impact the code of the project
+    And it names what was not searched: workflows, shell scripts, and imports with a computed name
     And no model is asked about it
 
   @test
@@ -180,6 +191,12 @@ Feature: Sort release notes into routine changes and changes that need a closer 
     When the review runs
     Then no request is sent to SubQ
     And the comment says that the limit was reached
+
+  @test
+  Scenario: A review with a model that is not posted
+    Given a report whose data block has "modelReviews": 4
+    When SubQ answers, and a new commit arrives before the report is written
+    Then the report keeps its text, and its data block has "modelReviews": 5
 
   @test
   Scenario: An unknown provider

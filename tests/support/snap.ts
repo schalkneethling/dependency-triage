@@ -45,8 +45,10 @@ export function snapBody({ model, questions }: SnapRequest, said: Said = {}) {
     }
     const [choice, confidence] = [value ?? (name === "kind" ? "bug_fix" : "none"), 0.99].flat();
     const options = Object.keys(criteria!);
+    // The top probability that gives this confidence, by the formula in types.ts.
+    const top = (1 + Number(confidence) * (options.length - 1)) / options.length;
     const probabilities = Object.fromEntries(
-      options.map((option) => [option, option === choice ? 0.99 : 0.01 / (options.length - 1)]),
+      options.map((option) => [option, option === choice ? top : (1 - top) / (options.length - 1)]),
     );
     return [name, { type, choice, probabilities, confidence }];
   });

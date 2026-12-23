@@ -22,9 +22,10 @@ async function ask(
   provider: TriageProvider,
   respond: () => Response | Promise<Response>,
   { state, questions }: SnapRequest = request,
+  signal = new AbortController().signal,
 ) {
   const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => respond());
-  const asked = provider.connect({ key: "secret-key", fetch })(state, questions as never);
+  const asked = provider.connect({ key: "secret-key", fetch })(state, questions as never, signal);
   const settled = asked.then(
     (value) => ({ value, error: undefined }),
     (error: Error) => ({ value: undefined, error }),
@@ -94,6 +95,54 @@ describe.each([
     expect(result.fetch).toHaveBeenCalledTimes(5);
   });
 
+  test("does not try a rejected key again, whatever the headers say", async () => {
+    const headers = { "retry-after": "1" };
+    const result = await ask(provider, () => new Response("{}", { status: 403, headers }));
+    expect(result.error).toMatchObject({ kind: "auth" });
+    expect(result.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  const broken = (status: number) =>
+    new Response(
+      new ReadableStream({
+        start: (controller) => controller.error(new TypeError("terminated")),
+      }),
+      { status },
+    );
+  test("keeps the status of an error whose body cannot be read", async () => {
+    const result = await ask(provider, () => broken(401));
+    expect(result.error).toMatchObject({ kind: "auth", message: "401" });
+    expect(result.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("asks again when the body of an answer cannot be read", async () => {
+    const answers = [broken(200), valid()];
+    const result = await ask(provider, () => answers.shift()!);
+    expect(result.error).toBeUndefined();
+    expect(result.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test("stops waiting for the next try when the signal aborts", async () => {
+    const start = Date.now();
+    const abort = new AbortController();
+    setTimeout(() => abort.abort(), 5_000);
+    const headers = { "retry-after": "100" };
+    const busy = () => new Response("{}", { status: 429, headers });
+    const result = await ask(provider, busy, request, abort.signal);
+    expect(result.error).toMatchObject({ kind: "retryable" });
+    expect(result.fetch).toHaveBeenCalledTimes(1);
+    expect(Date.now() - start).toBe(5_000);
+  });
+
+  test("passes the signal to the open request", async () => {
+    const abort = new AbortController();
+    const { fetch } = await ask(provider, valid, request, abort.signal);
+    const { signal } = fetch.mock.calls[0]![1]!;
+    expect(signal!.aborted).toBe(false);
+    abort.abort();
+    expect(signal!.aborted).toBe(true);
+  });
+
   test("is invalid-answer for an answer with another type", async () => {
     const result = await ask(provider, mistyped);
     expect(result.error).toMatchObject({ kind: "invalid-answer", message: "breaking" });
@@ -111,7 +160,7 @@ describe.each([
 describe("the SubQ adapter", () => {
   test.each([["two\nlines"], ["a space"], ["ключ"]])("never sends the key %j", async (key) => {
     // The real fetch fails for such a header, and its message quotes the key.
-    const asked = subq.connect({ key, fetch })(request.state, {});
+    const asked = subq.connect({ key, fetch })(request.state, {}, new AbortController().signal);
     await expect(asked).rejects.toMatchObject({
       kind: "auth",
       message: "it has a space, a line break, or another invalid character",

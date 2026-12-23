@@ -149,7 +149,7 @@ function impactOf(name: string, { use }: Facts): string {
     return "Whether these affect the project was not checked:";
   }
   return used.bins?.names && !use.isPartial
-    ? `${codeSpan(name)} does not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows and shell scripts were not searched.`
+    ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows, shell scripts, and imports with a computed name, such as \`import(name)\`, were not searched.`
     : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
 }
 

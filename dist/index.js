@@ -582,7 +582,7 @@ function impactOf(name, { use }) {
 		used.configFiles,
 		used.scripts
 	].every((places) => places.length === 0))) return "Whether these affect the project was not checked:";
-	return used.bins?.names && !use.isPartial ? `${codeSpan(name)} does not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows and shell scripts were not searched.` : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
+	return used.bins?.names && !use.isPartial ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows, shell scripts, and imports with a computed name, such as \`import(name)\`, were not searched.` : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
 }
 function needsACloserLook({ updates, lockfileOnly, notes, use }, triage) {
 	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade$1(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || use.workarounds.length > 0 || triage.notes.length > 0 || triage.items.some(({ result }) => result !== "routine");
@@ -2983,7 +2983,7 @@ function createHttpClient({ allowed, fetch }) {
 		return url;
 	}
 	/** Sends one request. `read` gets every answer with an expected status. */
-	async function send(url, request, expected, read) {
+	async function send(url, request, expected, read, signal) {
 		const abort = new AbortController();
 		const timer = setTimeout(() => {
 			abort.abort(/* @__PURE__ */ new Error(`${url.host} gave no answer within ${TIMEOUT_MS / 1e3} seconds`));
@@ -2992,7 +2992,7 @@ function createHttpClient({ allowed, fetch }) {
 			const response = await fetch(url, {
 				...request,
 				redirect: "manual",
-				signal: abort.signal
+				signal: signal ? AbortSignal.any([signal, abort.signal]) : abort.signal
 			});
 			if (!(expected === "any" || (expected === "ok" ? response.ok : response.status === expected))) {
 				await response.body?.cancel();
@@ -3058,9 +3058,10 @@ function createHttpClient({ allowed, fetch }) {
 		},
 		/**
 		* Sends a question to an API that takes it as a POST. It changes nothing there, so it is sent
-		* again as in `get`. `readType` finds the kind of an error in the body of the answer.
+		* again as in `get`. `readType` finds the kind of an error in the body of the answer. `signal`
+		* ends the request, and the wait before the next one.
 		*/
-		async ask(address, headers, question, readType) {
+		async ask(address, headers, question, readType, signal) {
 			const url = check(address);
 			const request = {
 				method: "POST",
@@ -3070,11 +3071,13 @@ function createHttpClient({ allowed, fetch }) {
 				},
 				body: JSON.stringify(question)
 			};
-			return withRetries(() => send(url, request, "any", async (response) => {
-				const body = await response.text();
-				if (!response.ok) throw new HttpError(url, response, readType(body));
-				return body;
-			}));
+			const read = async (response) => {
+				if (response.ok) return response.text();
+				const body = await response.text().catch(() => "");
+				const error = new HttpError(url, response, readType(body));
+				throw error.status === 403 ? markFinal(error) : error;
+			};
+			return withRetries(() => send(url, request, "any", read, signal), signal);
 		},
 		/**
 		* Reads a file that the API keeps on another host, to which it answers with a redirect. The
@@ -3101,14 +3104,25 @@ function markFinal(error) {
 	if (error instanceof Error) finalErrors.add(error);
 	return error;
 }
-async function withRetries(attempt) {
+async function withRetries(attempt, signal) {
 	for (let retries = 0;; retries++) try {
 		return await attempt();
 	} catch (error) {
 		const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
-		if (wait === null) throw markFinal(error);
-		await new Promise((resolve) => setTimeout(resolve, wait));
+		if (wait === null || !await sleep(wait, signal)) throw markFinal(error);
 	}
+}
+/** Returns false when the signal ended the wait. */
+function sleep(milliseconds, signal) {
+	return new Promise((resolve) => {
+		const end = () => {
+			clearTimeout(timer);
+			signal?.removeEventListener("abort", end);
+			resolve(!signal?.aborted);
+		};
+		const timer = setTimeout(end, signal?.aborted ? 0 : milliseconds);
+		signal?.addEventListener("abort", end);
+	});
 }
 /** Reads the last part of a body as text, from the start of a line, and says whether it was cut. */
 async function readEnd(response) {
@@ -3751,6 +3765,24 @@ async function writeReport(github, number, comments, render) {
 	if (!await github.updateComment(newest.id, body)) throw new Error("someone deleted the comment while it was updated");
 }
 /**
+* Raises the count of model reviews in the newest report, for a review that used a model and was
+* not posted. Nothing else in the report changes. Without a report, there is no place for the count.
+*/
+function recordModelReviews(github, number, count) {
+	return withRetries(async () => {
+		const comments = await github.comments(number);
+		const report = reportsIn(comments).at(-1);
+		const body = report?.body ?? "";
+		if (report && FORM.test(body) && countModelReviews(comments) < count) {
+			const data = {
+				...readData(report),
+				modelReviews: count
+			};
+			await github.updateComment(report.id, withData(data, body.replace(FORM, "")));
+		}
+	});
+}
+/**
 * Two runs that both found no report each post one. Every run that ends with a report calls this,
 * so an older one does not stay when the run that posted it was stopped.
 */
@@ -3820,7 +3852,7 @@ const subq$1 = {
 			allowed: API,
 			fetch
 		});
-		return async (state, questions) => {
+		return async (state, questions, signal) => {
 			if (!/^[\x21-\x7e]+$/.test(key)) throw new ProviderError("auth", "it has a space, a line break, or another invalid character");
 			const question = {
 				model: MODEL,
@@ -3831,7 +3863,7 @@ const subq$1 = {
 			const headers = { authorization: `Bearer ${key}` };
 			let body;
 			try {
-				body = await http.ask(`${API}/systemone`, headers, question, errorType);
+				body = await http.ask(`${API}/systemone`, headers, question, errorType, signal);
 			} catch (error) {
 				throw toProviderError(error);
 			}
@@ -4001,7 +4033,8 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 		reason: `a review sends at most ${config.maxItems} (\`maxItems\`)`
 	}));
 	const triaged = /* @__PURE__ */ new Map();
-	const deadline = Date.now() + MAX_MINUTES * 6e4;
+	const deadline = new AbortController();
+	const timer = setTimeout(() => deadline.abort(), MAX_MINUTES * 6e4);
 	const giveUp = (reason) => {
 		missed.push(...queue.splice(0).map((item) => ({
 			item,
@@ -4017,7 +4050,7 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 		const item = queue.shift();
 		const { state, questions, workarounds } = questionsAbout(item, facts);
 		try {
-			const { answers, tokens } = await ask(state, questions);
+			const { answers, tokens } = await ask(state, questions, deadline.signal);
 			count(tokens);
 			triaged.set(item, {
 				...item,
@@ -4025,7 +4058,7 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 			});
 		} catch (error) {
 			if (!(error instanceof ProviderError)) throw error;
-			const reason = reasonOf(error, provider.name);
+			const reason = error.kind === "retryable" && deadline.signal.aborted ? `a review spends at most ${MAX_MINUTES} minutes on them` : reasonOf(error, provider.name);
 			missed.push({
 				item,
 				reason
@@ -4035,11 +4068,14 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 		}
 	};
 	const work = async () => {
-		while (queue.length > 0) if (Date.now() < deadline) await next();
-		else giveUp(`a review spends at most ${MAX_MINUTES} minutes on them`);
+		while (queue.length > 0) await next();
 	};
-	await next();
-	await Promise.all(Array.from({ length: MAX_IN_FLIGHT }, work));
+	try {
+		await next();
+		await Promise.all(Array.from({ length: MAX_IN_FLIGHT }, work));
+	} finally {
+		clearTimeout(timer);
+	}
 	result.items = all.flatMap((item) => triaged.get(item) ?? []);
 	result.notes = [...Map.groupBy(missed, ({ item, reason }) => `${item.package}\n${reason}`).values()].map((group) => {
 		const { item, reason } = group[0];
@@ -4364,6 +4400,11 @@ async function review({ env, fetch, providers = triageProviders }) {
 		}
 		if (reason) {
 			if (reason === "already-reviewed") await cleanUp(github, github.comments(number));
+			if (triage$1.isUsed) try {
+				await recordModelReviews(github, number, countModelReviews(listed) + 1);
+			} catch (error) {
+				fail("The use of a model could not be counted", messageOf(error));
+			}
 			return { skip: reason };
 		}
 		return {

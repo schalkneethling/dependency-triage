@@ -46,8 +46,10 @@ const workflowRun = (action: string, head_sha = SHA) => ({
   },
 });
 const completed = workflowRun("completed");
-const reviewWith = (extra?: Record<string, unknown>) =>
-  runAction({ ...completed, routes: routes(extra) });
+const reviewWith = (extra?: Record<string, unknown>, inputs?: Record<string, string>) =>
+  runAction({ ...completed, routes: routes(extra), inputs });
+/** Without a model, a review that is not posted writes nothing. */
+const NO_MODEL = { "subq-api-key": "" };
 
 type Result = Awaited<ReturnType<typeof runAction>>;
 const requestsOf = ({ writes }: Result) => writes.map(({ request }) => request);
@@ -141,7 +143,10 @@ describe("runs at the same time", () => {
   });
 
   test("a report for the same review key that appeared meanwhile is kept", async () => {
-    const result = await reviewWith({ [LIST]: inTurn([], [report(5, { headSha: SHA })]) });
+    const result = await reviewWith(
+      { [LIST]: inTurn([], [report(5, { headSha: SHA })]) },
+      NO_MODEL,
+    );
     expect(result.writes).toEqual([]);
     expect(result.outputs).toEqual({
       readiness: "",
@@ -212,14 +217,17 @@ describe("runs at the same time", () => {
   test("a report that disappears together with a push is not posted again", async () => {
     let sha = SHA;
     const result = await afterWaiting(
-      reviewWith({
-        "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
-        [LIST]: [report(5)],
-        "PATCH /issues/comments/5": () => {
-          sha = NEW_SHA;
-          return new Reply({ status: 404 });
+      reviewWith(
+        {
+          "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
+          [LIST]: [report(5)],
+          "PATCH /issues/comments/5": () => {
+            sha = NEW_SHA;
+            return new Reply({ status: 404 });
+          },
         },
-      }),
+        NO_MODEL,
+      ),
     );
     expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5"]);
     expect(result.outputs["skipped-reason"]).toBe("head-moved");
@@ -229,10 +237,13 @@ describe("runs at the same time", () => {
     const before = [report(5), report(6)];
     const applied = [report(5), report(6, { headSha: SHA })];
     const result = await afterWaiting(
-      reviewWith({
-        [LIST]: inTurn(before, before, applied),
-        "PATCH /issues/comments/6": new Reply({ status: 502 }),
-      }),
+      reviewWith(
+        {
+          [LIST]: inTurn(before, before, applied),
+          "PATCH /issues/comments/6": new Reply({ status: 502 }),
+        },
+        NO_MODEL,
+      ),
     );
     expect(requestsOf(result)).toEqual(["PATCH /issues/comments/6", "DELETE /issues/comments/5"]);
     expect(result.outputs["skipped-reason"]).toBe("already-reviewed");
@@ -243,10 +254,13 @@ describe("runs at the same time", () => {
     ["head-moved", { head: { ...passing.pull.head, sha: NEW_SHA } }],
     ["not-open", { state: "closed" }],
   ])("a pull request that changed meanwhile gives %s", async (reason, change) => {
-    const result = await reviewWith({
-      "/pulls/1457": inTurn(passing.pull, { ...passing.pull, ...change }),
-      [LIST]: [report(5)],
-    });
+    const result = await reviewWith(
+      {
+        "/pulls/1457": inTurn(passing.pull, { ...passing.pull, ...change }),
+        [LIST]: [report(5)],
+      },
+      NO_MODEL,
+    );
     expect(result.writes).toEqual([]);
     expect(result.outputs).toEqual({ readiness: "", reviewed: "false", "skipped-reason": reason });
     expect(result.summary).not.toContain("Merge readiness");
@@ -328,14 +342,17 @@ describe("a pull request that changes while a refused write waits", () => {
   ])("the %s is not sent again for an old commit", async (_method, comments, request) => {
     let sha = SHA;
     const result = await afterWaiting(
-      reviewWith({
-        "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
-        [LIST]: comments,
-        [request]: () => {
-          sha = NEW_SHA;
-          return refused;
+      reviewWith(
+        {
+          "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
+          [LIST]: comments,
+          [request]: () => {
+            sha = NEW_SHA;
+            return refused;
+          },
         },
-      }),
+        NO_MODEL,
+      ),
     );
     expect(requestsOf(result)).toEqual([request]);
     expect(result.outputs["skipped-reason"]).toBe("head-moved");

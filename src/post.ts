@@ -75,6 +75,22 @@ export async function writeReport(
 }
 
 /**
+ * Raises the count of model reviews in the newest report, for a review that used a model and was
+ * not posted. Nothing else in the report changes. Without a report, there is no place for the count.
+ */
+export function recordModelReviews(github: GitHub, number: number, count: number): Promise<void> {
+  return withRetries(async () => {
+    const comments = await github.comments(number);
+    const report = reportsIn(comments).at(-1);
+    const body = report?.body ?? "";
+    if (report && FORM.test(body) && countModelReviews(comments) < count) {
+      const data = { ...readData(report), modelReviews: count };
+      await github.updateComment(report.id, withData(data, body.replace(FORM, "")));
+    }
+  });
+}
+
+/**
  * Two runs that both found no report each post one. Every run that ends with a report calls this,
  * so an older one does not stay when the run that posted it was stopped.
  */

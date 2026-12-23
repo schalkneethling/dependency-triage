@@ -72,7 +72,13 @@ async function run(
   const fetch = async (_url: unknown, init?: RequestInit) => {
     const request: SnapRequest = JSON.parse(init!.body as string);
     requests.push(request);
-    const answer = await respond(request, requests.length - 1);
+    // Like the real fetch, it rejects as soon as the signal aborts.
+    const { signal } = init!;
+    signal!.throwIfAborted();
+    const aborted = new Promise<never>((_resolve, reject) => {
+      signal!.addEventListener("abort", () => reject(signal!.reason));
+    });
+    const answer = await Promise.race([respond(request, requests.length - 1), aborted]);
     return answer instanceof Response ? answer : Response.json(answer);
   };
   const readKey = vi.fn(() => "key");
@@ -459,18 +465,55 @@ describe("failures", () => {
         ),
       ],
     };
-    const start = Date.now();
-    let last = 0;
-    const { items, notes } = await run(many, async (request) => {
-      last = Date.now() - start;
+    const { items, notes, requests } = await run(many, async (request) => {
       await new Promise((resolve) => setTimeout(resolve, 19_000));
       return snapBody(request);
     });
-    expect(last).toBeLessThan(600_000);
-    expect(last).toBeGreaterThan(580_000);
+    // One alone, and then 5 at a time. The last 5 are stopped.
+    expect([items.length, requests.length]).toEqual([1 + 30 * 5, 1 + 31 * 5]);
     expect(notes).toEqual([
       `${link}: ${300 - items.length} items could not be triaged, because a review spends at most 10 minutes on them.`,
     ]);
+  });
+
+  test("no timer is left that would keep the job running", async () => {
+    const running = triage({
+      facts: factsOf(one),
+      provider: subq,
+      readKey: () => "key",
+      fetch: async (_url, init) => Response.json(snapBody(JSON.parse(init!.body as string))),
+      config: { maxItems: 300, maxModelReviews: 5 },
+      modelReviews: 0,
+    });
+    expect((await running).items).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test("the time also ends a wait between two tries, and keeps what is done", async () => {
+    const start = Date.now();
+    const headers = { "retry-after": "120" };
+    let tries = 0;
+    const waiting = triage({
+      facts: factsOf(three),
+      provider: subq,
+      readKey: () => "key",
+      fetch: async (_url, init) => {
+        const request: SnapRequest = JSON.parse(init!.body as string);
+        await new Promise((resolve) => setTimeout(resolve, 19_000));
+        return request.state.item === "a" && ++tries === 2
+          ? Response.json(snapBody(request))
+          : new Response("", { status: 429, headers });
+      },
+      config: { maxItems: 300, maxModelReviews: 5 },
+      modelReviews: 0,
+    }).then((result) => ({ ...result, minutes: (Date.now() - start) / 60_000 }));
+    await vi.runAllTimersAsync();
+    const { items, notes, minutes } = await waiting;
+    expect(items.map(({ text }) => text)).toEqual(["a"]);
+    expect(notes).toEqual([
+      `${link}: 2 items could not be triaged, because a review spends at most 10 minutes on them.`,
+    ]);
+    expect(minutes).toBe(10);
   });
 
   test("an outage in the middle keeps what is known, and sends nothing more", async () => {

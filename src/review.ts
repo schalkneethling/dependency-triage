@@ -20,6 +20,7 @@ import {
   deleteOlderReports,
   isAlreadyReviewed,
   markOutdated,
+  recordModelReviews,
   reportBody,
   writeReport,
 } from "./post.ts";
@@ -293,6 +294,13 @@ export async function review({
     if (reason) {
       if (reason === "already-reviewed") {
         await cleanUp(github, github.comments(number));
+      }
+      if (triage.isUsed) {
+        try {
+          await recordModelReviews(github, number, countModelReviews(listed) + 1);
+        } catch (error) {
+          fail("The use of a model could not be counted", messageOf(error));
+        }
       }
       return { skip: reason };
     }

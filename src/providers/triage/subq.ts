@@ -19,7 +19,7 @@ export const subq: TriageProvider = {
   keyInput: "subq-api-key",
   connect({ key, fetch }) {
     const http = createHttpClient({ allowed: API, fetch });
-    return async (state, questions) => {
+    return async (state, questions, signal) => {
       // The error of `fetch` for a header with a line break quotes the whole header.
       if (!/^[\x21-\x7e]+$/.test(key)) {
         throw new ProviderError(
@@ -33,7 +33,7 @@ export const subq: TriageProvider = {
       const headers = { authorization: `Bearer ${key}` };
       let body: string;
       try {
-        body = await http.ask(`${API}/systemone`, headers, question, errorType);
+        body = await http.ask(`${API}/systemone`, headers, question, errorType, signal);
       } catch (error) {
         throw toProviderError(error);
       }

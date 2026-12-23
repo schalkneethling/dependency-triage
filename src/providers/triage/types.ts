@@ -37,10 +37,14 @@ export interface Tokens {
   output: number;
 }
 
-/** Asks all questions about one state in one request. Every failure is a `ProviderError`. */
+/**
+ * Asks all questions about one state in one request. Every failure is a `ProviderError`. When
+ * `signal` aborts, it stops at once, also between two tries, and the failure is `retryable`.
+ */
 export type Ask = <Q extends Questions>(
   state: object,
   questions: Q,
+  signal: AbortSignal,
 ) => Promise<{ answers: Answers<Q>; tokens: Tokens }>;
 
 export interface TriageProvider {

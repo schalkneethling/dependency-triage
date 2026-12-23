@@ -134,6 +134,63 @@ test("the last review below the limit still uses the model", async () => {
   expect(data.modelReviews).toBe(5);
 });
 
+describe("a review with a model that is not posted", () => {
+  const moved = { ...passing.pull, head: { ...passing.pull.head, sha: "1".repeat(40) } };
+  const meanwhile = (more: object) => {
+    let reads = 0;
+    return { "/pulls/1457": () => (reads++ === 0 ? passing.pull : moved), ...more };
+  };
+
+  test("counts in the report, whose text stays", async () => {
+    const { writes, data, exitCode, outputs } = await reviewWith({
+      comments: [earlier(4)],
+      routes: meanwhile({}),
+    });
+    expect(outputs["skipped-reason"]).toBe("head-moved");
+    expect(writes.map(({ request }) => request)).toEqual(["PATCH /issues/comments/5"]);
+    expect(writes[0]!.body).toBe(earlier(5).body);
+    expect(data.modelReviews).toBe(5);
+    expect(exitCode).toBe(0);
+  });
+
+  test("does not count when no model answered", async () => {
+    const { writes } = await reviewWith({
+      comments: [earlier(4)],
+      inputs: { "subq-api-key": "" },
+      routes: meanwhile({}),
+    });
+    expect(writes).toEqual([]);
+  });
+
+  test("posts nothing when there is no report", async () => {
+    const { writes, exitCode } = await reviewWith({ routes: meanwhile({}) });
+    expect([writes, exitCode]).toEqual([[], 0]);
+  });
+
+  test("is counted once when the update answered 502 but was applied", async () => {
+    let isApplied = false;
+    const { writes } = await reviewWith({
+      routes: meanwhile({
+        [LIST]: () => [earlier(isApplied ? 5 : 4)],
+        "PATCH /issues/comments/5": () => {
+          isApplied = true;
+          return new Reply({ status: 502 });
+        },
+      }),
+    });
+    expect(writes).toHaveLength(1);
+  });
+
+  test("fails the run when it cannot be counted", async () => {
+    const { printed, exitCode } = await reviewWith({
+      comments: [earlier(4)],
+      routes: meanwhile({ "PATCH /issues/comments/5": new Reply({ status: 403 }) }),
+    });
+    expect(exitCode).toBe(1);
+    expect(printed.join("\n")).toContain("The use of a model could not be counted");
+  });
+});
+
 describe("the provider", () => {
   test.each(["haiku", ""])("%j is not known", async (id) => {
     const result = await reviewWith({ inputs: { "triage-provider": id } });
