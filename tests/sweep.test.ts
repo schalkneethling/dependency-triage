@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
@@ -192,7 +192,8 @@ describe("a scheduled run", () => {
 
   test("writes the job summary for each pull request before it starts the next", async () => {
     let atSecond = "";
-    const file = join(tmpdir(), `dependency-triage-summary-${process.pid}`);
+    const folder = mkdtempSync(join(tmpdir(), "dependency-triage-test-"));
+    const file = join(folder, "summary");
     writeFileSync(file, "");
     const routes = {
       ...list(pull(1), pull(2)),
@@ -207,7 +208,7 @@ describe("a scheduled run", () => {
     const env = { GITHUB_STEP_SUMMARY: file };
     await runAction({ ...schedule, routes, env });
     const all = readFileSync(file, "utf8");
-    rmSync(file);
+    rmSync(folder, { recursive: true });
     expect(atSecond).toContain("Merge readiness: ready");
     expect(all.startsWith(atSecond)).toBe(true);
     expect(all.match(/### Pull request/g)).toHaveLength(2);
