@@ -34,10 +34,13 @@ function githubStub(routes: Record<string, unknown>) {
   const posted: StoredComment[] = [];
   const updated = new Map<number, string>();
   const deleted = new Set<number>();
-  const current = (listed: StoredComment[]) =>
-    [...listed, ...posted]
-      .filter(({ id }) => !deleted.has(id))
-      .map((comment) => ({ ...comment, body: updated.get(comment.id) ?? comment.body }));
+  const known = new Set<number>();
+  /** A page of comments, by ascending ID as GitHub sends it. Posted ones are on the last page only, so no list repeats a comment. */
+  const current = (listed: StoredComment[], isLast: boolean) => {
+    const page = [...listed, ...(isLast ? posted : [])].filter(({ id }) => !deleted.has(id));
+    page.sort((a, b) => a.id - b.id).forEach(({ id }) => known.add(id));
+    return page.map((comment) => ({ ...comment, body: updated.get(comment.id) ?? comment.body }));
+  };
 
   function write(method: string, route: string, init: RequestInit) {
     const { body } = init.body ? JSON.parse(init.body as string) : { body: "" };
@@ -46,12 +49,19 @@ function githubStub(routes: Record<string, unknown>) {
     if (planned instanceof Reply) {
       return new Response("", { status: planned.status, headers: planned.headers });
     }
-    if (method === "POST") {
-      const id = 9000 + posted.length;
-      posted.push({ id, body, user: { login: "github-actions[bot]", type: "Bot" } });
-      return Response.json({ id }, { status: 201 });
+    const id = Number(/^\/issues\/comments\/(\d+)$/.exec(route)?.[1]);
+    const exists =
+      method === "POST"
+        ? /^\/issues\/\d+\/comments$/.test(route)
+        : known.has(id) && !deleted.has(id);
+    if (!exists) {
+      return new Response("", { status: 404 });
     }
-    const id = Number(route.split("/").at(-1));
+    if (method === "POST") {
+      const newId = 9000 + posted.length;
+      posted.push({ id: newId, body, user: { login: "github-actions[bot]", type: "Bot" } });
+      return Response.json({ id: newId }, { status: 201 });
+    }
     if (method === "DELETE") {
       deleted.add(id);
       return new Response(null, { status: 204 });
@@ -85,10 +95,12 @@ function githubStub(routes: Record<string, unknown>) {
       return new Response(null, { status: 302, headers: { location: `${LOG_HOST}${route}` } });
     }
     const planned = resolve(routes[route]);
-    const value =
-      /^\/issues\/\d+\/comments/.test(route) && Array.isArray(planned) ? current(planned) : planned;
-    const { status, body, raw, link, headers }: Answer =
-      value instanceof Reply ? value : { body: value };
+    const answer: Answer = planned instanceof Reply ? planned : { body: planned };
+    const { status, raw, link, headers } = answer;
+    const isList = /\/issues\/\d+\/comments\?/.test(route) && Array.isArray(answer.body);
+    const body = isList
+      ? current(answer.body as StoredComment[], !link?.includes('rel="next"'))
+      : answer.body;
     return new Response(raw ?? JSON.stringify(body ?? null), {
       status: status ?? 200,
       headers: { ...headers, ...(link && { link }) },

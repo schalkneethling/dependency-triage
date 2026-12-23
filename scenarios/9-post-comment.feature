@@ -68,6 +68,18 @@ Feature: Keep exactly one comment on a pull request, for its current commit
       | PATCH  |
 
   @test
+  Scenario: The pull request changes while the last look waits
+    Given a rate limit delays the list of comments, and a new commit arrives during the wait
+    When the Action is about to write
+    Then nothing is written, because the head is read last
+
+  @test
+  Scenario: The report is deleted while it is updated
+    Given the PATCH answers 404
+    When the Action tries again
+    Then it first looks at the head, the checks, and the comments again
+
+  @test
   Scenario: Another run posted before this one writes
     Given two runs for two commits that both listed no report when they started
     When the second lists the comments again before it writes, and finds the report of the first
@@ -91,6 +103,7 @@ Feature: Keep exactly one comment on a pull request, for its current commit
     When the review runs
     Then the newest report is updated, and the older one is deleted
     And the older one is also deleted when the newest already has the review key
+    And the same holds when a PATCH that answered 502 was applied
 
   @test
   Scenario Outline: A POST that may have been applied
@@ -137,6 +150,7 @@ Feature: Keep exactly one comment on a pull request, for its current commit
       | the report is for the head commit, and a job runs again        |
       | the report is already marked for this commit                   |
       | the event is for a commit that is not the head                 |
+      | the head moves while a refused PATCH waits                     |
       | the pull request is not by Dependabot                          |
 
   @test

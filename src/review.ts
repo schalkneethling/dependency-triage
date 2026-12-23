@@ -6,7 +6,7 @@ import { checksDigest, readiness } from "./core/checks.ts";
 import { codeSpan } from "./core/text.ts";
 import { gatherFacts, gatherLogs } from "./facts.ts";
 import { findPullRequest, readChecks, readTrigger, type SkipReason } from "./gate.ts";
-import { createGitHub } from "./github.ts";
+import { type Comment, createGitHub } from "./github.ts";
 import { withRetries } from "./http.ts";
 import {
   deleteOlderReports,
@@ -93,10 +93,17 @@ export async function review({
     if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) {
       return skip("checks-pending");
     }
+    const cleanUp = async (comments: Comment[] | Promise<Comment[]>) => {
+      try {
+        await deleteOlderReports(github, await comments);
+      } catch (error) {
+        fail("An older comment could not be deleted", messageOf(error));
+      }
+    };
     const key = { headSha: head.sha, checksDigest: checksDigest(checks) };
     const listed = await github.comments(number);
     if (isAlreadyReviewed(listed, key)) {
-      await deleteOlderReports(github, listed);
+      await cleanUp(listed);
       return skip("already-reviewed");
     }
 
@@ -112,11 +119,12 @@ export async function review({
     // so this looks again right before every request that writes the report. The commits and the
     // diff were read by number, so after a push they can also belong to a newer commit.
     const writeIfCurrent = async (): Promise<SkipReason | null> => {
-      const [latest, again, comments] = await Promise.all([
-        github.pullRequest(number),
+      const [again, comments] = await Promise.all([
         readChecks(github, head.sha, config.requiredChecks),
         github.comments(number),
       ]);
+      // Read last, because the others can have waited for a rate limit.
+      const latest = await github.pullRequest(number);
       if (latest.head.sha !== head.sha) {
         return "head-moved";
       }
@@ -145,6 +153,9 @@ export async function review({
       problem = messageOf(error);
     }
     if (reason) {
+      if (reason === "already-reviewed") {
+        await cleanUp(github.comments(number));
+      }
       return skip(reason);
     }
     outputs.readiness = result.value;
@@ -153,11 +164,7 @@ export async function review({
     if (problem) {
       return fail("The comment could not be written", problem);
     }
-    try {
-      await deleteOlderReports(github, await github.comments(number));
-    } catch (error) {
-      fail("An older comment could not be deleted", messageOf(error));
-    }
+    await cleanUp(github.comments(number));
     // The report quotes other people's text, so it is never printed to stdout, where the runner
     // looks for commands.
     status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the pull request's comment and in the job summary.`;

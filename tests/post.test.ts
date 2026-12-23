@@ -157,11 +157,9 @@ describe("runs at the same time", () => {
   });
 
   test("a newer report of another run stays, and this run's older one is deleted", async () => {
-    const own = { ...report(9000), id: 5 };
-    const result = await reviewWith({
-      [LIST]: inTurn([], [], new Reply({ body: [own, report(9500)] })),
-    });
-    expect(requestsOf(result)).toEqual([`POST ${COMMENTS}`, "DELETE /issues/comments/5"]);
+    // The fake API gives the comment of this run the ID 9000.
+    const result = await reviewWith({ [LIST]: inTurn([], [], [report(9500)]) });
+    expect(requestsOf(result)).toEqual([`POST ${COMMENTS}`, "DELETE /issues/comments/9000"]);
   });
 
   test("the newest of three reports is updated, and the others are deleted", async () => {
@@ -190,21 +188,55 @@ describe("runs at the same time", () => {
   });
 
   test("a report that disappears before the update is posted again, with a count of zero", async () => {
-    const result = await reviewWith({
-      [LIST]: inTurn([report(5, { modelReviews: 3 })], [report(5, { modelReviews: 3 })], []),
-      "PATCH /issues/comments/5": new Reply({ status: 404 }),
-    });
+    const result = await afterWaiting(
+      reviewWith({
+        [LIST]: inTurn([report(5, { modelReviews: 3 })], [report(5, { modelReviews: 3 })], []),
+        "PATCH /issues/comments/5": new Reply({ status: 404 }),
+      }),
+    );
     expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5", `POST ${COMMENTS}`]);
     expect(dataOf(result.writes[1]!.body).modelReviews).toBe(0);
     expect(result.exitCode).toBe(0);
   });
 
   test("when the newest report disappears, the one before it is updated", async () => {
-    const result = await reviewWith({
-      [LIST]: inTurn([report(5), report(6)], [report(5), report(6)], [report(5)]),
-      "PATCH /issues/comments/6": new Reply({ status: 404 }),
-    });
+    const result = await afterWaiting(
+      reviewWith({
+        [LIST]: inTurn([report(5), report(6)], [report(5), report(6)], [report(5)]),
+        "PATCH /issues/comments/6": new Reply({ status: 404 }),
+      }),
+    );
     expect(requestsOf(result)).toEqual(["PATCH /issues/comments/6", "PATCH /issues/comments/5"]);
+  });
+
+  test("a report that disappears together with a push is not posted again", async () => {
+    let sha = SHA;
+    const result = await afterWaiting(
+      reviewWith({
+        "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
+        [LIST]: [report(5)],
+        "PATCH /issues/comments/5": () => {
+          sha = NEW_SHA;
+          return new Reply({ status: 404 });
+        },
+      }),
+    );
+    expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5"]);
+    expect(result.outputs["skipped-reason"]).toBe("head-moved");
+  });
+
+  test("an update that answered 502 but was applied still deletes the older report", async () => {
+    const before = [report(5), report(6)];
+    const applied = [report(5), report(6, { headSha: SHA })];
+    const result = await afterWaiting(
+      reviewWith({
+        [LIST]: inTurn(before, before, applied),
+        "PATCH /issues/comments/6": new Reply({ status: 502 }),
+      }),
+    );
+    expect(requestsOf(result)).toEqual(["PATCH /issues/comments/6", "DELETE /issues/comments/5"]);
+    expect(result.outputs["skipped-reason"]).toBe("already-reviewed");
+    expect(result.exitCode).toBe(0);
   });
 
   test.each([
@@ -309,6 +341,52 @@ describe("a pull request that changes while a refused write waits", () => {
     expect(result.outputs["skipped-reason"]).toBe("head-moved");
   });
 
+  test.each([
+    ["comments", LIST, []],
+    ["checks", `/commits/${SHA}/check-runs?per_page=100`, { check_runs: passing.checkRuns }],
+  ])("the head is read after the %s that waited", async (_name, route, answer) => {
+    let sha = SHA;
+    let calls = 0;
+    const result = await afterWaiting(
+      reviewWith({
+        "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
+        [route]: () => {
+          calls++;
+          if (calls === 2) {
+            // The push arrives while the second read, the one before the write, waits.
+            setTimeout(() => (sha = NEW_SHA), 3_000);
+            return refused;
+          }
+          return answer;
+        },
+      }),
+    );
+    expect(result.writes).toEqual([]);
+    expect(result.outputs["skipped-reason"]).toBe("head-moved");
+  });
+
+  test.each([
+    ["moves", { head: { ...passing.pull.head, sha: NEW_SHA } }],
+    ["closes", { state: "closed" }],
+  ])("the outdated mark is not sent again when the pull request %s", async (_case, change) => {
+    let pull: object = passing.pull;
+    const result = await afterWaiting(
+      runAction({
+        ...workflowRun("requested"),
+        routes: {
+          "/pulls/1457": () => pull,
+          [LIST]: [report(5)],
+          "PATCH /issues/comments/5": () => {
+            pull = { ...passing.pull, ...change };
+            return refused;
+          },
+        },
+      }),
+    );
+    expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5"]);
+    expect(result.summary).not.toContain("marked as outdated");
+  });
+
   test("a report that another run posted during the wait is updated", async () => {
     const comments: unknown[] = [];
     const result = await afterWaiting(
@@ -410,7 +488,7 @@ describe("checks that start on a new commit", () => {
       "skipped-reason": "checks-pending",
     });
     expect(result.summary).toContain("The comment is marked as outdated.");
-    expect(result.requests).toHaveLength(3); // the pull request, the comments, and the update
+    expect(result.requests).toHaveLength(4); // the pull request twice, the comments, and the update
     expect([...result.variablesRead].filter((name) => /KEY|ID_TOKEN|CONFIG/.test(name))).toEqual(
       [],
     );
@@ -522,11 +600,13 @@ test("the count of model reviews survives a new review", async () => {
   const result = await reviewWith({
     [LIST]: [report(5, { modelReviews: 4 }), report(6, { modelReviews: 3 })],
   });
+  expect(requestsOf(result)).toEqual(["PATCH /issues/comments/6", "DELETE /issues/comments/5"]);
   expect(dataOf(result.writes[0]!.body).modelReviews).toBe(4);
 });
 
 test.each([-1, 1.5, "3", null, "many"])("a count of %j is read as zero", async (modelReviews) => {
   const result = await reviewWith({ [LIST]: [report(5, { modelReviews })] });
+  expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5"]);
   expect(dataOf(result.writes[0]!.body).modelReviews).toBe(0);
 });
 

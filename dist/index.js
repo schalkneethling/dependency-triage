@@ -1440,7 +1440,7 @@ async function writeReport(github, number, comments, render) {
 	const body = render(countModelReviews(comments));
 	const newest = reportsIn(comments).at(-1);
 	if (!newest) return github.createComment(number, body);
-	if (!await github.updateComment(newest.id, body)) return writeReport(github, number, comments.filter((comment) => comment !== newest), render);
+	if (!await github.updateComment(newest.id, body)) throw new Error("someone deleted the comment while it was updated");
 }
 /**
 * Two runs that both found no report each post one. Every run that ends with a report calls this,
@@ -1454,7 +1454,9 @@ function markOutdated(github, number, sha) {
 	return withRetries(async () => {
 		const report = reportsIn(await github.comments(number)).at(-1);
 		const body = report && outdatedBody(report.body ?? "", sha);
-		return body ? github.updateComment(report.id, body) : false;
+		if (!body) return false;
+		const { head, state } = await github.pullRequest(number);
+		return head.sha === sha && state === "open" && github.updateComment(report.id, body);
 	});
 }
 /** Returns null when the report is for this commit, or already says that the commit is checked. */
@@ -1562,13 +1564,20 @@ async function review({ env, fetch }) {
 			summary.push(`The checks could not be read: ${codeSpan(messageOf(error))}`);
 		}
 		if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) return skip("checks-pending");
+		const cleanUp = async (comments) => {
+			try {
+				await deleteOlderReports(github, await comments);
+			} catch (error) {
+				fail("An older comment could not be deleted", messageOf(error));
+			}
+		};
 		const key = {
 			headSha: head.sha,
 			checksDigest: checksDigest(checks)
 		};
 		const listed = await github.comments(number);
 		if (isAlreadyReviewed(listed, key)) {
-			await deleteOlderReports(github, listed);
+			await cleanUp(listed);
 			return skip("already-reviewed");
 		}
 		const [facts, logs] = await Promise.all([gatherFacts(github, pull), gatherLogs(github, checks ?? [])]);
@@ -1580,11 +1589,8 @@ async function review({ env, fetch }) {
 			logs
 		});
 		const writeIfCurrent = async () => {
-			const [latest, again, comments] = await Promise.all([
-				github.pullRequest(number),
-				readChecks(github, head.sha, config.requiredChecks),
-				github.comments(number)
-			]);
+			const [again, comments] = await Promise.all([readChecks(github, head.sha, config.requiredChecks), github.comments(number)]);
+			const latest = await github.pullRequest(number);
 			if (latest.head.sha !== head.sha) return "head-moved";
 			if (latest.state !== "open") return "not-open";
 			if (checks !== null && again.checks === null) throw again.error;
@@ -1604,16 +1610,15 @@ async function review({ env, fetch }) {
 		} catch (error) {
 			problem = messageOf(error);
 		}
-		if (reason) return skip(reason);
+		if (reason) {
+			if (reason === "already-reviewed") await cleanUp(github.comments(number));
+			return skip(reason);
+		}
 		outputs.readiness = result.value;
 		outputs.reviewed = "true";
 		summary.push(report);
 		if (problem) return fail("The comment could not be written", problem);
-		try {
-			await deleteOlderReports(github, await github.comments(number));
-		} catch (error) {
-			fail("An older comment could not be deleted", messageOf(error));
-		}
+		await cleanUp(github.comments(number));
 		status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the pull request's comment and in the job summary.`;
 	};
 	try {

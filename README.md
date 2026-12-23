@@ -34,7 +34,7 @@ The Action keeps one comment on each pull request, and needs the permission `pul
 
 When the checks of a new commit start, the comment first says `outdated: commit 9ab41d2 is being checked`, and its readiness line is marked as stale. This needs a workflow that also runs on the `workflow_run` types `requested` and `in_progress`.
 
-Several runs can work on the same pull request at the same moment. Right before each write, the Action looks again at the commit, the checks, and the comments, and stops when one of them changed. That leaves a gap of a single request, which only the workflow can close: give it a [`concurrency` group](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) with `queue: max`, so that its runs wait for each other. Without `queue: max`, GitHub cancels a waiting run when a newer one arrives, and the canceled run can be the one that had to write the review.
+Several runs can work on the same pull request at the same moment. Right before each write, the Action looks again at the commit, the checks, and the comments, and stops when one of them changed. That leaves a gap of one or two requests, which only the workflow can close: give it a [`concurrency` group](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) with `queue: max`, so that its runs wait for each other. Without `queue: max`, GitHub cancels a waiting run when a newer one arrives, and the canceled run can be the one that had to write the review.
 
 The comment holds a small block of data that the page does not show, and the Action keeps nothing anywhere else. It counts the reviews of the pull request that used a model, so when you delete the comment, the count for `maxModelReviews` starts again at zero.
 
@@ -66,7 +66,7 @@ The report also lists the packages that change only in the lockfile. This works 
 
 ## Security
 
-Release notes, check names, and logs are text that other people write, so the report shows them as plain words and code only. Images, HTML, and the addresses of links are removed from prose. A quoted log keeps them as code, where they do nothing. Mentions, commands such as `@dependabot merge`, and references to issues have no effect. A quoted log can still contain a secret that your workflow printed and GitHub did not mask. The review is advisory: text injected into release notes or logs can still make a breaking change look routine.
+Release notes, check names, and logs are text that other people write, so the report shows them as plain words and code only. Images, HTML, and the addresses of links are removed from prose. A quoted log keeps them as code, where they do nothing. Mentions, commands such as `@dependabot merge`, and references to issues have no effect. A quoted log can still contain a secret that your workflow printed and GitHub did not mask. Everyone who can see the pull request can read the quoted lines, and the comment keeps them after GitHub deletes the log. The review is advisory: text injected into release notes or logs can still make a breaking change look routine.
 
 Filled in by [#11](https://github.com/schalkneethling/dependency-triage/issues/11), including the answer to "Can someone else use my Anthropic credentials?". Until then, see [SECURITY.md](SECURITY.md) and the [setup decision record](docs/adr/0001-setup-and-design.md).
 

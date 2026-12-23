@@ -65,9 +65,8 @@ export async function writeReport(
     return github.createComment(number, body);
   }
   if (!(await github.updateComment(newest.id, body))) {
-    // Someone deleted it after the list was read.
-    const others = comments.filter((comment) => comment !== newest);
-    return writeReport(github, number, others, render);
+    // The caller looks at the pull request and its comments again before it writes another one.
+    throw new Error("someone deleted the comment while it was updated");
   }
 }
 
@@ -86,7 +85,12 @@ export function markOutdated(github: GitHub, number: number, sha: string): Promi
   return withRetries(async () => {
     const report = reportsIn(await github.comments(number)).at(-1);
     const body = report && outdatedBody(report.body ?? "", sha);
-    return body ? github.updateComment(report.id, body) : false;
+    if (!body) {
+      return false;
+    }
+    // Read last, because the reads and an earlier try can have waited for a rate limit.
+    const { head, state } = await github.pullRequest(number);
+    return head.sha === sha && state === "open" && github.updateComment(report.id, body);
   });
 }
 
