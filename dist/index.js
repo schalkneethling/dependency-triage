@@ -3197,7 +3197,7 @@ function gatherUse({ root, ecosystem, updates, files }) {
 		const uses = actions.find((action) => action.name === name)?.files ?? [];
 		const versions = updates.filter((update) => update.name === name).map(({ to }) => to);
 		return markers.flatMap((marker) => {
-			const isCertain = isUpdatedFor(marker, entry, {
+			const isCertain = isConditionMet(marker, entry, {
 				root,
 				ecosystem,
 				files,
@@ -3239,11 +3239,12 @@ function gatherUse({ root, ecosystem, updates, files }) {
 }
 /**
 * Whether the package certainly meets the condition of a marker once the pull request is merged. The
-* change is applied to the checkout, and what the project then uses decides. When that is not clear,
+* change is applied to the checkout, and what the project then uses decides. It can have met the
+* condition before, because the workaround is no longer needed then either. When it is not clear,
 * the workaround can still be needed: another folder of the project can keep the old version, and an
 * indirect dependency can have several copies.
 */
-function isUpdatedFor({ file, removeWhen }, { name, declared }, { root, ecosystem, files, uses }) {
+function isConditionMet({ file, removeWhen }, { name, declared }, { root, ecosystem, files, uses }) {
 	const merged = (path) => {
 		const hunks = files.filter((changed) => changed.path === path).flatMap((entry) => entry.hunks);
 		try {

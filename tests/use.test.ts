@@ -208,6 +208,14 @@ describe("a workaround in a workspace", () => {
     expect(removable(files, "")).toEqual([]);
   });
 
+  test("a folder that met the condition before can be cleaned up too", () => {
+    const files = project("^2.1.0", "^2.0.0");
+    const b = edit(files, "packages/b/package.json", "^2.0.0", "^2.1.0");
+    expect(removable(files, b)).toEqual(every);
+    // Without a diff, the checkout alone says so.
+    expect(removable(files, "")).toEqual(["packages/a/m.ts"]);
+  });
+
   test("only the declaration counts, and not a name or a range elsewhere", () => {
     const path = "packages/a/package.json";
     const dependencies = { x: "^2.0.0", y: "1.0.0" };
