@@ -141,7 +141,7 @@ Feature: Say in plain code what a Dependabot pull request changes
   @test
   Scenario: A new commit arrives while the commits and the diff are read
     When the review runs
-    Then the run exits 0 with skipped-reason "stale-event", and no updates are listed
+    Then the run exits 0 with skipped-reason "head-moved", and no updates are listed
 
   @test
   Scenario: A person pushed a commit to Dependabot's branch

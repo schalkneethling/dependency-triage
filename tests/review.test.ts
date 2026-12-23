@@ -92,7 +92,7 @@ describe("which pull request is reviewed", () => {
     expect(result.outputs).toEqual({ readiness: "ready", reviewed: "true", "skipped-reason": "" });
     expect(result.summary).toContain("Merge readiness: ready — 10 checks passed");
     expect(result.printed).toEqual([
-      `Reviewed pull request #1457 at commit ${SHA.slice(0, 7)}: ready. The report is in the job summary.`,
+      `Reviewed pull request #1457 at commit ${SHA.slice(0, 7)}: ready. The report is in the pull request's comment and in the job summary.`,
     ]);
     expect(result.exitCode).toBe(0);
   });
@@ -197,13 +197,6 @@ describe("which pull request is reviewed", () => {
       const result = await runAction({ ...trigger, routes: routes({ pull }) });
       expect(result.outputs).toEqual(skipped("not-open"));
     }
-  });
-
-  test.each(["requested", "in_progress"])("a workflow run that is only %s", async (action) => {
-    const { event, payload } = workflowRun(SHA);
-    const result = await runAction({ event, payload: { ...payload, action }, routes: routes() });
-    expect(result.outputs).toEqual(skipped("unsupported-event"));
-    expect(result.requests).toEqual([]);
   });
 
   test("a check run that is only created does not start a review", async () => {
@@ -384,6 +377,7 @@ describe("whether every check has finished", () => {
 describe("one review per review key", () => {
   const digest = checksDigest(toChecks(passing.checkRuns, passing.statuses));
   const comment = (data: string, user: object = { login: "github-actions[bot]", type: "Bot" }) => ({
+    id: 5,
     user,
     body: `<!-- dependency-review:report -->\n${data}\n\nMerge readiness: ready`,
   });
@@ -510,6 +504,24 @@ describe("what the run reports", () => {
     );
   });
 
+  test.each([
+    "evil.example/productionresultssa0.blob.core.windows.net",
+    "xproductionresultssa0.blob.core.windows.net",
+    "productionresultssa0.blob.core.windows.net.evil.example",
+    "productionresultssaevil.blob.core.windows.net",
+  ])("a log is not read from %s", async (address) => {
+    const html_url = "https://github.com/o/r/actions/runs/1/job/7";
+    const check_runs = [{ ...run("test", "completed", "failure"), html_url }];
+    const location = `https://${address}/log`;
+    const elsewhere = new Reply({ status: 302, headers: { location } });
+    const result = await runAction({
+      ...workflowRun(SHA),
+      routes: routes({ checkRuns: { check_runs }, extra: { "/actions/jobs/7/logs": elsewhere } }),
+    });
+    expect(result.summary).toContain("Its log could not be read: `Request refused");
+    expect(result.requests).not.toContain(location);
+  });
+
   test("a log that cannot be read does not fail the run", async () => {
     const html_url = "https://github.com/o/r/actions/runs/1/job/7";
     const check_runs = [{ ...run("test", "completed", "failure"), html_url }];
@@ -617,7 +629,8 @@ describe("the updates in the report", () => {
     });
     const result = await runAction({ ...manual, routes: changing });
     expect(result.exitCode).toBe(0);
-    expect(result.outputs).toEqual(skipped("stale-event"));
+    expect(result.outputs).toEqual(skipped("head-moved"));
+    expect(result.writes).toEqual([]);
     expect(result.summary).not.toContain("### Updates");
     expect(sha).toBe(OLD_SHA); // the commits were read
   });

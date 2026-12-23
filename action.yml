@@ -3,7 +3,7 @@ description: "Reviews a Dependabot pull request once all of its checks have fini
 author: "Schalk Neethling"
 inputs:
   github-token:
-    description: "The token that reads the pull request, its checks, and its comments. It needs the permissions pull-requests: read, checks: read, statuses: read, and actions: read. Keep the default, because the Action recognizes only comments by github-actions[bot] as its own."
+    description: "The token that reads the pull request and its checks, and writes the comment. It needs the permissions pull-requests: write, checks: read, statuses: read, and actions: read. Keep the default, because the Action recognizes only comments by github-actions[bot] as its own."
     required: false
     default: "${{ github.token }}"
   config-path:
@@ -19,7 +19,7 @@ outputs:
   reviewed:
     description: "true when a review ran, and false when it did not."
   skipped-reason:
-    description: "Why no review ran: unsupported-event, not-reviewable, not-open, stale-event, checks-pending, or already-reviewed. Empty when a review ran, or when the run failed before it could decide."
+    description: "Why no review ran: unsupported-event, not-reviewable, not-open, stale-event, checks-pending, head-moved, checks-changed, or already-reviewed. Empty when a review ran, or when the run failed before it could decide."
 runs:
   using: "node24"
   main: "dist/index.js"

@@ -6,8 +6,8 @@ import { codeSpan, fence, prose, webLink } from "./core/text.ts";
 import type { Update } from "./core/updates.ts";
 import type { Facts, FailureLog } from "./facts.ts";
 
-// Turns what the review found into the report. The report goes to the job summary, and issue #9
-// posts it as a comment.
+// Turns what the review found into the report, for the job summary and the comment that post.ts
+// writes.
 
 /**
  * Sentences for the sections about the release notes, one for each item. A model or a release note

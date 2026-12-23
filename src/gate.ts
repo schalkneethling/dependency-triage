@@ -1,6 +1,6 @@
 import type { Check } from "./core/checks.ts";
-import { addMissingRequired, checksDigest, dropSuperseded, toChecks } from "./core/checks.ts";
-import type { Comment, GitHub, PullRequest } from "./github.ts";
+import { addMissingRequired, dropSuperseded, toChecks } from "./core/checks.ts";
+import type { GitHub, PullRequest } from "./github.ts";
 
 // The gate decides whether this run reviews a pull request. The workflow's own filter tests only
 // the branch name and the event, which a fork can imitate, so the checks on the author and the
@@ -13,6 +13,8 @@ export type SkipReason =
   | "not-open"
   | "stale-event"
   | "checks-pending"
+  | "head-moved"
+  | "checks-changed"
   | "already-reviewed";
 
 export type Trigger =
@@ -20,7 +22,8 @@ export type Trigger =
   // `strict` means the event must be for the head commit of an open pull request. GitHub sends
   // check_run and status events for every commit, so any other commit is not this Action's
   // business. A workflow_run names its pull request, so an older commit there is a stale event.
-  | { kind: "commit"; sha: string; numbers: number[]; strict: boolean };
+  // `isStart` means the checks have only started, so there is nothing to review yet.
+  | { kind: "commit"; sha: string; numbers: number[]; strict: boolean; isStart: boolean };
 
 interface EventPayload {
   action: string;
@@ -37,7 +40,9 @@ interface EventPayload {
 export function readTrigger(event: string, payload: EventPayload, pullRequestInput: string) {
   // When a run is only requested or in progress, most checks do not exist yet, so the ones that do
   // could all have passed.
-  if ((event === "workflow_run" || event === "check_run") && payload.action !== "completed") {
+  const isStart = event === "workflow_run" && ["requested", "in_progress"].includes(payload.action);
+  const isRun = event === "workflow_run" || event === "check_run";
+  if (isRun && !isStart && payload.action !== "completed") {
     return null;
   }
   switch (event) {
@@ -56,6 +61,7 @@ export function readTrigger(event: string, payload: EventPayload, pullRequestInp
           .filter((pull) => pull.base.repo.id === payload.repository.id)
           .map((pull) => pull.number),
         strict: false,
+        isStart,
       } satisfies Trigger;
     case "check_run":
       return {
@@ -63,9 +69,16 @@ export function readTrigger(event: string, payload: EventPayload, pullRequestInp
         sha: payload.check_run.head_sha,
         numbers: [],
         strict: true,
+        isStart,
       } satisfies Trigger;
     case "status":
-      return { kind: "commit", sha: payload.sha, numbers: [], strict: true } satisfies Trigger;
+      return {
+        kind: "commit",
+        sha: payload.sha,
+        numbers: [],
+        strict: true,
+        isStart,
+      } satisfies Trigger;
     default:
       return null;
   }
@@ -128,34 +141,5 @@ export async function readChecks(
     return { checks: addMissingRequired(toChecks(current, statuses), requiredChecks) };
   } catch (error) {
     return { checks: null, error };
-  }
-}
-
-// The Action's own comment starts with REPORT_MARKER and holds one data block. Both are written
-// by the code that posts the comment.
-export const REPORT_MARKER = "<!-- dependency-review:report -->";
-const DATA_BLOCK = /<!-- dependency-review:data (.*?) -->/;
-
-/** The review key is the head commit plus the state of every check on it. */
-export function isAlreadyReviewed(
-  comments: Comment[],
-  headSha: string,
-  checks: Check[] | null,
-): boolean {
-  const report = comments.findLast(
-    ({ user, body }) =>
-      user?.login === "github-actions[bot]" &&
-      user.type === "Bot" &&
-      body?.startsWith(REPORT_MARKER),
-  );
-  const data = parseJson(DATA_BLOCK.exec(report?.body ?? "")?.[1] ?? "null");
-  return data?.headSha === headSha && data?.checksDigest === checksDigest(checks);
-}
-
-function parseJson(text: string): { headSha?: unknown; checksDigest?: unknown } | null {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
   }
 }

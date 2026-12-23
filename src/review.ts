@@ -2,17 +2,19 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderComment } from "./comment.ts";
 import { loadConfig } from "./config.ts";
-import { readiness } from "./core/checks.ts";
+import { checksDigest, readiness } from "./core/checks.ts";
 import { codeSpan } from "./core/text.ts";
 import { gatherFacts, gatherLogs } from "./facts.ts";
+import { findPullRequest, readChecks, readTrigger, type SkipReason } from "./gate.ts";
+import { type Comment, createGitHub } from "./github.ts";
+import { withRetries } from "./http.ts";
 import {
-  findPullRequest,
+  deleteOlderReports,
   isAlreadyReviewed,
-  readChecks,
-  readTrigger,
-  type SkipReason,
-} from "./gate.ts";
-import { createGitHub } from "./github.ts";
+  markOutdated,
+  reportBody,
+  writeReport,
+} from "./post.ts";
 import { type Env, getInput, log, logError, setOutputs, writeSummary } from "./runtime.ts";
 
 /** Runs the Action once and returns its exit code. The outputs are set on every path. */
@@ -63,6 +65,12 @@ export async function review({
     const { pull } = found;
     const { number, head } = pull;
     summary.push(`Pull request #${number} at commit \`${head.sha.slice(0, 7)}\`.`);
+    if (trigger.kind === "commit" && trigger.isStart) {
+      if (await markOutdated(github, number, head.sha)) {
+        summary.push("The comment is marked as outdated.");
+      }
+      return skip("checks-pending");
+    }
 
     const { config, errors, warnings } = loadConfig(
       resolve(env.GITHUB_WORKSPACE ?? "", getInput(env, "config-path")),
@@ -85,7 +93,17 @@ export async function review({
     if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) {
       return skip("checks-pending");
     }
-    if (isAlreadyReviewed(await github.comments(number), head.sha, checks)) {
+    const cleanUp = async (comments: Comment[] | Promise<Comment[]>) => {
+      try {
+        await deleteOlderReports(github, await comments);
+      } catch (error) {
+        fail("An older comment could not be deleted", messageOf(error));
+      }
+    };
+    const key = { headSha: head.sha, checksDigest: checksDigest(checks) };
+    const listed = await github.comments(number);
+    if (isAlreadyReviewed(listed, key)) {
+      await cleanUp(listed);
       return skip("already-reviewed");
     }
 
@@ -94,18 +112,62 @@ export async function review({
       gatherFacts(github, pull),
       gatherLogs(github, checks ?? []),
     ]);
-    // The commits and the diff are read by number, so they can belong to a newer commit than the
-    // checks. That commit starts its own review.
-    if ((await github.pullRequest(number)).head.sha !== head.sha) {
-      return skip("stale-event");
-    }
     const result = readiness(checks);
+    const report = renderComment({ checks, readiness: result, facts, logs });
+
+    // A push, a merge, a new check result, or another run can have happened since this run started,
+    // so this looks again right before every request that writes the report. The commits and the
+    // diff were read by number, so after a push they can also belong to a newer commit.
+    const writeIfCurrent = async (): Promise<SkipReason | null> => {
+      const [again, comments] = await Promise.all([
+        readChecks(github, head.sha, config.requiredChecks),
+        github.comments(number),
+      ]);
+      // Read last, because the others can have waited for a rate limit.
+      const latest = await github.pullRequest(number);
+      if (latest.head.sha !== head.sha) {
+        return "head-moved";
+      }
+      if (latest.state !== "open") {
+        return "not-open";
+      }
+      if (checks !== null && again.checks === null) {
+        throw again.error;
+      }
+      if (checksDigest(again.checks) !== key.checksDigest) {
+        return "checks-changed";
+      }
+      if (isAlreadyReviewed(comments, key)) {
+        return "already-reviewed";
+      }
+      await writeReport(github, number, comments, (modelReviews) =>
+        reportBody({ ...key, readiness: result.value, modelReviews }, report),
+      );
+      return null;
+    };
+    let reason: SkipReason | null = null;
+    let problem = "";
+    try {
+      reason = await withRetries(writeIfCurrent);
+    } catch (error) {
+      problem = messageOf(error);
+    }
+    if (reason) {
+      if (reason === "already-reviewed") {
+        await cleanUp(github.comments(number));
+      }
+      return skip(reason);
+    }
     outputs.readiness = result.value;
     outputs.reviewed = "true";
-    summary.push(renderComment({ checks, readiness: result, facts, logs }));
-    // The report quotes other people's text, so it goes to the job summary and not to stdout, where
-    // the runner looks for commands.
-    status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the job summary.`;
+    summary.push(report);
+    if (problem) {
+      return fail("The comment could not be written", problem);
+    }
+    await cleanUp(github.comments(number));
+    // The report quotes other people's text, so it is never printed to stdout, where the runner
+    // looks for commands.
+    status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the pull request's comment and in the job summary.`;
   };
 
   try {
@@ -131,6 +193,9 @@ const skipText: Record<SkipReason, string> = {
   "not-open": "the pull request is closed",
   "stale-event": "the pull request has a newer commit than the one that this run is for",
   "checks-pending": "at least one check has not finished",
+  "head-moved": "a new commit arrived while the review ran, and it starts its own review",
+  "checks-changed":
+    "a check got another result while the review ran, and that result starts its own review",
   "already-reviewed": "this commit was already reviewed with the same check results",
 };
 

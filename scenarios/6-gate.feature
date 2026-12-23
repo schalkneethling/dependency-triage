@@ -60,8 +60,6 @@ Feature: Review a Dependabot pull request once per state, and only when every ch
 
     Examples:
       | event                                        |
-      | workflow_run with the action requested       |
-      | workflow_run with the action in_progress     |
       | check_run with the action created            |
       | pull_request                                 |
 

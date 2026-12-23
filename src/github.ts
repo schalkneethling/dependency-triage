@@ -22,6 +22,7 @@ export interface Commit {
 }
 
 export interface Comment {
+  id: number;
   user: Account | null;
   body?: string;
 }
@@ -58,6 +59,19 @@ export function createGitHub({
   async function getJson<T>(url: string) {
     const response = await http.get(url, headers);
     return { data: parse<T>(response.body), link: response.headers.get("link") ?? "" };
+  }
+
+  /** Changes a comment, and returns false when it does not exist anymore. */
+  async function change(method: "PATCH" | "DELETE", id: number, body?: string) {
+    try {
+      await http.write(method, `${base}/issues/comments/${id}`, headers, body && { body });
+      return true;
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) {
+        return false;
+      }
+      throw error;
+    }
   }
 
   /** Follows the `next` link as GitHub gives it, because it names the repository by its ID. */
@@ -107,6 +121,11 @@ export function createGitHub({
     jobLog: (id: number) =>
       http.download(`${base}/actions/jobs/${id}/logs`, headers, (host) => LOG_HOST.test(host)),
     comments: (number: number) => getAll(`/issues/${number}/comments`, (page: Comment[]) => page),
+    // These three need the permission `pull-requests: write`.
+    createComment: (number: number, body: string) =>
+      http.write("POST", `${base}/issues/${number}/comments`, headers, { body }),
+    updateComment: (id: number, body: string) => change("PATCH", id, body),
+    deleteComment: (id: number) => change("DELETE", id),
   };
 }
 
