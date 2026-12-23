@@ -60,6 +60,7 @@ function githubStub(routes: Record<string, unknown>) {
     if (method === "POST") {
       const newId = 9000 + posted.length;
       posted.push({ id: newId, body, user: { login: "github-actions[bot]", type: "Bot" } });
+      known.add(newId);
       return Response.json({ id: newId }, { status: 201 });
     }
     if (method === "DELETE") {
