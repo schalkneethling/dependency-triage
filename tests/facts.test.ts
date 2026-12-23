@@ -35,6 +35,7 @@ test("the recorded github-actions update", async () => {
     ],
     lockfileOnly: [],
     releases: expect.any(Array),
+    sources: new Map([["actions/checkout", "https://github.com/actions/checkout"]]),
     use: {
       packages: [],
       actions: [{ name: "actions/checkout", files: [".github/workflows/ci.yml"] }],

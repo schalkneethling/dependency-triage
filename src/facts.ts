@@ -15,6 +15,8 @@ export interface Facts {
   updates: Update[];
   lockfileOnly: LockfileChange[];
   releases: Release[];
+  /** The address of the repository of each package. */
+  sources: Map<string, string>;
   use: Use;
   /** Whole sentences for the "Could not verify" section. */
   notes: string[];
@@ -49,6 +51,7 @@ export async function gatherFacts(github: GitHub, pull: PullRequest, root: strin
     updates,
     lockfileOnly: lockfileOnlyChanges(lockfileChanges(files), updates),
     releases: read.releases,
+    sources: read.sources,
     use,
     limits,
     notes: [

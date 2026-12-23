@@ -86,11 +86,10 @@ describe("the example workflow", () => {
     expect(review.permissions["id-token"]).toBe("write");
   });
 
-  test("passes only inputs that the Action has, or that #12 and #14 add", () => {
+  test("passes only inputs that the Action has, or that #14 adds", () => {
     const { inputs } = parse(read("action.yml"));
     // Take a name off this list when action.yml declares it.
     const planned = [
-      "subq-api-key",
       "anthropic-federation-rule-id",
       "anthropic-organization-id",
       "anthropic-service-account-id",

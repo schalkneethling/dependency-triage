@@ -1,0 +1,17 @@
+{
+  "subq": {
+    "subq-snap-1.3": {
+      "status": "provisional: chosen from the recordings of spike #2, not calibrated until issue #13",
+      "date": "2026-12-23",
+      "noul": {
+        "breaking": { "low": 0.2, "high": 0.8 },
+        "security": { "low": 0.2, "high": 0.8 },
+        "touches_usage": { "low": 0.2, "high": 0.8 }
+      },
+      "choice": {
+        "kind": { "minConfidence": 0.6 },
+        "fixed_workaround": { "minConfidence": 0.6 }
+      }
+    }
+  }
+}

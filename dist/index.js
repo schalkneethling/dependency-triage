@@ -483,40 +483,109 @@ function renderBlock({ lead = "", items, short, separator = "\n", count }) {
 	return [`${lead}${lead && !isInline ? "\n" : ""}${shown}`, ...more ? [more] : []].join(count > 0 ? isInline ? ", " : "\n\n" : "");
 }
 // src/comment.ts
-function renderComment({ checks, readiness, facts, logs, findings = {} }) {
+function renderComment({ checks, readiness, facts, logs, triage }) {
 	const line = readinessLine(readiness);
-	if (readiness.value === "ready" && !needsACloserLook(facts, findings)) return renderReport({
-		verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${NOT_ANALYZED}.`,
-		sections: { brief: briefBlocks(facts, checks ?? []) },
+	const limits = [...facts.limits, ...triage.limits];
+	if (readiness.value === "ready" && !needsACloserLook(facts, triage)) return renderReport({
+		verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${triageResult(triage)}`,
+		sections: { brief: briefBlocks({
+			...facts,
+			limits
+		}, checks ?? []) },
 		readiness: line
 	});
-	const found = (name) => ({ items: (findings[name] ?? []).map((text) => `- ${prose(text)}`) });
+	const isImportant = ({ security, kind }) => security === "yes" || kind === "deprecation";
+	const other = triage.items.filter((item) => item.breaking === "no" && !isImportant(item));
 	return renderReport({
-		verdict: verdictOf(readiness),
+		verdict: `${verdictOf(readiness)} ${triageResult(triage)}`,
 		sections: {
 			checks: checkBlocks(checks ?? [], logs, facts),
 			updates: updateBlocks(facts),
 			lockfile: [{ items: groupFamilies(facts.lockfileOnly).map(lockfileLine) }],
-			breaking: [found("breaking")],
-			important: [found("important")],
-			features: [found("features")],
-			workarounds: [...workaroundBlocks(facts), found("workarounds")],
-			notes: [{ items: [...facts.notes, ...facts.limits].map((note) => `- ${note}`) }]
+			breaking: breakingBlocks(facts, triage),
+			important: [quoted(triage.items.filter(isImportant), triage)],
+			features: [quoted(other.filter(({ kind }) => kind === "new_feature"), triage)],
+			workarounds: workaroundBlocks(facts, triage),
+			notes: [{ items: [
+				...facts.notes,
+				...triage.notes,
+				...limits
+			].map((note) => `- ${note}`) }, {
+				lead: `${triage.provider} could not settle these release notes, so read them yourself:\n`,
+				...quoted(other.filter(({ result }) => result === "uncertain"), triage)
+			}]
 		},
 		readiness: line
 	});
 }
 const PASSED = "**Every check passed or was skipped.**";
-const NOT_ANALYZED = "What the release notes say was not analyzed";
 function verdictOf({ value, reason }) {
 	switch (value) {
 		case "not ready": return `**This pull request cannot be merged as it is: ${reason}.**`;
 		case "unknown": return `**It is not known yet whether this pull request can be merged: ${reason}.**`;
-		case "ready": return `${PASSED} ${NOT_ANALYZED}, so read them before you merge.`;
+		case "ready": return PASSED;
 	}
 }
-function needsACloserLook({ updates, lockfileOnly, notes, use }, findings) {
-	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade$1(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || use.workarounds.length > 0 || Object.values(findings).some((texts) => texts.length > 0);
+/** Says how much of the release notes was triaged, and what that found. */
+function triageResult({ provider, total, items }) {
+	if (total === 0) return "No release notes were found.";
+	if (items.length === 0) return "What the release notes say was not analyzed, so read them before you merge.";
+	const open = items.filter(({ result }) => result !== "routine").length;
+	const found = open === 0 ? `${provider} found only routine changes in the ${counted(items.length, "release note")} that it read.` : `Of the ${counted(items.length, "release note")} that ${provider} read, ${open} ${open === 1 ? "needs" : "need"} a closer look.`;
+	const rest = total - items.length;
+	return rest === 0 ? found : `${found} Read the other ${rest === 1 ? "one" : rest} before you merge.`;
+}
+const quoted = (items, triage) => ({ items: items.map((item) => `- ${quote(item, triage)}`) });
+/** Quotes a release note, with what the provider says about it. */
+function quote(item, { provider }) {
+	const { breaking, security, kind, touchesUsage, isCut } = item;
+	const remarks = [
+		{
+			yes: "breaking",
+			uncertain: "perhaps breaking",
+			no: ""
+		}[breaking],
+		{
+			yes: "a security fix",
+			uncertain: "perhaps a security fix",
+			no: ""
+		}[security],
+		kinds[kind] ?? "",
+		touchesUsage === "yes" ? "changes something that the project uses" : "",
+		isCut ? "only its start was read" : ""
+	].filter(Boolean);
+	const said = remarks.length > 0 ? ` (${provider}: ${remarks.join(", ")})` : "";
+	return `${codeSpan(item.package)} ${codeSpan(item.version)}: ${sentence(item.text)}${said}.`;
+}
+const kinds = {
+	new_feature: "a new feature",
+	deprecation: "a deprecation",
+	uncertain: "the kind of change is not clear"
+};
+/** Groups the breaking changes by what the use of their package says. No model is asked. */
+function breakingBlocks(facts, triage) {
+	const groups = Map.groupBy(triage.items.filter(({ breaking }) => breaking === "yes"), (item) => impactOf(item.package, facts));
+	const unsure = triage.items.filter(({ breaking }) => breaking === "uncertain");
+	return [...[...groups].map(([impact, group]) => ({
+		lead: `${impact}\n`,
+		...quoted(group, triage)
+	})), {
+		lead: `${triage.provider} could not tell whether these are breaking:\n`,
+		...quoted(unsure, triage)
+	}];
+}
+function impactOf(name, { use }) {
+	const used = use.packages.find((entry) => entry.name === name);
+	if (!(used !== void 0 && !name.startsWith("@types/") && [
+		used.files,
+		used.opaqueFiles,
+		used.configFiles,
+		used.scripts
+	].every((places) => places.length === 0))) return "Whether these affect the project was not checked:";
+	return used.bins?.names && !use.isPartial ? `${codeSpan(name)} does not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows and shell scripts were not searched.` : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
+}
+function needsACloserLook({ updates, lockfileOnly, notes, use }, triage) {
+	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade$1(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || use.workarounds.length > 0 || triage.notes.length > 0 || triage.items.some(({ result }) => result !== "routine");
 }
 function briefBlocks(facts, checks) {
 	const { updates, lockfileOnly, limits } = facts;
@@ -564,17 +633,24 @@ function useOf({ name, files, symbols, opaqueFiles, configFiles, scripts }) {
 const counted = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 /** Untrusted words without a period at their end, because one follows. */
 const sentence = (text) => prose(text.replace(/\.$/, ""));
-function workaroundBlocks({ use: { workarounds } }) {
+function workaroundBlocks({ use: { workarounds } }, triage) {
 	const [removable, others] = [true, false].map((isRemovable) => workarounds.filter((workaround) => workaround.isRemovable === isRemovable));
 	const place = ({ file, line }) => {
 		const text = `${file}:${line}`;
 		return codeSpan(text.length > 100 ? `…${text.slice(-99)}` : text);
 	};
 	const about = ({ package: name, description }) => `for ${codeSpan(name)}${description ? `: ${sentence(description)}` : ""}`;
-	return [{ items: removable.map((workaround) => `- ${place(workaround)}, ${about(workaround)}. The new version meets its condition, ${codeSpan(workaround.removeWhen)}, so remove it and run the tests.`) }, {
-		lead: "The new version alone does not decide these, so they need your judgment:\n",
-		items: others.map((workaround) => `- ${place(workaround)}, ${about(workaround)}. ${workaround.removeWhen ? `Its condition: ${sentence(workaround.removeWhen)}` : "It has no condition"}.`)
-	}];
+	return [
+		{ items: removable.map((workaround) => `- ${place(workaround)}, ${about(workaround)}. The new version meets its condition, ${codeSpan(workaround.removeWhen)}, so remove it and run the tests.`) },
+		{
+			lead: "The new version alone does not decide these, so they need your judgment:\n",
+			items: others.map((workaround) => `- ${place(workaround)}, ${about(workaround)}. ${workaround.removeWhen ? `Its condition: ${sentence(workaround.removeWhen)}` : "It has no condition"}.`)
+		},
+		{
+			lead: `${triage.provider} matched these to a release note that can make them unnecessary:\n`,
+			items: triage.items.flatMap((item) => item.workaround ? [`- ${place(item.workaround)}: ${quote(item, triage)}`] : [])
+		}
+	];
 }
 function checkBlocks(checks, logs, facts) {
 	const passed = checks.filter(({ bucket }) => bucket === "pass").length;
@@ -684,17 +760,21 @@ const defaultConfig = {
 	/** Checks that must have reported before a review runs. */
 	requiredChecks: [],
 	/** How many reviews of one pull request may use a model. */
-	maxModelReviews: 5
+	maxModelReviews: 5,
+	/** How many release-note items one review sends to the triage provider. */
+	maxItems: 300
+};
+const wholeNumber = {
+	valid: (value) => Number.isInteger(value) && value >= 0,
+	expected: "a whole number, 0 or higher"
 };
 const rules = {
 	requiredChecks: {
 		valid: (value) => Array.isArray(value) && value.every((name) => typeof name === "string" && name !== ""),
 		expected: "a list of check names"
 	},
-	maxModelReviews: {
-		valid: (value) => Number.isInteger(value) && value >= 0,
-		expected: "a whole number, 0 or higher"
-	}
+	maxModelReviews: wholeNumber,
+	maxItems: wholeNumber
 };
 /** An invalid key falls back to its default and is reported; the valid keys still apply. */
 function parseConfig(text) {
@@ -2876,12 +2956,15 @@ var HttpError = class extends Error {
 	status;
 	retryAfterMs;
 	location;
-	constructor(url, response) {
+	/** What `ask` read from the body. It is untrusted. */
+	type;
+	constructor(url, response, type = "") {
 		super(`${url.host} answered ${response.status} for ${url.pathname}`);
 		this.name = "HttpError";
 		this.status = response.status;
 		this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
 		this.location = response.headers.get("location");
+		this.type = type;
 	}
 };
 /** A request that this file does not send. Trying again would give the same result. */
@@ -2899,7 +2982,7 @@ function createHttpClient({ allowed, fetch }) {
 		if (url.origin !== base.origin || !url.pathname.startsWith(basePath)) throw new RefusedError(`${url.origin} is outside ${base.href}`);
 		return url;
 	}
-	/** Sends one request. `read` gets every answer, with the status that it expects. */
+	/** Sends one request. `read` gets every answer with an expected status. */
 	async function send(url, request, expected, read) {
 		const abort = new AbortController();
 		const timer = setTimeout(() => {
@@ -2911,7 +2994,7 @@ function createHttpClient({ allowed, fetch }) {
 				redirect: "manual",
 				signal: abort.signal
 			});
-			if (expected === "ok" ? !response.ok : response.status !== expected) {
+			if (!(expected === "any" || (expected === "ok" ? response.ok : response.status === expected))) {
 				await response.body?.cancel();
 				throw new HttpError(url, response);
 			}
@@ -2972,6 +3055,26 @@ function createHttpClient({ allowed, fetch }) {
 			} catch (error) {
 				throw method === "POST" && !isRateLimit(error) ? markFinal(error) : error;
 			}
+		},
+		/**
+		* Sends a question to an API that takes it as a POST. It changes nothing there, so it is sent
+		* again as in `get`. `readType` finds the kind of an error in the body of the answer.
+		*/
+		async ask(address, headers, question, readType) {
+			const url = check(address);
+			const request = {
+				method: "POST",
+				headers: {
+					...headers,
+					"content-type": "application/json"
+				},
+				body: JSON.stringify(question)
+			};
+			return withRetries(() => send(url, request, "any", async (response) => {
+				const body = await response.text();
+				if (!response.ok) throw new HttpError(url, response, readType(body));
+				return body;
+			}));
 		},
 		/**
 		* Reads a file that the API keeps on another host, to which it answers with a redirect. The
@@ -3049,6 +3152,7 @@ function parseRetryAfter(value) {
 */
 async function gatherReleaseNotes({ github, root, ecosystem, updates, message, body }) {
 	const found = /* @__PURE__ */ new Map();
+	const sources = /* @__PURE__ */ new Map();
 	const notes = /* @__PURE__ */ new Set();
 	const add = (name, selected) => {
 		const releases = selected.map((release) => toRelease(name, release));
@@ -3073,8 +3177,9 @@ async function gatherReleaseNotes({ github, root, ecosystem, updates, message, b
 			notes.add(`The release notes of ${label} were not looked for, because Dependabot's commit message names no repository for it.`);
 			return [];
 		}
+		sources.set(name, source);
 		const { links, releases, isComplete } = notesInBody(body, update, isOnly);
-		const foreign = links.find((link) => !isIn(link, source));
+		const foreign = links.find((link) => !isIn$1(link, source));
 		if (foreign) notes.add(`The pull request links to ${codeSpan(repositoryUrl(foreign) ?? foreign)} for the notes of ${label}, but the repository of the package is ${codeSpan(source)}. The notes in the pull request were not used.`);
 		const quoted = foreign ? [] : selectReleases(releases, update);
 		if (isComplete && hasTarget(quoted, to)) {
@@ -3106,6 +3211,7 @@ async function gatherReleaseNotes({ github, root, ecosystem, updates, message, b
 	}
 	return {
 		releases: [...found.values()],
+		sources,
 		notes: [...notes]
 	};
 }
@@ -3137,7 +3243,7 @@ async function readReleases(github, source, group) {
 	}
 }
 /** Whether a link leads into a repository. GitHub does not tell upper case from lower case. */
-const isIn = (link, source) => `${repositoryUrl(link)}/`.toLowerCase().startsWith(`${source}/`.toLowerCase());
+const isIn$1 = (link, source) => `${repositoryUrl(link)}/`.toLowerCase().startsWith(`${source}/`.toLowerCase());
 /**
 * The repository of a package that does not depend on what Dependabot wrote. The name of an action
 * is its repository. For an npm package, its installed package.json names one.
@@ -3233,6 +3339,7 @@ function gatherUse({ root, ecosystem, updates, files }) {
 		packages,
 		actions: [],
 		workarounds,
+		isPartial: map.skippedFiles.length + map.skippedFolders.length > 0 || void 0,
 		notes: map.packages.filter(({ name, declared }) => declared.length === 0 && direct.includes(name)).map(({ name }) => unknown(name, "no `package.json` in the checkout declares it")),
 		limits: limitsOf(map, packages)
 	};
@@ -3357,6 +3464,7 @@ async function gatherFacts(github, pull, root) {
 		updates,
 		lockfileOnly: lockfileOnlyChanges(lockfileChanges(files), updates),
 		releases: read.releases,
+		sources: read.sources,
 		use,
 		limits,
 		notes: [
@@ -3521,7 +3629,7 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 	async function getJson(url) {
 		const response = await http.get(url, headers);
 		return {
-			data: parse(response.body),
+			data: parse$1(response.body),
 			link: response.headers.get("link") ?? ""
 		};
 	}
@@ -3598,7 +3706,7 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 }
 const nextPage = (link) => /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
 /** JSON.parse puts a part of the text in its message, and errors are printed. */
-function parse(text) {
+function parse$1(text) {
 	try {
 		return JSON.parse(text);
 	} catch {
@@ -3620,17 +3728,14 @@ function countModelReviews(comments) {
 	return Math.max(0, ...counts.filter((count) => Number.isInteger(count)));
 }
 function reportBody(review, report) {
-	const { headSha, checksDigest, readiness, modelReviews } = review;
+	const { headSha, checksDigest, readiness, engines, tokens, modelReviews } = review;
 	return withData({
 		schema: SCHEMA,
 		headSha,
 		checksDigest,
 		readiness,
-		engines: [],
-		tokens: {
-			input: 0,
-			output: 0
-		},
+		engines,
+		tokens,
 		modelReviews
 	}, report);
 }
@@ -3686,6 +3791,113 @@ function readData(comment) {
 		return {};
 	}
 }
+// src/providers/triage/types.ts
+/** The message says what happened, such as `503`. It can hold untrusted text, but never the key. */
+var ProviderError = class extends Error {
+	kind;
+	/** What an answer cost that was not valid. */
+	tokens;
+	constructor(kind, message, tokens = {
+		input: 0,
+		output: 0
+	}) {
+		super(message);
+		this.tokens = tokens;
+		this.name = "ProviderError";
+		this.kind = kind;
+	}
+};
+// src/providers/triage/subq.ts
+const API = "https://api.subq.ai/v1";
+const MODEL = "subq-snap-1.3";
+const subq$1 = {
+	id: "subq",
+	name: "SubQ",
+	model: MODEL,
+	keyInput: "subq-api-key",
+	connect({ key, fetch }) {
+		const http = createHttpClient({
+			allowed: API,
+			fetch
+		});
+		return async (state, questions) => {
+			if (!/^[\x21-\x7e]+$/.test(key)) throw new ProviderError("auth", "it has a space, a line break, or another invalid character");
+			const question = {
+				model: MODEL,
+				store: false,
+				state,
+				questions
+			};
+			const headers = { authorization: `Bearer ${key}` };
+			let body;
+			try {
+				body = await http.ask(`${API}/systemone`, headers, question, errorType);
+			} catch (error) {
+				throw toProviderError(error);
+			}
+			const { answers, usage } = parse(body) ?? {};
+			const tokens = {
+				input: count(usage?.input_tokens),
+				output: count(usage?.output_tokens)
+			};
+			return {
+				answers: readAnswers(questions, answers, tokens),
+				tokens
+			};
+		};
+	}
+};
+function parse(body) {
+	try {
+		return JSON.parse(body);
+	} catch {
+		return;
+	}
+}
+function errorType(body) {
+	const type = parse(body)?.detail?.error_type;
+	return typeof type === "string" ? type.slice(0, 50) : "";
+}
+function toProviderError(error) {
+	if (!(error instanceof HttpError)) return new ProviderError("retryable", error instanceof Error && !(error instanceof TypeError) ? error.message : "the request failed");
+	const { status, type } = error;
+	const message = [status, type].filter(Boolean).join(", ");
+	if ([
+		401,
+		402,
+		403
+	].includes(status)) return new ProviderError("auth", message);
+	if ([
+		400,
+		413,
+		422
+	].includes(status)) return new ProviderError("invalid-item", message);
+	return new ProviderError("retryable", String(status));
+}
+const count = (value) => isIn(value, Number.MAX_SAFE_INTEGER) ? value : 0;
+const isIn = (value, max) => typeof value === "number" && value >= 0 && value <= max;
+/** Rejects the whole answer when one part does not have the documented form. */
+function readAnswers(questions, answers, tokens) {
+	const read = Object.entries(questions).map(([name, question]) => {
+		const answer = answers?.[name];
+		if (question.type === "noul") {
+			if (!isIn(answer?.noul, 1)) throw new ProviderError("invalid-answer", name, tokens);
+			return [name, { noul: answer.noul }];
+		}
+		const { choice, probabilities, confidence } = answer ?? {};
+		const options = Object.keys(question.criteria);
+		if (!options.includes(choice) || !options.every((option) => isIn(probabilities?.[option], 1)) || !isIn(confidence, 1)) throw new ProviderError("invalid-answer", name, tokens);
+		return [name, {
+			choice,
+			probabilities,
+			confidence
+		}];
+	});
+	return Object.fromEntries(read);
+}
+// src/providers/index.ts
+/** The adapters that the input `triage-provider` can choose. */
+const triageProviders = [subq$1];
 // src/runtime.ts
 /** Reads an input of action.yml. GitHub passes `config-path` as `INPUT_CONFIG-PATH`. */
 function getInput(env, name) {
@@ -3718,9 +3930,245 @@ function writeSummary(env, markdown) {
 function append(file, text) {
 	if (file) appendFileSync(file, text);
 }
+// src/triage.ts
+const calibrated = { subq: { "subq-snap-1.3": {
+	"status": "provisional: chosen from the recordings of spike #2, not calibrated until issue #13",
+	"date": "2026-12-23",
+	"noul": {
+		"breaking": {
+			"low": .2,
+			"high": .8
+		},
+		"security": {
+			"low": .2,
+			"high": .8
+		},
+		"touches_usage": {
+			"low": .2,
+			"high": .8
+		}
+	},
+	"choice": {
+		"kind": { "minConfidence": .6 },
+		"fixed_workaround": { "minConfidence": .6 }
+	}
+} } };
+const MAX_TEXT = 2e3;
+const MAX_IN_FLIGHT = 5;
+const MAX_MINUTES = 10;
+async function triage({ facts, provider, readKey, fetch, config, modelReviews, thresholds = calibrated[provider.id]?.[provider.model] }) {
+	const all = byTier(facts);
+	const result = {
+		provider: provider.name,
+		model: provider.model,
+		total: all.length,
+		items: [],
+		isUsed: false,
+		tokens: {
+			input: 0,
+			output: 0
+		},
+		notes: [],
+		limits: []
+	};
+	const notAnalyzed = (reason) => `The release notes were not analyzed, because ${reason}`;
+	if (all.length === 0) return result;
+	if (config.maxModelReviews === 0 || config.maxItems === 0) {
+		result.limits.push(notAnalyzed("the configuration allows no use of a model."));
+		return result;
+	}
+	if (modelReviews >= config.maxModelReviews) {
+		const limit = config.maxModelReviews === 1 ? "1 review" : `${config.maxModelReviews} reviews`;
+		result.notes.push(notAnalyzed(`this pull request reached its limit of ${limit} with a model (\`maxModelReviews\`).`));
+		return result;
+	}
+	if (!thresholds) {
+		result.limits.push(notAnalyzed(`triage is not calibrated for ${codeSpan(provider.id)} with the model ${codeSpan(provider.model)}.`));
+		return result;
+	}
+	const key = readKey();
+	if (!key) {
+		result.limits.push(notAnalyzed(`no ${provider.name} key reached this run. Store the key in the Actions secrets of the repository, and pass it to the input \`${provider.keyInput}\`.`));
+		return result;
+	}
+	const ask = provider.connect({
+		key,
+		fetch
+	});
+	const queue = all.slice(0, config.maxItems);
+	const missed = all.slice(config.maxItems).map((item) => ({
+		item,
+		reason: `a review sends at most ${config.maxItems} (\`maxItems\`)`
+	}));
+	const triaged = /* @__PURE__ */ new Map();
+	const deadline = Date.now() + MAX_MINUTES * 6e4;
+	const giveUp = (reason) => {
+		missed.push(...queue.splice(0).map((item) => ({
+			item,
+			reason
+		})));
+	};
+	const count = (tokens) => {
+		result.isUsed = true;
+		result.tokens.input += tokens.input;
+		result.tokens.output += tokens.output;
+	};
+	const next = async () => {
+		const item = queue.shift();
+		const { state, questions, workarounds } = questionsAbout(item, facts);
+		try {
+			const { answers, tokens } = await ask(state, questions);
+			count(tokens);
+			triaged.set(item, {
+				...item,
+				...decide(answers, thresholds, item, workarounds)
+			});
+		} catch (error) {
+			if (!(error instanceof ProviderError)) throw error;
+			const reason = reasonOf(error, provider.name);
+			missed.push({
+				item,
+				reason
+			});
+			if (error.kind === "invalid-answer") count(error.tokens);
+			else if (error.kind !== "invalid-item") giveUp(reason);
+		}
+	};
+	const work = async () => {
+		while (queue.length > 0) if (Date.now() < deadline) await next();
+		else giveUp(`a review spends at most ${MAX_MINUTES} minutes on them`);
+	};
+	await next();
+	await Promise.all(Array.from({ length: MAX_IN_FLIGHT }, work));
+	result.items = all.flatMap((item) => triaged.get(item) ?? []);
+	result.notes = [...Map.groupBy(missed, ({ item, reason }) => `${item.package}\n${reason}`).values()].map((group) => {
+		const { item, reason } = group[0];
+		const count = group.length === 1 ? "one item" : `${group.length} items`;
+		return `${webLink(item.package, releasesPage(facts.sources.get(item.package)))}: ${count} could not be triaged, because ${reason}.`;
+	});
+	return result;
+}
+/** The items of all packages. Those of tier A come first, in case that there are too many. */
+function byTier({ releases, updates }) {
+	const tierOf = (name) => updates.filter((update) => update.name === name).map(({ tier }) => tier).sort()[0] ?? "C";
+	return releases.toSorted((a, b) => tierOf(a.package).localeCompare(tierOf(b.package))).flatMap(({ package: name, version, items }) => items.map((item) => ({
+		...item,
+		package: name,
+		version
+	})));
+}
+const releasesPage = (source) => source?.startsWith("https://github.com/") ? `${source}/releases` : source;
+function reasonOf({ kind, message }, name) {
+	const detail = prose(message);
+	switch (kind) {
+		case "auth": return `${name} rejected the key (${detail})`;
+		case "retryable": return `${name} did not answer (${detail})`;
+		case "invalid-item": return `${name} refused the request (${detail})`;
+		case "invalid-answer": return `the answer of ${name} was not valid (${detail})`;
+	}
+}
+/**
+* Spike #2 measured these words, and one request for all questions about one item. Asked alone,
+* `breaking` missed an obvious breaking change (docs/spikes/2-snap.md).
+*/
+function questionsAbout(item, facts) {
+	const workarounds = facts.use.workarounds.filter((workaround) => workaround.package === item.package && !workaround.isRemovable);
+	const options = workarounds.map(({ description }, index) => [`w${index + 1}`, description]);
+	return {
+		workarounds: new Map(workarounds.map((workaround, index) => [`w${index + 1}`, workaround])),
+		state: {
+			package: item.package,
+			project_usage: describeUse(item.package, facts),
+			...item.heading && { release_notes_heading: item.heading.slice(0, 200).toWellFormed() },
+			item: item.text.slice(0, MAX_TEXT).toWellFormed()
+		},
+		questions: {
+			kind: {
+				type: "choice",
+				instructions: "Which kind of change does `item` describe?",
+				criteria: {
+					new_feature: "Adds a new function, option, or capability",
+					bug_fix: "Corrects behavior that was wrong",
+					deprecation: "Marks an existing function, option, or behavior as deprecated or removes it",
+					other: null
+				}
+			},
+			breaking: {
+				type: "noul",
+				instructions: "Does `item` require a project that uses this package to change its code, configuration, or runtime for the project to keep working after the upgrade?",
+				criteria: {
+					true: "The upgrade breaks a project that does not change",
+					false: "A project keeps working without changes"
+				}
+			},
+			security: {
+				type: "noul",
+				instructions: "Does `item` fix or mitigate a security weakness, such as prototype pollution, denial of service, code injection, or disclosure of data?"
+			},
+			touches_usage: {
+				type: "noul",
+				instructions: "Does `item` change the behavior of a function, option, or value type that `project_usage` says the project uses?"
+			},
+			...workarounds.length > 0 && { fixed_workaround: {
+				type: "choice",
+				instructions: "Which of the project's workarounds does `item` make unnecessary, because it fixes the problem the workaround avoids?",
+				criteria: {
+					none: "It makes none of these workarounds unnecessary",
+					...Object.fromEntries(options)
+				}
+			} }
+		}
+	};
+}
+/** Says how the project uses a package, without the names of its files. */
+function describeUse(name, { use, ecosystem }) {
+	if (use.actions.some((action) => action.name === name)) return "The project uses this action in its GitHub Actions workflows.";
+	const used = use.packages.find((entry) => entry.name === name);
+	if (!used) return `How the project uses this package is not known. Its ecosystem is ${ecosystem}.`;
+	if (name.startsWith("@types/")) return "The package has only types, which code uses without an import.";
+	const symbols = Object.keys(used.symbols).slice(0, 100);
+	const isNamed = symbols.length > 0 || used.opaqueFiles.length > 0;
+	return [
+		used.files.length > 0 && !isNamed ? "The project imports this package without naming a part of it." : "",
+		symbols.length > 0 ? `The project imports ${symbols.map((symbol) => `\`${symbol}\``).join(", ")} from this package.` : "",
+		used.opaqueFiles.length > 0 ? "The project imports the package as a whole." : "",
+		used.configFiles.length > 0 ? "The project has a configuration file for this package." : "",
+		used.scripts.length > 0 ? "The project runs this package in its package scripts." : ""
+	].filter(Boolean).join(" ") || "No code or configuration that uses this package was found.";
+}
+function decide(answers, { noul, choice }, { text }, workarounds) {
+	const verdictOf = (name) => {
+		const { low, high } = noul[name];
+		const probability = answers[name].noul;
+		if (probability < low) return "no";
+		return probability >= high ? "yes" : "uncertain";
+	};
+	const isSure = (name, answer) => answer.confidence >= choice[name].minConfidence;
+	const breaking = verdictOf("breaking");
+	const security = verdictOf("security");
+	const kind = isSure("kind", answers.kind) ? answers.kind.choice : "uncertain";
+	const fixed = answers.fixed_workaround;
+	const workaround = fixed && isSure("fixed_workaround", fixed) ? workarounds.get(fixed.choice) : void 0;
+	const isCut = text.length > MAX_TEXT;
+	const isCandidate = breaking === "yes" || security === "yes" || workaround !== void 0 || ["new_feature", "deprecation"].includes(kind);
+	const isUncertain = isCut || [
+		breaking,
+		security,
+		kind
+	].includes("uncertain");
+	return {
+		result: isCandidate ? "candidate" : isUncertain ? "uncertain" : "routine",
+		breaking,
+		security,
+		touchesUsage: verdictOf("touches_usage"),
+		kind,
+		workaround,
+		isCut
+	};
+}
 // src/review.ts
 /** Runs the Action once and returns its exit code. The outputs are set on every path. */
-async function review({ env, fetch }) {
+async function review({ env, fetch, providers = triageProviders }) {
 	const outputs = {
 		readiness: "",
 		reviewed: "false",
@@ -3761,6 +4209,11 @@ async function review({ env, fetch }) {
 		};
 	};
 	const run = async () => {
+		const provider = providers.find(({ id }) => id === getInput(env, "triage-provider"));
+		if (!provider) {
+			const known = providers.map(({ id }) => id).join(", ");
+			return fail("Configuration error", `triage-provider must be one of these: ${known}`);
+		}
 		const trigger = readTrigger(env.GITHUB_EVENT_NAME ?? "", JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? "", "utf8")), getInput(env, "pull-request"));
 		const stop = (reason) => {
 			outputs["skipped-reason"] = reason;
@@ -3773,7 +4226,7 @@ async function review({ env, fetch }) {
 			token: getInput(env, "github-token"),
 			fetch
 		});
-		if (trigger.kind === "sweep") return sweep(github);
+		if (trigger.kind === "sweep") return sweep(github, provider);
 		const found = await findPullRequest(github, trigger);
 		if ("skip" in found) return stop(found.skip);
 		const { number, head } = found.pull;
@@ -3784,8 +4237,12 @@ async function review({ env, fetch }) {
 		}
 		const isManual = trigger.kind === "manual";
 		const finished = trigger.kind === "commit" ? trigger.finished : void 0;
-		const result = await reviewPull(github, found.pull, {
+		const checkout = {
 			...readCheckout(),
+			provider
+		};
+		const result = await reviewPull(github, found.pull, {
+			...checkout,
 			isManual,
 			finished
 		});
@@ -3795,12 +4252,15 @@ async function review({ env, fetch }) {
 		if (await finish(github, number, result)) status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.readiness}. The report is in the pull request's comment and in the job summary.`;
 	};
 	/** Reviews every open pull request of Dependabot. A problem with one does not stop the others. */
-	const sweep = async (github) => {
+	const sweep = async (github, provider) => {
 		const pulls = await openPullRequests(github);
 		const text = `Open pull requests by Dependabot: ${pulls.length}.`;
 		summary.push(text);
 		log(text);
-		const checkout = readCheckout();
+		const checkout = {
+			...readCheckout(),
+			provider
+		};
 		for (const { number } of pulls) {
 			summary.push(`### Pull request #${number}`);
 			try {
@@ -3842,7 +4302,7 @@ async function review({ env, fetch }) {
 		}
 	};
 	/** Reviews one pull request that passed the gate, unless its state says that there is no need. */
-	const reviewPull = async (github, pull, { config, root, isManual, finished }) => {
+	const reviewPull = async (github, pull, { config, root, provider, isManual, finished }) => {
 		const { number, head } = pull;
 		const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
 		if (checks === null) {
@@ -3861,12 +4321,22 @@ async function review({ env, fetch }) {
 		}
 		if (!isManual && await isStillRunning(github, head.sha, finished)) return { skip: "checks-pending" };
 		const [facts, logs] = await Promise.all([gatherFacts(github, pull, root), gatherLogs(github, checks ?? [])]);
+		const triage$1 = await triage({
+			facts,
+			provider,
+			readKey: () => getInput(env, provider.keyInput),
+			fetch,
+			config,
+			modelReviews: countModelReviews(listed)
+		});
+		const engines = triage$1.isUsed ? [triage$1.model] : [];
 		const result = readiness(checks);
 		const report = renderComment({
 			checks,
 			readiness: result,
 			facts,
-			logs
+			logs,
+			triage: triage$1
 		});
 		const writeIfCurrent = async () => {
 			const [again, comments] = await Promise.all([readChecks(github, head.sha, config.requiredChecks), github.comments(number)]);
@@ -3879,7 +4349,9 @@ async function review({ env, fetch }) {
 			await writeReport(github, number, comments, (modelReviews) => reportBody({
 				...key,
 				readiness: result.value,
-				modelReviews
+				engines,
+				tokens: triage$1.tokens,
+				modelReviews: modelReviews + engines.length
 			}, report));
 			return null;
 		};

@@ -34,14 +34,18 @@ export function countModelReviews(comments: Comment[]): number {
 }
 
 export function reportBody(
-  review: ReviewKey & { readiness: Readiness["value"]; modelReviews: number },
+  review: ReviewKey & {
+    readiness: Readiness["value"];
+    /** The models that took part. */
+    engines: string[];
+    tokens: { input: number; output: number };
+    modelReviews: number;
+  },
   report: string,
 ): string {
-  const { headSha, checksDigest, readiness, modelReviews } = review;
-  // Issues #12 and #14 add the models, which fill `engines` and `tokens`.
-  const tokens = { input: 0, output: 0 };
+  const { headSha, checksDigest, readiness, engines, tokens, modelReviews } = review;
   return withData(
-    { schema: SCHEMA, headSha, checksDigest, readiness, engines: [], tokens, modelReviews },
+    { schema: SCHEMA, headSha, checksDigest, readiness, engines, tokens, modelReviews },
     report,
   );
 }

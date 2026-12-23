@@ -88,9 +88,9 @@ describe("one comment for each pull request", () => {
       headSha: SHA,
       checksDigest: DIGEST,
       readiness: "ready",
-      engines: [],
-      tokens: { input: 0, output: 0 },
-      modelReviews: 0,
+      engines: ["subq-snap-1.3"],
+      tokens: { input: 1100, output: 0 },
+      modelReviews: 1,
     });
     expect(body.split("\n").at(-1)).toBe("Merge readiness: ready — 10 checks passed");
     expect(result.summary).toContain(body.split("\n").slice(3).join("\n"));
@@ -187,7 +187,7 @@ describe("runs at the same time", () => {
     expect(result.exitCode).toBe(0);
   });
 
-  test("a report that disappears before the update is posted again, with a count of zero", async () => {
+  test("a report that disappears before the update is posted again, and the count starts at zero", async () => {
     const result = await afterWaiting(
       reviewWith({
         [LIST]: inTurn([report(5, { modelReviews: 3 })], [report(5, { modelReviews: 3 })], []),
@@ -195,7 +195,7 @@ describe("runs at the same time", () => {
       }),
     );
     expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5", `POST ${COMMENTS}`]);
-    expect(dataOf(result.writes[1]!.body).modelReviews).toBe(0);
+    expect(dataOf(result.writes[1]!.body).modelReviews).toBe(1);
     expect(result.exitCode).toBe(0);
   });
 
@@ -550,6 +550,8 @@ describe("the body of the comment", () => {
     headSha: OLD_SHA,
     checksDigest: DIGEST,
     readiness: "ready" as const,
+    engines: [],
+    tokens: { input: 0, output: 0 },
     modelReviews: 3,
   };
   const body = reportBody(review, "Verdict\n\nMerge readiness: not ready — `a` failed");
@@ -596,18 +598,18 @@ describe("the body of the comment", () => {
   });
 });
 
-test("the count of model reviews survives a new review", async () => {
+test("a review with a model is added to the count", async () => {
   const result = await reviewWith({
     [LIST]: [report(5, { modelReviews: 4 }), report(6, { modelReviews: 3 })],
   });
   expect(requestsOf(result)).toEqual(["PATCH /issues/comments/6", "DELETE /issues/comments/5"]);
-  expect(dataOf(result.writes[0]!.body).modelReviews).toBe(4);
+  expect(dataOf(result.writes[0]!.body).modelReviews).toBe(5);
 });
 
 test.each([-1, 1.5, "3", null, "many"])("a count of %j is read as zero", async (modelReviews) => {
   const result = await reviewWith({ [LIST]: [report(5, { modelReviews })] });
   expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5"]);
-  expect(dataOf(result.writes[0]!.body).modelReviews).toBe(0);
+  expect(dataOf(result.writes[0]!.body).modelReviews).toBe(1);
 });
 
 test("no token, key, or header is in anything the run writes", async () => {

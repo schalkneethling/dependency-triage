@@ -13,6 +13,13 @@ inputs:
   pull-request:
     description: "The number of the pull request to review. Required for workflow_dispatch and ignored for every other event."
     required: false
+  subq-api-key:
+    description: "The SubQ key that sorts the release notes into routine changes and changes that need a closer look. Store it as an Actions secret. Without it, the comment says that the release notes were not analyzed."
+    required: false
+  triage-provider:
+    description: "The service that sorts the release notes. The only one is subq."
+    required: false
+    default: "subq"
 outputs:
   readiness:
     description: "ready, not ready, or unknown. Empty when no review ran, and on a schedule, which can review several pull requests."

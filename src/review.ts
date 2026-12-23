@@ -16,21 +16,27 @@ import {
 import { type Comment, createGitHub, type GitHub, type PullRequest } from "./github.ts";
 import { withRetries } from "./http.ts";
 import {
+  countModelReviews,
   deleteOlderReports,
   isAlreadyReviewed,
   markOutdated,
   reportBody,
   writeReport,
 } from "./post.ts";
+import { triageProviders } from "./providers/index.ts";
+import type { TriageProvider } from "./providers/triage/types.ts";
 import { type Env, getInput, log, logError, setOutputs, writeSummary } from "./runtime.ts";
+import { triage as triageNotes } from "./triage.ts";
 
 /** Runs the Action once and returns its exit code. The outputs are set on every path. */
 export async function review({
   env,
   fetch,
+  providers = triageProviders,
 }: {
   env: Env;
   fetch: typeof globalThis.fetch;
+  providers?: typeof triageProviders;
 }): Promise<number> {
   const outputs = { readiness: "", reviewed: "false", "skipped-reason": "" };
   let summary = ["## Dependency triage"];
@@ -71,6 +77,11 @@ export async function review({
   };
 
   const run = async () => {
+    const provider = providers.find(({ id }) => id === getInput(env, "triage-provider"));
+    if (!provider) {
+      const known = providers.map(({ id }) => id).join(", ");
+      return fail("Configuration error", `triage-provider must be one of these: ${known}`);
+    }
     const trigger = readTrigger(
       env.GITHUB_EVENT_NAME ?? "",
       JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? "", "utf8")),
@@ -91,7 +102,7 @@ export async function review({
       fetch,
     });
     if (trigger.kind === "sweep") {
-      return sweep(github);
+      return sweep(github, provider);
     }
 
     const found = await findPullRequest(github, trigger);
@@ -109,7 +120,8 @@ export async function review({
 
     const isManual = trigger.kind === "manual";
     const finished = trigger.kind === "commit" ? trigger.finished : undefined;
-    const result = await reviewPull(github, found.pull, { ...readCheckout(), isManual, finished });
+    const checkout = { ...readCheckout(), provider };
+    const result = await reviewPull(github, found.pull, { ...checkout, isManual, finished });
     if ("skip" in result) {
       return stop(result.skip);
     }
@@ -121,12 +133,12 @@ export async function review({
   };
 
   /** Reviews every open pull request of Dependabot. A problem with one does not stop the others. */
-  const sweep = async (github: GitHub) => {
+  const sweep = async (github: GitHub, provider: TriageProvider) => {
     const pulls = await openPullRequests(github);
     const text = `Open pull requests by Dependabot: ${pulls.length}.`;
     summary.push(text);
     log(text);
-    const checkout = readCheckout();
+    const checkout = { ...readCheckout(), provider };
     for (const { number } of pulls) {
       summary.push(`### Pull request #${number}`);
       try {
@@ -180,9 +192,16 @@ export async function review({
     {
       config,
       root,
+      provider,
       isManual,
       finished,
-    }: { config: typeof defaultConfig; root: string; isManual: boolean; finished?: number },
+    }: {
+      config: typeof defaultConfig;
+      root: string;
+      provider: TriageProvider;
+      isManual: boolean;
+      finished?: number;
+    },
   ): Promise<{ skip: SkipReason } | { readiness: string; report: string; problem: string }> => {
     const { number, head } = pull;
     const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
@@ -212,8 +231,18 @@ export async function review({
       gatherFacts(github, pull, root),
       gatherLogs(github, checks ?? []),
     ]);
+    const triage = await triageNotes({
+      facts,
+      provider,
+      readKey: () => getInput(env, provider.keyInput),
+      fetch,
+      config,
+      modelReviews: countModelReviews(listed),
+    });
+    // A key that does not work must not use up the limit.
+    const engines = triage.isUsed ? [triage.model] : [];
     const result = readiness(checks);
-    const report = renderComment({ checks, readiness: result, facts, logs });
+    const report = renderComment({ checks, readiness: result, facts, logs, triage });
 
     // A push, a merge, a new check result, or another run can have happened since this run started,
     // so this looks again right before every request that writes the report. The commits and the
@@ -241,7 +270,16 @@ export async function review({
         return "already-reviewed";
       }
       await writeReport(github, number, comments, (modelReviews) =>
-        reportBody({ ...key, readiness: result.value, modelReviews }, report),
+        reportBody(
+          {
+            ...key,
+            readiness: result.value,
+            engines,
+            tokens: triage.tokens,
+            modelReviews: modelReviews + engines.length,
+          },
+          report,
+        ),
       );
       return null;
     };

@@ -73,6 +73,7 @@ const readableBeforeTheGate = [
   "GITHUB_STEP_SUMMARY",
   "INPUT_GITHUB-TOKEN",
   "INPUT_PULL-REQUEST",
+  "INPUT_TRIAGE-PROVIDER",
 ];
 
 function expectNoKeyRead(result: Awaited<ReturnType<typeof runAction>>) {
