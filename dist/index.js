@@ -4374,7 +4374,9 @@ async function review({ env, fetch, providers = triageProviders }) {
 			logs,
 			triage: triage$1
 		});
+		let isWriting = false;
 		const writeIfCurrent = async () => {
+			isWriting = false;
 			const [again, comments] = await Promise.all([readChecks(github, head.sha, config.requiredChecks), github.comments(number)]);
 			const latest = await github.pullRequest(number);
 			if (latest.head.sha !== head.sha) return "head-moved";
@@ -4382,6 +4384,7 @@ async function review({ env, fetch, providers = triageProviders }) {
 			if (checks !== null && again.checks === null) throw again.error;
 			if (checksDigest(again.checks) !== key.checksDigest) return "checks-changed";
 			if (isAlreadyReviewed(comments, key)) return "already-reviewed";
+			isWriting = true;
 			await writeReport(github, number, comments, (modelReviews) => reportBody({
 				...key,
 				readiness: result.value,
@@ -4398,15 +4401,13 @@ async function review({ env, fetch, providers = triageProviders }) {
 		} catch (error) {
 			problem = messageOf(error);
 		}
-		if (reason) {
-			if (reason === "already-reviewed") await cleanUp(github, github.comments(number));
-			if (triage$1.isUsed) try {
-				await recordModelReviews(github, number, countModelReviews(listed) + 1);
-			} catch (error) {
-				fail("The use of a model could not be counted", messageOf(error));
-			}
-			return { skip: reason };
+		if (reason === "already-reviewed") await cleanUp(github, github.comments(number));
+		if (triage$1.isUsed && !isWriting) try {
+			await recordModelReviews(github, number, countModelReviews(listed) + 1);
+		} catch (error) {
+			fail("The use of a model could not be counted", messageOf(error));
 		}
+		if (reason) return { skip: reason };
 		return {
 			readiness: result.value,
 			report,

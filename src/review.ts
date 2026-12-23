@@ -248,7 +248,9 @@ export async function review({
     // A push, a merge, a new check result, or another run can have happened since this run started,
     // so this looks again right before every request that writes the report. The commits and the
     // diff were read by number, so after a push they can also belong to a newer commit.
+    let isWriting = false;
     const writeIfCurrent = async (): Promise<SkipReason | null> => {
+      isWriting = false;
       const [again, comments] = await Promise.all([
         readChecks(github, head.sha, config.requiredChecks),
         github.comments(number),
@@ -270,6 +272,7 @@ export async function review({
       if (isAlreadyReviewed(comments, key)) {
         return "already-reviewed";
       }
+      isWriting = true;
       await writeReport(github, number, comments, (modelReviews) =>
         reportBody(
           {
@@ -291,17 +294,18 @@ export async function review({
     } catch (error) {
       problem = messageOf(error);
     }
+    if (reason === "already-reviewed") {
+      await cleanUp(github, github.comments(number));
+    }
+    // A report that was written has the count, and when GitHub refused it, it would refuse this too.
+    if (triage.isUsed && !isWriting) {
+      try {
+        await recordModelReviews(github, number, countModelReviews(listed) + 1);
+      } catch (error) {
+        fail("The use of a model could not be counted", messageOf(error));
+      }
+    }
     if (reason) {
-      if (reason === "already-reviewed") {
-        await cleanUp(github, github.comments(number));
-      }
-      if (triage.isUsed) {
-        try {
-          await recordModelReviews(github, number, countModelReviews(listed) + 1);
-        } catch (error) {
-          fail("The use of a model could not be counted", messageOf(error));
-        }
-      }
       return { skip: reason };
     }
     return { readiness: result.value, report, problem };

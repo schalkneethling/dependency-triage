@@ -153,6 +153,29 @@ describe("a review with a model that is not posted", () => {
     expect(exitCode).toBe(0);
   });
 
+  test("counts when the checks cannot be read again", async () => {
+    let reads = 0;
+    const { writes, exitCode, printed } = await reviewWith({
+      comments: [earlier(4)],
+      routes: {
+        [`/commits/${SHA}/check-runs?per_page=100`]: () =>
+          reads++ === 0 ? { check_runs: passing.checkRuns } : new Reply({ status: 403 }),
+      },
+    });
+    expect(writes).toEqual([{ request: "PATCH /issues/comments/5", body: earlier(5).body }]);
+    expect(printed.join("\n")).toContain("The comment could not be written");
+    expect(exitCode).toBe(1);
+  });
+
+  test("is not sent when GitHub refused the report itself", async () => {
+    const { writes } = await reviewWith({
+      comments: [earlier(4)],
+      routes: { "PATCH /issues/comments/5": new Reply({ status: 403 }) },
+    });
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.body).toContain("Merge readiness");
+  });
+
   test("does not count when no model answered", async () => {
     const { writes } = await reviewWith({
       comments: [earlier(4)],
