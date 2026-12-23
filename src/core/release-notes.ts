@@ -140,6 +140,12 @@ export function reachesStart(releases: Source[], range: Range): boolean {
   );
 }
 
+/** Leaves out images and the addresses of links, which the HTML of a pull request does not keep. */
+const withoutTargets = (text: string) =>
+  text.replace(/(!?)\[([^[\]]*)\]\([^()]*\)/g, (_link, image: string, label: string) =>
+    image ? "" : label,
+  );
+
 /**
  * Splits the notes of a release into items. An ID depends only on the version and the words. Items
  * that differ only in signs, such as `Node 22` and `Node <22`, get a number after it.
@@ -160,7 +166,9 @@ export function toRelease(
       continue;
     }
     seen.add(key);
-    const words = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
+    const words = withoutTargets(text)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ");
     const hash = createHash("sha256").update(words.trim()).digest("hex").slice(0, 8);
     const count = (counts.get(hash) ?? 0) + 1;
     counts.set(hash, count);
@@ -350,8 +358,11 @@ export function notesInBody(body: string, range: Range, isOnly: boolean) {
   ].map((match) => match[1]!.replaceAll("&amp;", "&"));
   // A package has more than one part when folders of the project have different old versions.
   const quoted = own.map((part) => {
+    // Dependabot always links its source. Notes without that link cannot be checked.
     const [, html] =
-      /<summary>Release notes<\/summary>\n<p>.*\n([\s\S]*?)\n<\/details>/.exec(part) ?? [];
+      /<summary>Release notes<\/summary>\n<p><em>Sourced from <a href="[^"]+">.*\n([\s\S]*?)\n<\/details>/.exec(
+        part,
+      ) ?? [];
     const [, from, to] = /^Updates `[^`]+` from (\S+) to (\S+)/.exec(part) ?? [];
     return html === undefined
       ? { releases: [], isComplete: false }

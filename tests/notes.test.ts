@@ -274,6 +274,16 @@ describe("gaps", () => {
     ]);
   });
 
+  test("an unknown old version, with the notes of the new one", async () => {
+    const updates = [update("devalue", "", "5.9.3")];
+    const note =
+      "Only the notes of `devalue` for `5.9.3` were looked for, because the old version is not known.";
+    const quoted = await gather({}, { updates, body: recorded.body });
+    expect(quoted).toMatchObject({ versions: ["devalue@5.9.3"], requests: [], notes: [note] });
+    const listed = await gather({ [path("sveltejs/devalue")]: all }, { updates });
+    expect(listed).toMatchObject({ versions: ["devalue@5.9.3"], notes: [note] });
+  });
+
   test("a removed package has no new release", async () => {
     const updates = [update("devalue", "5.9.0", "", { level: "removed" })];
     expect(await gather({}, { updates })).toEqual({

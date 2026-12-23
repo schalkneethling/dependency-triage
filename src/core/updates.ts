@@ -284,7 +284,11 @@ function manifestVersion(line: string, name: string): string | undefined {
 export function readUses(line: string, name: string): { ref: string; comment: string } | undefined {
   const mark = /\s#/.exec(line)?.index ?? line.length;
   const step = line.slice(0, mark).replace(/^\s*(?:-\s+)?/, "");
-  for (const entry of step.startsWith("{") ? step.split(/[{},]/) : [step]) {
+  // In braces, a quoted value can hold a comma, or even text that looks like a use.
+  const entries = step.startsWith("{")
+    ? (step.match(/(?:"[^"]*"|'[^']*'|[^{},"'])+/g) ?? [])
+    : [step];
+  for (const entry of entries) {
     const [, action, ref] = /^\s*uses:\s*["']?([^\s"'@]+)@([^\s"'#]+)["']?\s*$/.exec(entry) ?? [];
     // GitHub does not tell upper case from lower case in the name of a repository.
     if (ref && `${action}/`.toLowerCase().startsWith(`${name}/`.toLowerCase())) {

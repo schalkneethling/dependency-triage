@@ -1105,7 +1105,8 @@ function manifestVersion(line, name) {
 function readUses(line, name) {
 	const mark = /\s#/.exec(line)?.index ?? line.length;
 	const step = line.slice(0, mark).replace(/^\s*(?:-\s+)?/, "");
-	for (const entry of step.startsWith("{") ? step.split(/[{},]/) : [step]) {
+	const entries = step.startsWith("{") ? step.match(/(?:"[^"]*"|'[^']*'|[^{},"'])+/g) ?? [] : [step];
+	for (const entry of entries) {
 		const [, action, ref] = /^\s*uses:\s*["']?([^\s"'@]+)@([^\s"'#]+)["']?\s*$/.exec(entry) ?? [];
 		if (ref && `${action}/`.toLowerCase().startsWith(`${name}/`.toLowerCase())) return {
 			ref,
@@ -2515,6 +2516,8 @@ function reachesStart(releases, range) {
 	const isSameMajor = major === newMajor;
 	return hasVersion(own, start) && (isSameMajor || hasLine(`${major + 1}.0.0`)) && (minor === void 0 || isSameMajor && minor === newMinor || hasLine(`${major}.${minor + 1}.0`) || hasVersion(own, `${major}.${minor}.0`));
 }
+/** Leaves out images and the addresses of links, which the HTML of a pull request does not keep. */
+const withoutTargets = (text) => text.replace(/(!?)\[([^[\]]*)\]\([^()]*\)/g, (_link, image, label) => image ? "" : label);
 /**
 * Splits the notes of a release into items. An ID depends only on the version and the words. Items
 * that differ only in signs, such as `Node 22` and `Node <22`, get a number after it.
@@ -2527,7 +2530,7 @@ function toRelease(name, { version, body }) {
 		const key = `${heading}\n${text}`.toLowerCase().replace(/[\s`*_]+/g, " ").trim();
 		if (seen.has(key)) continue;
 		seen.add(key);
-		const words = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
+		const words = withoutTargets(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
 		const hash = createHash("sha256").update(words.trim()).digest("hex").slice(0, 8);
 		const count = (counts.get(hash) ?? 0) + 1;
 		counts.set(hash, count);
@@ -2683,7 +2686,7 @@ function notesInBody(body, range, isOnly) {
 	const own = isOnly && named.length === 0 ? [body.replaceAll("\r\n", "\n")] : named;
 	const links = [...own.join("").matchAll(/<summary>(?:Release notes|Changelog|Upgrade guide)<\/summary>\n<p><em>Sourced from <a href="([^"]+)">/g)].map((match) => match[1].replaceAll("&amp;", "&"));
 	const quoted = own.map((part) => {
-		const [, html] = /<summary>Release notes<\/summary>\n<p>.*\n([\s\S]*?)\n<\/details>/.exec(part) ?? [];
+		const [, html] = /<summary>Release notes<\/summary>\n<p><em>Sourced from <a href="[^"]+">.*\n([\s\S]*?)\n<\/details>/.exec(part) ?? [];
 		const [, from, to] = /^Updates `[^`]+` from (\S+) to (\S+)/.exec(part) ?? [];
 		return html === void 0 ? {
 			releases: [],
@@ -2995,12 +2998,13 @@ async function gatherReleaseNotes({ github, root, ecosystem, updates, message, b
 	};
 	const isOnly = new Set(updates.map(({ name }) => name)).size === 1;
 	const missing = updates.filter(({ level }) => level !== "removed").flatMap((update) => {
-		const { name, to } = update;
+		const { name, from, to } = update;
 		const label = codeSpan(name);
 		if (compareVersions(to, to) === null) {
 			notes.add(`The release notes of ${label} were not looked for, because ${codeSpan(to || "unknown")} is not one version.`);
 			return [];
 		}
+		if (compareVersions(from, from) === null) notes.add(`Only the notes of ${label} for ${codeSpan(to)} were looked for, because the old version is not known.`);
 		const source = installedSource(root, ecosystem, name) ?? sourceOf(message, name);
 		if (!source) {
 			notes.add(`The release notes of ${label} were not looked for, because Dependabot's commit message names no repository for it.`);
@@ -3127,14 +3131,15 @@ function gatherUse({ root, ecosystem, updates, files }) {
 	const actions = ecosystem === "github-actions" ? findActions(root, names) : [];
 	const workarounds = map.packages.flatMap((entry) => {
 		const { name, markers } = entry;
-		const uses = actions.find((action) => action.name === name)?.files ?? [];
+		const uses = actions.find((action) => action.name === name)?.uses ?? [];
 		const versions = updates.filter((update) => update.name === name).map(({ to }) => to);
 		return markers.flatMap((marker) => {
 			const isCertain = isUpdatedFor(marker.file, entry, {
 				root,
 				ecosystem,
 				files,
-				uses
+				uses,
+				versions
 			});
 			const result = evaluateMarker(marker.removeWhen, versions);
 			return result === "not yet" ? [] : [{
@@ -3148,15 +3153,19 @@ function gatherUse({ root, ecosystem, updates, files }) {
 	if (ecosystem === "github-actions") return {
 		...none,
 		workarounds,
-		actions: actions.filter(({ files }) => files.length > 0),
-		notes: actions.filter(({ files }) => files.length === 0).map(({ name }) => unknown(name, "no workflow file that uses it was found in the checkout"))
+		actions: actions.filter(({ uses }) => uses.length > 0).map(({ name, uses }) => ({
+			name,
+			files: uses.map(({ file }) => file)
+		})),
+		limits: limitsOf(map, []),
+		notes: actions.filter(({ uses }) => uses.length === 0).map(({ name }) => unknown(name, "no workflow file that uses it was found in the checkout"))
 	};
 	if (ecosystem !== "npm") {
 		const limit = `Where the project uses a package is looked up only for npm and GitHub Actions, not for ${codeSpan(ecosystem)}.`;
 		return {
 			...none,
 			workarounds,
-			limits: [limit]
+			limits: [limit, ...limitsOf(map, [])]
 		};
 	}
 	const packages = map.packages.filter(({ declared }) => declared.length > 0);
@@ -3170,26 +3179,32 @@ function gatherUse({ root, ecosystem, updates, files }) {
 	};
 }
 /**
-* Whether the pull request certainly updates the package for this file. Another folder of the
-* project can keep the old version, and then its workaround is still needed.
+* Whether the diff shows that the old version is gone everywhere that this file can use it. Without
+* that evidence, a workaround can still be needed: another folder of the project can keep the old
+* version, and an indirect dependency can have several copies.
 */
-function isUpdatedFor(file, { name, declared }, { root, ecosystem, files, uses }) {
-	const isChanged = (path, isUse) => files.filter((changed) => changed.path === path).flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines)).some((line) => line.startsWith("+") && isUse(line.slice(1)));
+function isUpdatedFor(file, { name, declared }, { root, ecosystem, files, uses, versions }) {
+	const changed = (path) => files.filter((entry) => entry.path === path);
+	const linesOf = (path, sign) => changed(path).flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines)).filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
 	if (ecosystem === "github-actions") {
-		const own = uses.includes(file) ? [file] : uses;
-		return own.length > 0 && own.every((path) => isChanged(path, (line) => readUses(line, name)));
+		const own = uses.filter((entry) => entry.file === file);
+		const all = own.length > 0 ? own : uses;
+		const isGone = (use) => linesOf(use.file, "-").filter((line) => readUses(line, name)).length === use.count;
+		return all.length > 0 && all.every(isGone);
 	}
-	if (ecosystem !== "npm") return declared.length === 0;
-	if (declared.length <= 1) return true;
-	const isDeclared = (path) => isChanged(path, (line) => line.includes(`"${name}"`));
-	const manifests = declared.map(({ manifest }) => manifest);
-	if (!manifests.some(isDeclared)) {
-		const isOneRange = new Set(declared.map(({ range }) => range)).size === 1;
-		const lockfile = lockfileOf(root, file);
-		return isOneRange && files.some(({ path }) => path === lockfile);
-	}
+	if (ecosystem !== "npm") return false;
+	const hasNewRange = ({ manifest, range }) => {
+		const [before, after] = ["-", "+"].map((sign) => linesOf(manifest, sign).flatMap((line) => [...line.matchAll(/"([^"\\]+)"\s*:\s*"([^"]*)"/g)]).filter(([, key, value]) => key === name && value === range).length);
+		return before > after;
+	};
+	const hasNewLock = ({ manifest, range }) => {
+		const lockfile = lockfileOf(root, manifest);
+		const change = lockfileChanges(lockfile ? changed(lockfile) : []).find((entry) => entry.name === name);
+		return change !== void 0 && change.removed.length > 0 && versions.some((version) => change.added.includes(version)) && declared.every((other) => other.range === range || lockfileOf(root, other.manifest) !== lockfile);
+	};
+	const manifests = [...new Set(declared.map(({ manifest }) => manifest))];
 	const nearest = foldersOf(file).map((folder) => `${folder}package.json`).find((path) => manifests.includes(path));
-	return (nearest ? [nearest] : manifests).every(isDeclared);
+	return manifests.length > 0 && (nearest ? [nearest] : manifests).every((path) => declared.filter(({ manifest }) => manifest === path).some((entry) => hasNewRange(entry) || hasNewLock(entry)));
 }
 /** The folders of a file from the inside out, as `a/b/`, `a/`, and an empty text for the root. */
 const foldersOf = (file) => file.split("/").map((_part, index, parts) => parts.slice(0, index).map((part) => `${part}/`).join("")).toReversed();
@@ -3207,7 +3222,7 @@ function limitsOf({ mode, skippedFiles, skippedFolders }, packages) {
 	const skipped = [...skippedFolders, ...skippedFiles.map(({ file }) => file)];
 	return [
 		...withoutBins.length > 0 ? [`Bin names were unavailable for ${codeSpans(withoutBins.map(({ name }) => name))}, because \`node_modules\` does not have the package. A script that runs it under another name is not found.`] : [],
-		...skipped.length > 0 ? [`Not searched for uses: ${codeSpans(skipped)}.`] : [],
+		...skipped.length > 0 ? [`Not searched for uses and workarounds: ${codeSpans(skipped)}.`] : [],
 		...mode === "walk-git-failed" ? ["Git could not list the files, so files that it ignores were searched too."] : []
 	];
 }
@@ -3229,7 +3244,10 @@ function findActions(root, names) {
 	});
 	return names.map((name) => ({
 		name,
-		files: files.filter(({ lines }) => lines.some((line) => readUses(line, name))).map(({ file }) => file)
+		uses: files.map(({ file, lines }) => ({
+			file,
+			count: lines.filter((line) => readUses(line, name)).length
+		})).filter(({ count }) => count > 0)
 	}));
 }
 // src/facts.ts

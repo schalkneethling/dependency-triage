@@ -457,6 +457,12 @@ describe("what the diff decides", () => {
       ["a step in braces", "- { uses: ", " }"],
       ["a step in braces without spaces", "- {uses: ", "} # x"],
       ["other keys in the braces", "- { name: a, uses: ", ", with: { b: c } }"],
+      [
+        "a quoted text that looks like a use",
+        `- { name: "x, uses: ${action}@v99, done", uses: `,
+        ", id: 'a, b' }",
+      ],
+      ["the same in single quotes", `- { name: 'x, uses: ${action}@v99, done', uses: `, " }"],
     ])("%s is a use", (_case, before, after) => {
       const path = ".github/workflows/ci.yml";
       const lines = ["3.0.0", "4.0.1"].map((version) => `${before}${action}@v${version}${after}`);
@@ -467,7 +473,7 @@ describe("what the diff decides", () => {
       expect(readUses("# uses: a/b@v1", "a/b")).toBeUndefined();
       expect(readUses("- { name: x, reuses: a/b@v1 }", "a/b")).toBeUndefined();
       const start = performance.now();
-      for (const part of [" ", ",", "{", ", uses: a/b@v1", "#", " #"]) {
+      for (const part of [" ", ",", "{", '"', "'a\"", ", uses: a/b@v1", "#", " #"]) {
         const long = part.repeat(Math.ceil(125_000 / part.length));
         readUses(`- { ${long}\u2028x`, "a/b");
         readUses(`{${" uses:a@b,".repeat(6_000)}${long}y#`, "a/b");

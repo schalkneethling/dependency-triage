@@ -72,7 +72,7 @@ The Action collects the release notes after the old version, up to and including
 
 A repository can hold several packages. The Action uses the releases that name the package. When none does, it uses those that have only a version, as Dependabot does, and these can describe another package of the repository. When the releases have another name, the report says so.
 
-Release notes are text that the authors of a package write, so they never decide which repository is read. For an npm package, that is the repository that the installed `package.json` names, or, when `node_modules` is not in the checkout, the one that Dependabot's commit message names. For an action, it is the action's own repository. When the pull request links to another repository, its notes are not used, and the report says so.
+Release notes are text that the authors of a package write, so they never decide which repository is read. For an npm package, that is the repository that the installed `package.json` names, or, when `node_modules` is not in the checkout or that file names no usable repository, the one that Dependabot's commit message names. For an action, it is the action's own repository. When the pull request links to another repository, its notes are not used, and the report says so.
 
 Nothing analyzes the notes yet. [#12](https://github.com/schalkneethling/dependency-triage/issues/12) and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add that.
 
@@ -82,11 +82,15 @@ The Action reads the checkout, so the workflow must check out the default branch
 
 Without `node_modules`, the names of the commands that a package installs are not known. The report says so, because a script that runs a package under another name is then not found.
 
-Every gap is listed under "Could not verify", for example releases that could not be read, a package that no `package.json` declares, or commits that Dependabot did not write. Some gaps are the same for every pull request of a project, such as the missing command names. They alone do not prevent the brief form, which shows them as plain list items.
+An import whose module name is a variable or an expression, such as `import(name)`, is not found, and the report does not mention it.
+
+Other gaps are listed under "Could not verify", for example releases that could not be read, a package that no `package.json` declares, or commits that Dependabot did not write. Some gaps are the same for every pull request of a project, such as the missing command names. They alone do not prevent the brief form, which shows them as plain list items.
 
 ### Workarounds
 
-A comment such as `// WORKAROUND(package): what it works around | remove-when: >=2.0.0` marks code that exists only because of a problem in a package. When the new version meets the condition, the report lists the file and line as a workaround that can be removed. A condition in other words, or no condition, is listed as one that needs your judgment. So is a workaround in a part of the project where the pull request does not certainly update the package, such as another folder of a workspace or another workflow file.
+A comment such as `// WORKAROUND(package): what it works around | remove-when: >=2.0.0` marks code that exists only because of a problem in a package. When the new version meets the condition, the report lists the file and line as a workaround that can be removed. A condition in other words, or no condition, is listed as one that needs your judgment.
+
+A workaround is called removable only when the diff also shows that the old version is gone where the comment applies: in the nearest `package.json` that declares the package, in its pnpm lockfile, or in each step that uses the action. Otherwise it needs your judgment, for example in another folder of a workspace, for an indirect dependency, and in ecosystems other than npm and GitHub Actions.
 
 ## Security
 

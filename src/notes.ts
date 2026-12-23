@@ -55,13 +55,18 @@ export async function gatherReleaseNotes({
   const missing = updates
     .filter(({ level }) => level !== "removed")
     .flatMap((update) => {
-      const { name, to } = update;
+      const { name, from, to } = update;
       const label = codeSpan(name);
       if (compareVersions(to, to) === null) {
         notes.add(
           `The release notes of ${label} were not looked for, because ${codeSpan(to || "unknown")} is not one version.`,
         );
         return [];
+      }
+      if (compareVersions(from, from) === null) {
+        notes.add(
+          `Only the notes of ${label} for ${codeSpan(to)} were looked for, because the old version is not known.`,
+        );
       }
       const source = installedSource(root, ecosystem, name) ?? sourceOf(message, name);
       if (!source) {

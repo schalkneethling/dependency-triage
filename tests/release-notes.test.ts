@@ -307,6 +307,16 @@ describe("the notes in the body of a pull request", () => {
     expect(releases.map(({ titles }) => titles[0])).toEqual(["v4.0.0", "v3"]);
   });
 
+  test("notes without a link to their source are not used", () => {
+    const html = details("<h2>v1.0.1</h2>\n<p>a</p>");
+    for (const body of [
+      html.replace('<a href="https://github.com/o/r/releases">', "<a href='https://x.example'>"),
+      html.replace(/<a href.*<\/a>/, "a's releases"),
+    ]) {
+      expect(read(body)).toEqual({ links: [], releases: [], isComplete: false });
+    }
+  });
+
   test("tags without a start or an end do not stop the review", () => {
     const html =
       '<h2>v1.0.1</h2>\n<li>a</li>\n</ul>\n</ul>\n<ul>\n<li>b\n<pre lang="diff"><code>+ x\n<ul>\n<li></code></pre>\n</li>\n</ul>\n</li>\n</ol>\n<li>c</li>';
@@ -510,6 +520,13 @@ describe("releases that do not name the package", () => {
     expect(guesses("@o/cli", "release-2.1.0")).toEqual([["2.1.0", false]]);
     expect(guesses("@o/cli", "v2.1.0")).toEqual([["2.1.0", false]]);
   });
+});
+
+test("an item has the same ID with and without the addresses of its links", () => {
+  const idOf = (body: string) => toRelease("a", { version: "1.0.0", body }).items[0]!;
+  const linked = idOf("- Fix [parser](https://example.test/parser) ![x](y.png).");
+  expect(linked.id).toBe(idOf("- Fix parser.").id);
+  expect(linked.text).toContain("https://example.test/parser");
 });
 
 test("items that differ only in signs or in their heading are all kept", () => {
