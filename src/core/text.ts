@@ -17,6 +17,16 @@ export function codeSpan(text: string): string {
   return `\`${inertInRawText(cut(oneLine, 100) || " ")}\``;
 }
 
+const MAX_LISTED = 5;
+
+/** Shows the first few of many untrusted names, such as files, and the number of the others. */
+export function codeSpans(names: string[]): string {
+  const more = names.length - MAX_LISTED;
+  return (
+    names.slice(0, MAX_LISTED).map(codeSpan).join(", ") + (more > 0 ? ` and ${more} more` : "")
+  );
+}
+
 /** Shows untrusted lines, such as a log, in a fenced block that none of them can close. */
 export function fence(lines: string[]): string {
   const text = lines

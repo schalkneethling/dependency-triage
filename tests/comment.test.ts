@@ -6,7 +6,8 @@ import { logExcerpt } from "../src/core/log-excerpt.ts";
 import type { Update } from "../src/core/updates.ts";
 import { type Facts, type FailureLog, gatherFacts, gatherLogs } from "../src/facts.ts";
 import type { GitHub } from "../src/github.ts";
-import { recordedCase, recordedLog } from "./support/recorded.ts";
+import { projectFolder } from "./support/project.ts";
+import { recordedCase, recordedLog, recordedProject } from "./support/recorded.ts";
 
 const update = (name: string, more: Partial<Update> = {}): Update => ({
   name,
@@ -37,7 +38,16 @@ const render = ({
   renderComment({
     checks,
     readiness: readiness(checks),
-    facts: { ecosystem: "npm", updates: [], lockfileOnly: [], notes: [], ...facts },
+    facts: {
+      ecosystem: "npm",
+      updates: [],
+      lockfileOnly: [],
+      releases: [],
+      use: { packages: [], actions: [], workarounds: [] },
+      notes: [],
+      limits: [],
+      ...facts,
+    },
     logs,
     findings,
   });
@@ -60,7 +70,10 @@ async function recorded(
     jobLog,
   } as unknown as GitHub;
   const checks = toChecks(checkRuns, statuses);
-  const [facts, logs] = await Promise.all([gatherFacts(github, pull), gatherLogs(github, checks)]);
+  const [facts, logs] = await Promise.all([
+    gatherFacts(github, pull, projectFolder(recordedProject())),
+    gatherLogs(github, checks),
+  ]);
   return renderComment({ checks, readiness: readiness(checks), facts, logs });
 }
 
@@ -108,7 +121,11 @@ describe("the recorded cases", () => {
     expect(report).toContain(
       "The lockfile also changes 31 packages that the pull request does not name, of which 12 are new.",
     );
-    expect(report).toContain("The release notes were not read.");
+    expect(report).toContain("What the release notes say was not analyzed.");
+    expect(report).toContain(
+      "- `devalue`: 11 release notes for `5.9.3`, `5.9.2`, `5.9.1`. Imported in 1 file: `scripts/generate-standard-site-records.ts`. Imported names: `parse`.",
+    );
+    expect(report).toContain("- Bin names were unavailable for `devalue`, because");
     expect(report.split("\n").at(-1)).toMatch(/^Merge readiness: ready — /);
   });
 
@@ -513,4 +530,120 @@ test("only the last line can say whether the pull request is ready", () => {
     findings: { breaking: [forged] },
   });
   expect(report.match(/Merge readiness:\W*\w+/gi)).toEqual(["Merge readiness: not"]);
+});
+
+describe("release notes and use", () => {
+  type Package = Facts["use"]["packages"][number];
+  const used = (name: string, more: Partial<Package>): Package => ({
+    name,
+    declared: [],
+    files: [],
+    symbols: {},
+    opaqueFiles: [],
+    subpaths: [],
+    configFiles: [],
+    scripts: [],
+    bins: null,
+    fingerprint: "",
+    markers: [],
+    ...more,
+  });
+  const release = (name: string, version: string, count: number) => ({
+    package: name,
+    version,
+    items: Array.from({ length: count }, (_, index) => ({
+      id: `${index}`,
+      heading: "",
+      text: "@octocat #1",
+    })),
+  });
+  const lines = (facts: Partial<Facts>) =>
+    section(render({ checks: null, facts }), "Updates")
+      ?.split("\n\n")
+      .at(-1)
+      ?.split("\n");
+
+  test("one line for each package that something is known about", () => {
+    expect(
+      lines({
+        updates: [
+          update("a"),
+          update("a", { from: "0.9.0" }),
+          update("b"),
+          update("c"),
+          update("@types/d"),
+          update("e"),
+        ],
+        releases: [release("a", "1.0.1", 1), release("a", "1.0.0", 0), release("e", "1.0.1", 2)],
+        use: {
+          packages: [
+            used("a", {
+              files: ["1.ts", "2.ts", "3.ts", "4.ts", "5.ts", "6.ts", "7.ts"],
+              symbols: { x: 1, y: 2 },
+              opaqueFiles: ["1.ts"],
+              configFiles: ["a.config.ts"],
+              scripts: ["build", "dev"],
+            }),
+            used("b", {}),
+            used("@types/d", {}),
+          ],
+          actions: [{ name: "e", files: [".github/workflows/ci.yml", "action.yml"] }],
+          workarounds: [],
+        },
+      }),
+    ).toEqual([
+      "- `a`: 1 release note for `1.0.1`, `1.0.0`. Imported in 7 files: `1.ts`, `2.ts`, `3.ts`, `4.ts`, `5.ts` and 2 more. Imported names: `x`, `y`. 1 file can use every part of it, because the import does not name one. Configured in `a.config.ts`. Run by the package scripts `build`, `dev`.",
+      "- `b`: No import, configuration file, or package script that uses it was found.",
+      "- `@types/d`: It has only types, which code uses without an import.",
+      "- `e`: 2 release notes for `1.0.1`. Used in 2 workflow files: `.github/workflows/ci.yml`, `action.yml`.",
+    ]);
+  });
+
+  test("a gap that every pull request has does not end the brief form", () => {
+    const report = render({ facts: { updates: [update("a")], limits: ["Always so."] } });
+    expect(report).not.toContain("### ");
+    expect(report).toContain("\n\n- Always so.\n\n");
+    const full = render({ facts: { notes: ["Only here."], limits: ["Always so."] } });
+    expect(section(full, "Could not verify")).toBe("- Only here.\n- Always so.");
+  });
+
+  test("workarounds that the new version decides come before the others", () => {
+    const marker = {
+      package: "a",
+      description: "Slow, see #12.",
+      upstream: null,
+      removeWhen: ">=2.0.0" as string | null,
+      line: 3,
+      file: "src/x`y.ts",
+      isRemovable: true,
+      versions: ["2.1.0"],
+    };
+    const others = [
+      { ...marker, isRemovable: false, removeWhen: "when @octocat ships it" },
+      { ...marker, isRemovable: false, removeWhen: null, description: "" },
+    ];
+    const report = render({
+      facts: {
+        updates: [update("a")],
+        use: { packages: [], actions: [], workarounds: [others[0]!, marker, others[1]!] },
+      },
+      findings: { workarounds: ["Another one"] },
+    });
+    expect(section(report, "Workarounds that can be cleaned up")).toBe(
+      [
+        "- `src/x'y.ts:3`, for `a`: Slow, see `#12`. The new version meets its condition, `>=2.0.0`, so remove it and run the tests.",
+        "The new version alone does not decide these, so they need your judgment:\n",
+        "- `src/x'y.ts:3`, for `a`: Slow, see `#12`. Its condition: when `@\u200coctocat` ships it.\n- `src/x'y.ts:3`, for `a`. It has no condition.",
+        "- Another one",
+      ]
+        .join("\n\n")
+        .replace("judgment:\n\n\n", "judgment:\n\n"),
+    );
+
+    const file = `packages/${"deep/".repeat(30)}use-name.ts`;
+    const long = render({
+      facts: { use: { packages: [], actions: [], workarounds: [{ ...marker, file }] } },
+    });
+    expect(long).toMatch(/^- `…[^`]{85}\/use-name\.ts:3`, for/m);
+  });
 });

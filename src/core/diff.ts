@@ -1,4 +1,6 @@
 export interface Hunk {
+  /** The number of the first line in the old file. */
+  start: number;
   /** The text after the second `@@`: for YAML, the top-level key that the hunk starts in. */
   heading: string;
   lines: string[];
@@ -9,7 +11,7 @@ export interface FileDiff {
   hunks: Hunk[];
 }
 
-const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
 
 /**
  * Reads a unified diff as Git writes it. A binary file has no hunks, and a file that is only moved
@@ -40,14 +42,40 @@ export function parseDiff(diff: string): FileDiff[] {
     } else {
       const match = HUNK.exec(line);
       if (match) {
-        oldLines = Number(match[1] ?? 1);
-        newLines = Number(match[2] ?? 1);
-        hunk = { heading: match[3] ?? "", lines: [] };
+        oldLines = Number(match[2] ?? 1);
+        newLines = Number(match[3] ?? 1);
+        hunk = { start: Number(match[1]), heading: match[4] ?? "", lines: [] };
         files.at(-1)?.hunks.push(hunk);
       }
     }
   }
   return files;
+}
+
+/**
+ * Gives the text of a file after a change. The file can have moved on since the pull request was
+ * opened, so a hunk also fits at another line when its old lines are at only one place. The result is
+ * undefined when a hunk does not fit.
+ */
+export function applyHunks(text: string, hunks: Hunk[]): string | undefined {
+  let lines = text.split("\n");
+  let end = lines.length;
+  for (const { start, lines: changed } of hunks.toReversed()) {
+    const without = (sign: string) =>
+      changed.filter((line) => !line.startsWith(sign)).map((line) => line.slice(1));
+    const before = without("+");
+    const fits = (index: number) =>
+      index + before.length <= end &&
+      before.every((line, offset) => lines[index + offset] === line);
+    const places = fits(start - 1) ? [start - 1] : [...lines.keys()].filter(fits);
+    const [index] = places;
+    if (before.length === 0 || index === undefined || places.length > 1) {
+      return undefined;
+    }
+    lines = [...lines.slice(0, index), ...without("-"), ...lines.slice(index + before.length)];
+    end = index;
+  }
+  return lines.join("\n");
 }
 
 /**

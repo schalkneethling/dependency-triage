@@ -3,6 +3,7 @@ import { parseDiff } from "../src/core/diff.ts";
 import {
   groupFamilies,
   hasMajorBump,
+  importedVersion,
   lockfileChanges,
   lockfileOnlyChanges,
   projectVersions,
@@ -14,7 +15,7 @@ const named = [{ name: "devalue", from: "5.9.0", to: "5.9.3" }];
 
 /** A pnpm-lock.yaml diff with one hunk. */
 const lock = (heading: string, lines: string[], path = "pnpm-lock.yaml") => [
-  { path, hunks: [{ heading, lines }] },
+  { path, hunks: [{ start: 1, heading, lines }] },
 ];
 
 test("the recorded diff of #1457 gives the changes the pull request does not name", () => {
@@ -183,4 +184,20 @@ test.each([
   [["1.0.0"], [], false],
 ])("%j to %j has a major bump: %s", (removed, added, expected) => {
   expect(hasMajorBump({ name: "a", removed, added })).toBe(expected);
+});
+
+test("the version that a project of the lockfile uses", () => {
+  const entry = (indent: string, version: string) =>
+    `${indent}devDependencies:\n${indent}  '@a/b':\n${indent}    specifier: ^1.0.0\n${indent}    version: ${version}\n`;
+  const own =
+    "importers:\n\n  .:\n    configDependencies: {}\n    packageManagerDependencies:\n      '@a/b':\n        version: 9.0.0\n---\n";
+  const several = `${own}importers:\n\n  .:\n${entry("    ", "1.0.0(c@2.0.0)")}\n  apps/my app:\n${entry("    ", "1.2.0")}`;
+  expect(importedVersion(several, ".", "@a/b")).toBe("1.0.0");
+  expect(importedVersion(several.replaceAll("\n", "\r\n"), "apps/my app", "@a/b")).toBe("1.2.0");
+  expect(importedVersion(several, "apps", "@a/b")).toBeUndefined();
+  expect(importedVersion(several, ".", "b")).toBeUndefined();
+  // Lockfile version 6, with one project.
+  expect(importedVersion(entry("", "1.3.0"), ".", "@a/b")).toBe("1.3.0");
+  expect(importedVersion(entry("", "1.3.0"), "apps", "@a/b")).toBeUndefined();
+  expect(importedVersion(entry("", "link:../b"), ".", "@a/b")).toBeUndefined();
 });

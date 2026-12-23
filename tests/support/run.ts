@@ -1,6 +1,6 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { vi } from "vite-plus/test";
 import { review } from "../../src/review.ts";
 
@@ -124,6 +124,8 @@ export class Reply implements Answer {
   }
 }
 
+const manifest = JSON.stringify({ devDependencies: { devalue: "^5.9.0" } });
+
 /** Runs the whole Action in-process against a fake API, and collects everything it writes. */
 export async function runAction({
   event,
@@ -131,6 +133,7 @@ export async function runAction({
   inputs = {},
   env: overrides = {},
   config,
+  files = { "package.json": manifest },
   routes,
 }: {
   event: string;
@@ -138,14 +141,19 @@ export async function runAction({
   inputs?: Record<string, string>;
   env?: Record<string, string>;
   config?: string;
+  /** The checkout. A package.json that declares devalue is there unless it is given. */
+  files?: Record<string, string>;
   routes: Record<string, unknown>;
 }) {
   const folder = mkdtempSync(join(tmpdir(), "dependency-triage-test-"));
   const file = (name: string, content: string) => {
+    mkdirSync(dirname(join(folder, name)), { recursive: true });
     writeFileSync(join(folder, name), content);
     return join(folder, name);
   };
-  mkdirSync(join(folder, ".github"));
+  for (const [name, content] of Object.entries(files)) {
+    file(name, content);
+  }
   if (config !== undefined) {
     file(".github/dependency-triage.json", config);
   }

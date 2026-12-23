@@ -12,8 +12,9 @@ These folders are byte-exact copies of the evaluation data of the `dependency-re
 | `passing-checks/`  | `passing-checks/data/`                          |
 | `pending-checks/`  | `pending-checks/data/`                          |
 | `unreadable-logs/` | `unreadable-logs/data/`                         |
+| `project/`         | `fixtures/project/`                             |
 
-The sixth case, `failing-checks`, has no data folder of its own: it uses `shared/` unchanged. A case folder holds only the files that differ from `shared/`, and its `remove.txt` lists the shared files that the case does not have.
+The sixth case, `failing-checks`, has no data folder of its own: it uses `shared/` unchanged. `project/` holds two files of the project that the pull request belongs to. A case folder holds only the files that differ from `shared/`, and its `remove.txt` lists the shared files that the case does not have.
 
 Do not edit or format these files. To compare a folder with its origin, check out the commit in a clone of Calavera and run, for example:
 

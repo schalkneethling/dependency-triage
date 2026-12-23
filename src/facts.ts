@@ -2,21 +2,31 @@ import type { Check } from "./core/checks.ts";
 import { type FileDiff, parseDiff } from "./core/diff.ts";
 import { type LockfileChange, lockfileChanges, lockfileOnlyChanges } from "./core/lockfile.ts";
 import { type Excerpt, logExcerpt } from "./core/log-excerpt.ts";
+import type { Release } from "./core/release-notes.ts";
 import { codeSpan } from "./core/text.ts";
 import { ecosystem, parseUpdates, type Update } from "./core/updates.ts";
-import type { GitHub, PullRequest } from "./github.ts";
+import type { Commit, GitHub, PullRequest } from "./github.ts";
+import { gatherReleaseNotes } from "./notes.ts";
+import { gatherUse, type Use } from "./use.ts";
 
 /** What plain code can say about the updates in a pull request. */
 export interface Facts {
   ecosystem: string;
   updates: Update[];
   lockfileOnly: LockfileChange[];
+  releases: Release[];
+  use: Use;
   /** Whole sentences for the "Could not verify" section. */
   notes: string[];
+  /** The same, for gaps that every pull request of the project has. */
+  limits: string[];
 }
 
-/** Reads the commit message and the diff, and lists what they change. */
-export async function gatherFacts(github: GitHub, pull: PullRequest): Promise<Facts> {
+/**
+ * Reads the commit message and the diff, lists what they change, and adds the release notes and
+ * where the checkout at `root` uses the packages.
+ */
+export async function gatherFacts(github: GitHub, pull: PullRequest, root: string): Promise<Facts> {
   const [commits, diff] = await Promise.all([
     github.commits(pull.number),
     github.diff(pull.number),
@@ -24,17 +34,25 @@ export async function gatherFacts(github: GitHub, pull: PullRequest): Promise<Fa
   // A person can push to Dependabot's branch, and only Dependabot's own message lists the updates.
   const message =
     commits
-      .filter(({ author }) => author?.login === "dependabot[bot]" && author.type === "Bot")
+      .filter(isByDependabot)
       .findLast(({ commit }) => commit.message.includes("\nupdated-dependencies:\n"))?.commit
       .message ?? "";
 
   const files = parseDiff(diff ?? "");
-  const { updates, notes } = parseUpdates({ message, body: pull.body ?? "", files });
+  const body = pull.body ?? "";
+  const { updates, notes } = parseUpdates({ message, body, files });
+  const project = { root, ecosystem: ecosystem(pull.head.ref), updates };
+  const read = await gatherReleaseNotes({ github, ...project, message, body });
+  const { notes: useNotes, limits, ...use } = gatherUse({ ...project, files });
   return {
-    ecosystem: ecosystem(pull.head.ref),
+    ecosystem: project.ecosystem,
     updates,
     lockfileOnly: lockfileOnlyChanges(lockfileChanges(files), updates),
+    releases: read.releases,
+    use,
+    limits,
     notes: [
+      ...foreignCommits(commits),
       ...notes,
       ...(diff === null
         ? [
@@ -42,8 +60,29 @@ export async function gatherFacts(github: GitHub, pull: PullRequest): Promise<Fa
           ]
         : []),
       ...unreadLockfiles(files),
+      ...read.notes,
+      ...useNotes,
     ],
   };
+}
+
+const isByDependabot = ({ author }: Commit) =>
+  author?.login === "dependabot[bot]" && author.type === "Bot";
+
+/**
+ * The author of a commit comes from an email address that anyone can write in it. GitHub signs the
+ * commits that Dependabot makes, and a person cannot do that in its name.
+ */
+function foreignCommits(commits: Commit[]): string[] {
+  const own = commits.filter(isByDependabot);
+  return [
+    ...(own.length < commits.length
+      ? ["The pull request contains commits not authored by Dependabot."]
+      : []),
+    ...(own.some(({ commit }) => commit.verification?.verified === false)
+      ? ["A commit names Dependabot as its author, but GitHub could not verify its signature."]
+      : []),
+  ];
 }
 
 function unreadLockfiles(files: FileDiff[]): string[] {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { parseDiff } from "../src/core/diff.ts";
-import { ecosystem, parseUpdates } from "../src/core/updates.ts";
+import { ecosystem, parseUpdates, readUses } from "../src/core/updates.ts";
 import { recordedCase, recordedPull } from "./support/recorded.ts";
 
 type Input = { message: string; body?: string; diff?: string };
@@ -446,9 +446,40 @@ describe("what the diff decides", () => {
       ["a subfolder", `${action}/init@${oldHash} # v3.0.0`, `${action}/init@${newHash} # v4.0.1`],
       ["a tag", `${action}@v3.0.0`, `${action}@v4.0.1`],
       ["quotes", `"${action}@v3.0.0"`, `"${action}@v4.0.1"`],
+      ["spaces before a comment", `${action}@v3   #   v3.0.0`, `${action}@v4   #   v4.0.1`],
     ])("%s gives the version", (_case, from, to) => {
       expect(newVersion(uses(from, to))).toBe("4.0.1");
       expect(newVersion(uses(from, to, "action.yaml"))).toBe("4.0.1");
+    });
+
+    test.each([
+      ["more spaces after the dash", "-   uses: ", ""],
+      ["a step in braces", "- { uses: ", " }"],
+      ["a step in braces without spaces", "- {uses: ", "} # x"],
+      ["other keys in the braces", "- { name: a, uses: ", ", with: { b: c } }"],
+      [
+        "a quoted text that looks like a use",
+        `- { name: "x, uses: ${action}@v99, done", uses: `,
+        ", id: 'a, b' }",
+      ],
+      ["the same in single quotes", `- { name: 'x, uses: ${action}@v99, done', uses: `, " }"],
+    ])("%s is a use", (_case, before, after) => {
+      const path = ".github/workflows/ci.yml";
+      const lines = ["3.0.0", "4.0.1"].map((version) => `${before}${action}@v${version}${after}`);
+      expect(newVersion(manifest(path, lines[0]!, lines[1]!))).toBe("4.0.1");
+    });
+
+    test("a comment and another key are not a use, and a long line takes no long time", () => {
+      expect(readUses("# uses: a/b@v1", "a/b")).toBeUndefined();
+      expect(readUses("- { name: x, reuses: a/b@v1 }", "a/b")).toBeUndefined();
+      const start = performance.now();
+      for (const part of [" ", ",", "{", '"', "'a\"", ", uses: a/b@v1", "#", " #"]) {
+        const long = part.repeat(Math.ceil(125_000 / part.length));
+        readUses(`- { ${long}\u2028x`, "a/b");
+        readUses(`{${" uses:a@b,".repeat(6_000)}${long}y#`, "a/b");
+        readUses(`uses: a/b@v1${long}\u2028x`, "a/b");
+      }
+      expect(performance.now() - start).toBeLessThan(2_000);
     });
 
     test.each([

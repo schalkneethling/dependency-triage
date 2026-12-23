@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { parseDiff } from "../src/core/diff.ts";
+import { applyHunks, parseDiff } from "../src/core/diff.ts";
 
 const diff = `diff --git a/a.txt b/a.txt
 index 1..2 100644
@@ -29,11 +29,11 @@ test("files, hunk headings, and lines are read, and a changed line is not taken 
     {
       path: "a.txt",
       hunks: [
-        { heading: "packages:", lines: [" one", "--- two", "+++ three", " four"] },
-        { heading: "", lines: ["-x", "+y"] },
+        { start: 1, heading: "packages:", lines: [" one", "--- two", "+++ three", " four"] },
+        { start: 9, heading: "", lines: ["-x", "+y"] },
       ],
     },
-    { path: "gone.txt", hunks: [{ heading: "", lines: ["-z"] }] },
+    { path: "gone.txt", hunks: [{ start: 1, heading: "", lines: ["-z"] }] },
     { path: "image.png", hunks: [] },
   ]);
 });
@@ -55,7 +55,7 @@ test.each([
   ["/dev/null", "b/a space/package.json\t", "a space/package.json"],
 ])("the path in %s and %s", (from, to, path) => {
   expect(parseDiff(`--- ${from}\n+++ ${to}\n@@ -1 +1 @@\n-1\n+2\n`)).toEqual([
-    { path, hunks: [{ heading: "", lines: ["-1", "+2"] }] },
+    { path, hunks: [{ start: 1, heading: "", lines: ["-1", "+2"] }] },
   ]);
 });
 
@@ -72,4 +72,19 @@ test.each([
   ["a/old.lockb and b/bun.lockb", "bun.lockb"],
 ])("a binary file has a path and no hunks: %s", (paths, path) => {
   expect(parseDiff(`Binary files ${paths} differ\n`)).toEqual([{ path, hunks: [] }]);
+});
+
+test("hunks are applied where their old lines are", () => {
+  const hunks = [
+    { start: 1, heading: "", lines: [" a", "-b", "+B", "+B2"] },
+    { start: 4, heading: "", lines: [" d", "-b"] },
+  ];
+  expect(applyHunks("a\nb\nc\nd\nb\n", hunks)).toBe("a\nB\nB2\nc\nd\n");
+  expect(applyHunks("new\na\nb\nc\nd\nb\n", hunks)).toBe("new\na\nB\nB2\nc\nd\n");
+  expect(applyHunks("a", [])).toBe("a");
+  // The lines are gone, are at several other places, are in the wrong order, or name no place.
+  expect(applyHunks("a\nb\nc\n", hunks)).toBeUndefined();
+  expect(applyHunks("new\na\nb\na\nb\nd\nb\n", hunks)).toBeUndefined();
+  expect(applyHunks("d\nb\na\nb\n", hunks)).toBeUndefined();
+  expect(applyHunks("a\n", [{ start: 0, heading: "", lines: ["+b"] }])).toBeUndefined();
 });

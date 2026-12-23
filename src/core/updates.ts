@@ -277,19 +277,47 @@ function manifestVersion(line: string, name: string): string | undefined {
   return key === name ? version : undefined;
 }
 
-/** Reads `uses: owner/repo/path@<ref> # v1.2.3`. A pinned commit has its version in the comment. */
+/**
+ * Reads `uses: owner/repo/path@<ref> # v1.2.3` when it names the action or a path in it. A step can
+ * also be written as `{ uses: owner/repo@<ref> }`.
+ */
+export function readUses(line: string, name: string): { ref: string; comment: string } | undefined {
+  const mark = /\s#/.exec(line)?.index ?? line.length;
+  const step = line.slice(0, mark).replace(/^\s*(?:-\s+)?/, "");
+  // In braces, a quoted value can hold a comma, or even text that looks like a use.
+  const entries = step.startsWith("{")
+    ? (step.match(/(?:"[^"]*"|'[^']*'|[^{},"'])+/g) ?? [])
+    : [step];
+  for (const entry of entries) {
+    const [, action, ref] = /^\s*uses:\s*["']?([^\s"'@]+)@([^\s"'#]+)["']?\s*$/.exec(entry) ?? [];
+    // GitHub does not tell upper case from lower case in the name of a repository.
+    if (ref && `${action}/`.toLowerCase().startsWith(`${name}/`.toLowerCase())) {
+      return { ref, comment: line.slice(mark + 2).trim() };
+    }
+  }
+  return undefined;
+}
+
+/** A pinned commit has its version in the comment. */
 function actionVersion(line: string, name: string): string | undefined {
-  const [, action, ref, comment] =
-    /^\s*(?:- )?uses:\s*["']?([^\s"'@]+)@([^\s"'#]+)["']?(?:\s+#\s*(.*))?$/.exec(line) ?? [];
-  if (!action || !ref || (action !== name && !action.startsWith(`${name}/`))) {
+  const uses = readUses(line, name);
+  if (!uses) {
     return undefined;
   }
-  const isHash = /^[0-9a-f]{40,}$/i.test(ref);
-  return (
-    /^(?:tag=)?v?(\d\S*)/.exec(comment ?? "")?.[1] ??
-    (isHash ? undefined : /^v?(\d\S*)$/.exec(ref)?.[1])
-  );
+  return versionInComment(uses.comment) ?? versionOfRef(uses.ref);
 }
+
+/**
+ * The version that a step runs. A comment counts only next to a pinned commit, because next to a tag
+ * it can be about something else, as in `@v3 # 4.0 is needed`.
+ */
+export function versionInUse({ ref, comment }: { ref: string; comment: string }) {
+  return isHash(ref) ? versionInComment(comment) : versionOfRef(ref);
+}
+
+const isHash = (ref: string) => /^[0-9a-f]{40,}$/i.test(ref);
+const versionInComment = (comment: string) => /^(?:tag=)?v?(\d\S*)/.exec(comment)?.[1];
+const versionOfRef = (ref: string) => (isHash(ref) ? undefined : /^v?(\d\S*)$/.exec(ref)?.[1]);
 
 /**
  * Dependabot ends its own sentence with this flag. The rest of the body is release-note text, so

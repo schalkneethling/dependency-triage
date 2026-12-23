@@ -1,6 +1,8 @@
-import { appendFileSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, globSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { basename, extname, join, matchesGlob, posix, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 // src/core/text.ts
 /**
 * Shows untrusted text, such as a check name, on one line inside a Markdown code span, where
@@ -9,6 +11,12 @@ import { createHash, randomUUID } from "node:crypto";
 function codeSpan(text) {
 	const oneLine = visible(text).replaceAll("`", "'").replace(/[\s\u0085]+/g, " ").trim();
 	return `\`${inertInRawText(cut(oneLine, 100) || " ")}\``;
+}
+const MAX_LISTED = 5;
+/** Shows the first few of many untrusted names, such as files, and the number of the others. */
+function codeSpans(names) {
+	const more = names.length - MAX_LISTED;
+	return names.slice(0, MAX_LISTED).map(codeSpan).join(", ") + (more > 0 ? ` and ${more} more` : "");
 }
 /** Shows untrusted lines, such as a log, in a fenced block that none of them can close. */
 function fence(lines) {
@@ -54,9 +62,9 @@ function splitCode(text) {
 }
 const TARGET = String.raw`(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\])`;
 const IMAGE = new RegExp(String.raw`!\[(?:[^[\]]|\[[^[\]]*\])*\]${TARGET}?`, "g");
-const LINK = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
+const LINK$1 = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
 const HTML = /<!--[\s\S]*?--!?>|(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
-const ENTITIES = {
+const ENTITIES$1 = {
 	lt: "<",
 	gt: ">",
 	quot: "\"",
@@ -64,7 +72,7 @@ const ENTITIES = {
 	amp: "&"
 };
 function plainWords(text) {
-	return withoutHtml(text.replace(IMAGE, "").replace(LINK, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name) => ENTITIES[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
+	return withoutHtml(text.replace(IMAGE, "").replace(LINK$1, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name) => ENTITIES$1[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
 }
 /** Repeats, because what is left of `<<b>img src=x>` is a tag again. */
 function withoutHtml(text) {
@@ -246,10 +254,37 @@ const lastVersion = (range) => range.match(/\d[\w.+-]*/g)?.at(-1) ?? "";
 * part, a version that cannot be read, and a downgrade, which Dependabot makes when a version was
 * withdrawn, all give false.
 */
-function isUpgrade(from, to) {
+function isUpgrade$1(from, to) {
 	const [old, next] = [from, to].map((version) => VERSION.exec(lastVersion(version))?.slice(1, 4).map((part) => Number(part ?? 0)));
 	const index = old && next ? old.findIndex((part, position) => part !== next[position]) : -1;
 	return index !== -1 && old[index] < next[index];
+}
+/**
+* Compares two versions in the order of https://semver.org/#spec-item-11: below zero when the first
+* is lower, and null when one cannot be read. Parts that the reference leaves out do not count, so
+* `7.0.1` equals `7`.
+*/
+function compareVersions(version, reference) {
+	const [left, right] = [version, reference].map((text) => VERSION.exec(text));
+	if (!left || !right) return null;
+	const numbers = left.slice(1, 4).map((part) => Number(part ?? 0));
+	const stated = right.slice(1, 4).filter((part) => part !== void 0);
+	const first = stated.map((part, index) => numbers[index] - Number(part)).find((difference) => difference !== 0);
+	if (first !== void 0) return first;
+	return numbers.slice(stated.length).some((part) => part > 0) ? 0 : comparePrereleases(left[4], right[4]);
+}
+function comparePrereleases(left, right) {
+	if (!left || !right) return Number(Boolean(right)) - Number(Boolean(left));
+	const [parts, others] = [left, right].map((text) => text.slice(1).split("."));
+	for (const [index, part] of parts.entries()) {
+		const other = others[index];
+		if (other === void 0) return 1;
+		if (part !== other) {
+			const [a, b] = [part, other].map((text) => /^\d+$/.test(text) ? Number(text) : 1e400);
+			return a === b ? part < other ? -1 : 1 : a < b ? -1 : 1;
+		}
+	}
+	return parts.length - others.length;
 }
 // src/core/lockfile.ts
 const PACKAGE_KEY = /^([-+]) {2}'?\/?((?:@[^@'\s/]+\/)?[^@'\s/]+)@([^('\s]+)(?:\(.*\))?'?:$/;
@@ -312,6 +347,35 @@ function projectVersions(files, name) {
 		}
 	}
 	return added;
+}
+/**
+* Reads the version that one project of a pnpm lockfile uses. The `importers` section names a project
+* by its folder. Lockfile version 6 leaves that section out when there is only one project.
+*/
+function importedVersion(lockfile, folder, name) {
+	const entries = [
+		"dependencies",
+		"devDependencies",
+		"optionalDependencies"
+	].flatMap((section) => [[
+		"importers",
+		folder,
+		section,
+		name,
+		"version"
+	].join("\n"), ...folder === "." ? [[
+		section,
+		name,
+		"version"
+	].join("\n")] : []]);
+	let path = [];
+	for (const line of lockfile.split(/\r?\n/)) {
+		const [, indent = "", key, value = ""] = /^( *)'?([^':]+)'?:(?: (.*))?$/.exec(line) ?? [];
+		if (key) {
+			path = [...path.slice(0, indent.length / 2), key];
+			if (value && entries.includes(path.join("\n"))) return /^\d[^\s(]*/.exec(value)?.[0];
+		}
+	}
 }
 /** Leaves out the versions of the updates that the pull request names. */
 function lockfileOnlyChanges(changes, updates) {
@@ -422,35 +486,40 @@ function renderBlock({ lead = "", items, short, separator = "\n", count }) {
 function renderComment({ checks, readiness, facts, logs, findings = {} }) {
 	const line = readinessLine(readiness);
 	if (readiness.value === "ready" && !needsACloserLook(facts, findings)) return renderReport({
-		verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. The release notes were not read.`,
+		verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${NOT_ANALYZED}.`,
 		sections: { brief: briefBlocks(facts, checks ?? []) },
 		readiness: line
 	});
-	const found = Object.entries(findings).map(([name, texts]) => [name, [{ items: texts.map((text) => `- ${prose(text)}`) }]]);
+	const found = (name) => ({ items: (findings[name] ?? []).map((text) => `- ${prose(text)}`) });
 	return renderReport({
 		verdict: verdictOf(readiness),
 		sections: {
 			checks: checkBlocks(checks ?? [], logs, facts),
 			updates: updateBlocks(facts),
 			lockfile: [{ items: groupFamilies(facts.lockfileOnly).map(lockfileLine) }],
-			...Object.fromEntries(found),
-			notes: [{ items: facts.notes.map((note) => `- ${note}`) }]
+			breaking: [found("breaking")],
+			important: [found("important")],
+			features: [found("features")],
+			workarounds: [...workaroundBlocks(facts), found("workarounds")],
+			notes: [{ items: [...facts.notes, ...facts.limits].map((note) => `- ${note}`) }]
 		},
 		readiness: line
 	});
 }
 const PASSED = "**Every check passed or was skipped.**";
+const NOT_ANALYZED = "What the release notes say was not analyzed";
 function verdictOf({ value, reason }) {
 	switch (value) {
 		case "not ready": return `**This pull request cannot be merged as it is: ${reason}.**`;
 		case "unknown": return `**It is not known yet whether this pull request can be merged: ${reason}.**`;
-		case "ready": return `${PASSED} The release notes were not read, so look at the updates before you merge.`;
+		case "ready": return `${PASSED} ${NOT_ANALYZED}, so read them before you merge.`;
 	}
 }
-function needsACloserLook({ updates, lockfileOnly, notes }, findings) {
-	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || Object.values(findings).some((texts) => texts.length > 0);
+function needsACloserLook({ updates, lockfileOnly, notes, use }, findings) {
+	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade$1(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || use.workarounds.length > 0 || Object.values(findings).some((texts) => texts.length > 0);
 }
-function briefBlocks({ updates, lockfileOnly }, checks) {
+function briefBlocks(facts, checks) {
+	const { updates, lockfileOnly, limits } = facts;
 	const { length } = lockfileOnly;
 	const packages = length === 1 ? "1 package" : `${length} packages`;
 	const added = lockfileOnly.filter(({ removed }) => removed.length === 0).length;
@@ -461,8 +530,51 @@ function briefBlocks({ updates, lockfileOnly }, checks) {
 			return `- ${codeSpan(name)}: ${versions([from], [to])} (${kind})`;
 		}) },
 		{ items: length > 0 ? [`The lockfile also changes ${packages} that the pull request does not name${news}.`] : [] },
-		namedChecks(checks, "Skipped", "skipping")
+		{ items: detailLines(facts) },
+		namedChecks(checks, "Skipped", "skipping"),
+		{ items: limits.map((limit) => `- ${limit}`) }
 	];
+}
+/** Says which release notes were read for each package, and where the project uses it. */
+function detailLines({ releases, use, updates }) {
+	return [...new Set(updates.map(({ name }) => name))].flatMap((name) => {
+		const own = releases.filter((release) => release.package === name);
+		const { length } = own.flatMap(({ items }) => items);
+		const used = use.packages.find((entry) => entry.name === name);
+		const action = use.actions.find((entry) => entry.name === name);
+		const details = [
+			length > 0 ? `${counted(length, "release note")} for ${codeSpans(own.map(({ version }) => version))}.` : "",
+			used ? useOf(used) : "",
+			action ? `Used in ${counted(action.files.length, "workflow file")}: ${codeSpans(action.files)}.` : ""
+		].filter(Boolean);
+		return details.length > 0 ? [`- ${codeSpan(name)}: ${details.join(" ")}`] : [];
+	});
+}
+function useOf({ name, files, symbols, opaqueFiles, configFiles, scripts }) {
+	if (name.startsWith("@types/")) return "It has only types, which code uses without an import.";
+	const imported = Object.keys(symbols);
+	return [
+		files.length > 0 ? `Imported in ${counted(files.length, "file")}: ${codeSpans(files)}.` : "",
+		imported.length > 0 ? `Imported names: ${codeSpans(imported)}.` : "",
+		opaqueFiles.length > 0 ? `${counted(opaqueFiles.length, "file")} can use every part of it, because the import does not name one.` : "",
+		configFiles.length > 0 ? `Configured in ${codeSpans(configFiles)}.` : "",
+		scripts.length > 0 ? `Run by the package scripts ${codeSpans(scripts)}.` : ""
+	].filter(Boolean).join(" ") || "No import, configuration file, or package script that uses it was found.";
+}
+const counted = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+/** Untrusted words without a period at their end, because one follows. */
+const sentence = (text) => prose(text.replace(/\.$/, ""));
+function workaroundBlocks({ use: { workarounds } }) {
+	const [removable, others] = [true, false].map((isRemovable) => workarounds.filter((workaround) => workaround.isRemovable === isRemovable));
+	const place = ({ file, line }) => {
+		const text = `${file}:${line}`;
+		return codeSpan(text.length > 100 ? `…${text.slice(-99)}` : text);
+	};
+	const about = ({ package: name, description }) => `for ${codeSpan(name)}${description ? `: ${sentence(description)}` : ""}`;
+	return [{ items: removable.map((workaround) => `- ${place(workaround)}, ${about(workaround)}. The new version meets its condition, ${codeSpan(workaround.removeWhen)}, so remove it and run the tests.`) }, {
+		lead: "The new version alone does not decide these, so they need your judgment:\n",
+		items: others.map((workaround) => `- ${place(workaround)}, ${about(workaround)}. ${workaround.removeWhen ? `Its condition: ${sentence(workaround.removeWhen)}` : "It has no condition"}.`)
+	}];
 }
 function checkBlocks(checks, logs, facts) {
 	const passed = checks.filter(({ bucket }) => bucket === "pass").length;
@@ -518,7 +630,8 @@ function packagesIn(lines, { updates, lockfileOnly }) {
 	}))).filter(({ name, version }) => isIn(name, version)).map(({ name, version }) => `${codeSpan(`${name}@${version}`)} is a lockfile change that the pull request does not name.`)];
 }
 const LARGE_GROUP = 5;
-function updateBlocks({ ecosystem, updates }) {
+function updateBlocks(facts) {
+	const { ecosystem, updates } = facts;
 	const isRoutine = ({ level, tier }) => updates.length >= LARGE_GROUP && level === "patch" && tier !== "A";
 	const routine = updates.filter(isRoutine);
 	return [
@@ -531,7 +644,8 @@ function updateBlocks({ ecosystem, updates }) {
 			lead: `Routine patch bumps (${routine.length}): `,
 			items: routine.map(({ name, from, to }) => `${codeSpan(name)} ${versions([from], [to])}`),
 			separator: ", "
-		}
+		},
+		{ items: detailLines(facts) }
 	];
 }
 const types = {
@@ -637,7 +751,7 @@ function loadConfig(path) {
 	return parseConfig(text);
 }
 // src/core/diff.ts
-const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
 /**
 * Reads a unified diff as Git writes it. A binary file has no hunks, and a file that is only moved
 * or gets another mode is left out.
@@ -666,16 +780,41 @@ function parseDiff(diff) {
 	else {
 		const match = HUNK.exec(line);
 		if (match) {
-			oldLines = Number(match[1] ?? 1);
-			newLines = Number(match[2] ?? 1);
+			oldLines = Number(match[2] ?? 1);
+			newLines = Number(match[3] ?? 1);
 			hunk = {
-				heading: match[3] ?? "",
+				start: Number(match[1]),
+				heading: match[4] ?? "",
 				lines: []
 			};
 			files.at(-1)?.hunks.push(hunk);
 		}
 	}
 	return files;
+}
+/**
+* Gives the text of a file after a change. The file can have moved on since the pull request was
+* opened, so a hunk also fits at another line when its old lines are at only one place. The result is
+* undefined when a hunk does not fit.
+*/
+function applyHunks(text, hunks) {
+	let lines = text.split("\n");
+	let end = lines.length;
+	for (const { start, lines: changed } of hunks.toReversed()) {
+		const without = (sign) => changed.filter((line) => !line.startsWith(sign)).map((line) => line.slice(1));
+		const before = without("+");
+		const fits = (index) => index + before.length <= end && before.every((line, offset) => lines[index + offset] === line);
+		const places = fits(start - 1) ? [start - 1] : [...lines.keys()].filter(fits);
+		const [index] = places;
+		if (before.length === 0 || index === void 0 || places.length > 1) return;
+		lines = [
+			...lines.slice(0, index),
+			...without("-"),
+			...lines.slice(index + before.length)
+		];
+		end = index;
+	}
+	return lines.join("\n");
 }
 /**
 * Reads the path from `Binary files a/x and b/x differ`. A path can hold ` and b/` itself, so the
@@ -1013,13 +1152,38 @@ function manifestVersion(line, name) {
 	const [, key, version] = /^\s*"([^"]+)":\s*"[~^=]?v?(\d[^\s|"]*)",?$/.exec(line) ?? [];
 	return key === name ? version : void 0;
 }
-/** Reads `uses: owner/repo/path@<ref> # v1.2.3`. A pinned commit has its version in the comment. */
-function actionVersion(line, name) {
-	const [, action, ref, comment] = /^\s*(?:- )?uses:\s*["']?([^\s"'@]+)@([^\s"'#]+)["']?(?:\s+#\s*(.*))?$/.exec(line) ?? [];
-	if (!action || !ref || action !== name && !action.startsWith(`${name}/`)) return;
-	const isHash = /^[0-9a-f]{40,}$/i.test(ref);
-	return /^(?:tag=)?v?(\d\S*)/.exec(comment ?? "")?.[1] ?? (isHash ? void 0 : /^v?(\d\S*)$/.exec(ref)?.[1]);
+/**
+* Reads `uses: owner/repo/path@<ref> # v1.2.3` when it names the action or a path in it. A step can
+* also be written as `{ uses: owner/repo@<ref> }`.
+*/
+function readUses(line, name) {
+	const mark = /\s#/.exec(line)?.index ?? line.length;
+	const step = line.slice(0, mark).replace(/^\s*(?:-\s+)?/, "");
+	const entries = step.startsWith("{") ? step.match(/(?:"[^"]*"|'[^']*'|[^{},"'])+/g) ?? [] : [step];
+	for (const entry of entries) {
+		const [, action, ref] = /^\s*uses:\s*["']?([^\s"'@]+)@([^\s"'#]+)["']?\s*$/.exec(entry) ?? [];
+		if (ref && `${action}/`.toLowerCase().startsWith(`${name}/`.toLowerCase())) return {
+			ref,
+			comment: line.slice(mark + 2).trim()
+		};
+	}
 }
+/** A pinned commit has its version in the comment. */
+function actionVersion(line, name) {
+	const uses = readUses(line, name);
+	if (!uses) return;
+	return versionInComment(uses.comment) ?? versionOfRef(uses.ref);
+}
+/**
+* The version that a step runs. A comment counts only next to a pinned commit, because next to a tag
+* it can be about something else, as in `@v3 # 4.0 is needed`.
+*/
+function versionInUse({ ref, comment }) {
+	return isHash(ref) ? versionInComment(comment) : versionOfRef(ref);
+}
+const isHash = (ref) => /^[0-9a-f]{40,}$/i.test(ref);
+const versionInComment = (comment) => /^(?:tag=)?v?(\d\S*)/.exec(comment)?.[1];
+const versionOfRef = (ref) => isHash(ref) ? void 0 : /^v?(\d\S*)$/.exec(ref)?.[1];
 /**
 * Dependabot ends its own sentence with this flag. The rest of the body is release-note text, so
 * only lines in the exact form count. A copy in that text could only raise the tier.
@@ -1033,27 +1197,2186 @@ function hasSecuritySentence(body, name, single) {
 function statedLevel(updateType = "") {
 	return /^version-update:semver-(major|minor|patch)$/.exec(updateType)?.[1] ?? "unknown";
 }
+// src/core/dependency-map.ts
+/**
+* dependency-map: a deterministic map of how a project uses its dependencies.
+*
+* For every declared package (or only the ones named with --packages) it reports:
+*   - where the package is declared (manifest, section, version range)
+*   - which files import it and which symbols they import
+*   - files that import it opaquely (default, namespace, or require), where member
+*     usage is NOT tracked and a targeted grep of those files is needed
+*   - config files and package.json scripts that appear to reference it, and where the
+*     bin names used to match those scripts came from
+*   - WORKAROUND markers in the comments of code, stylesheets, HTML, shell
+*     scripts, YAML, TOML, Python, Ruby, Dockerfiles, and .npmrc
+*   - a usage fingerprint that changes when files or imported symbols change
+*
+* It also reports the files and folders it skipped, because usage in them is unknown.
+*
+* The script reads the current files on every run and writes nothing, so its output
+* cannot be stale. It has no dependencies and runs on Node.js 24, the version CI tests.
+*
+* Usage:
+*   node dependency-map.ts [--root <dir>] [--packages a,b,c] [--json] [--max-files <n>]
+*
+* How text is read: small lexers separate code from strings, comments, regular expressions,
+* and JSX text, so import text inside those is not usage. They are not full parsers. When one
+* cannot pair something up, such as a lone quote, it reads on as if that were code, because a
+* false "imported" costs a look at one file and a false "not imported" hides usage.
+*
+* Known limits:
+*   - Imports are found in JS/TS files, the script blocks of Vue/Svelte/Astro files, and
+*     the import, use, forward, and plugin rules of stylesheets. The markup and style
+*     blocks of Vue/Svelte/Astro files, and scripts in HTML files, are not searched for
+*     imports. Script blocks that are commented out are.
+*   - Dynamic specifiers such as import(variable), and usage that does not go through an
+*     import or require call, such as require.resolve, are not tracked. Neither are the
+*     unquoted specifiers of indented Sass.
+*   - An @types package is reported under its own name, which code does not import.
+*   - In the markup of Vue/Svelte/Astro files, text that looks like a comment counts as one.
+*     An HTML comment that mentions a script or style tag ends at that tag.
+*   - Files that use # comments are read line by line. A # line inside a shell heredoc or a
+*     string of several lines counts as a comment, a Ruby =begin block does not, and a lone
+*     quote outside a string, as in a Ruby regular expression, can hide a comment on its line.
+*   - Symlinks are skipped, so the map reads no project file through a link. The one exception
+*     is node_modules, which package managers build from links: the map follows them to read
+*     the bin names of a package.
+*   - When the root has no .git, the map walks the folders and does not read .gitignore. It does
+*     the same when Git fails, and then reports the scan as walk-git-failed and not as walk.
+*   - A workspace package that is declared as "*" is left out of the map only when the
+*     workspaces field of the root package.json includes it.
+*/
+const CODE_EXTENSIONS = /* @__PURE__ */ new Set([
+	".js",
+	".mjs",
+	".cjs",
+	".jsx",
+	".ts",
+	".mts",
+	".cts",
+	".tsx"
+]);
+const SFC_EXTENSIONS = /* @__PURE__ */ new Set([
+	".vue",
+	".svelte",
+	".astro"
+]);
+const MARKUP_EXTENSIONS = /* @__PURE__ */ new Set([...SFC_EXTENSIONS, ".html"]);
+const STYLE_EXTENSIONS = /* @__PURE__ */ new Set([
+	".css",
+	".scss",
+	".sass",
+	".less",
+	".pcss"
+]);
+const MARKER_EXTENSIONS = /* @__PURE__ */ new Set([
+	...CODE_EXTENSIONS,
+	...MARKUP_EXTENSIONS,
+	...STYLE_EXTENSIONS,
+	".sh",
+	".bash",
+	".zsh",
+	".yml",
+	".yaml",
+	".toml",
+	".py",
+	".rb"
+]);
+const MARKER_FILE_NAMES = /* @__PURE__ */ new Set(["Dockerfile", ".npmrc"]);
+const DOCKERFILE_VARIANT = /^Dockerfile\.[^.]+$|^[^.]+\.Dockerfile$/;
+function isMarkerFile(file) {
+	const name = basename(file);
+	return MARKER_EXTENSIONS.has(extname(file)) || MARKER_FILE_NAMES.has(name) || DOCKERFILE_VARIANT.test(name);
+}
+const SKIPPED_DIRECTORIES = /* @__PURE__ */ new Set([
+	"node_modules",
+	".git",
+	"dist",
+	"build",
+	"coverage",
+	".next",
+	".nuxt",
+	".output",
+	".svelte-kit",
+	".turbo",
+	".cache",
+	".vite",
+	"out",
+	"target",
+	"vendor"
+]);
+const MAX_FILE_BYTES = 1048576;
+const DEPENDENCY_SECTIONS = [
+	"dependencies",
+	"devDependencies",
+	"peerDependencies",
+	"optionalDependencies"
+];
+const OPAQUE_SYMBOLS = /* @__PURE__ */ new Set([
+	"default",
+	"*",
+	"(require)",
+	"(dynamic)"
+]);
+const WORD = /\d[\w.]*|[^\s!"#%&'()*+,\-./:;<=>?@[\\\]^`{|}~]+/y;
+const PUNCTUATION = /\.\.\.|\?\.|=>|<<|\+\+|--|[^]/y;
+const LINE = /[^\n\r\u2028\u2029]*/y;
+const JSX_TAG_START = /<(?:([A-Za-z_$][\w$.:-]*)(?![\w$.:-]|\s*,|\s+extends\s)|(?=>))/y;
+const JSX_CLOSING_TAG = /<\/\s*([\w$.:-]*)/g;
+const WORDS_BEFORE_VALUE = /* @__PURE__ */ new Set([
+	"await",
+	"break",
+	"case",
+	"continue",
+	"debugger",
+	"default",
+	"delete",
+	"do",
+	"else",
+	"in",
+	"instanceof",
+	"new",
+	"of",
+	"return",
+	"throw",
+	"typeof",
+	"void",
+	"yield"
+]);
+const WORDS_BEFORE_CONDITION = /* @__PURE__ */ new Set([
+	"if",
+	"while",
+	"for",
+	"with"
+]);
+const TOKENS_BEFORE_BLOCK = "; { } ) => else do break continue debugger".split(" ");
+const LINE_ENDING = /\r\n|[\n\r\u2028\u2029]/;
+function matchAt(pattern, source, index) {
+	pattern.lastIndex = index;
+	return pattern.exec(source);
+}
+/** Whether a token is one of these words or punctuation marks, not a string that holds one. */
+function isCode(token, ...values) {
+	return (token?.kind === "word" || token?.kind === "punctuation") && values.includes(token.value);
+}
+/** Creates a function that returns the index after a comment at an index, or -1 if none starts. */
+function createCommentReader(source, lineComments) {
+	const lastClose = source.lastIndexOf("*/");
+	return (index) => {
+		const isBlock = source.startsWith("/*", index);
+		if (isBlock && index + 2 <= lastClose) return source.indexOf("*/", index + 2) + 2;
+		if (isBlock || lineComments && source.startsWith("//", index)) {
+			matchAt(LINE, source, index);
+			return LINE.lastIndex;
+		}
+		return -1;
+	};
+}
+const MAX_UNCLOSED = 10;
+/**
+* Creates a function that runs a scan and returns the index after what it read, or -1 if that
+* never closes.
+*/
+function createScanner(source) {
+	let unclosed = 0;
+	let searchedTo = 0;
+	return (scan, start) => {
+		if (start >= searchedTo) unclosed = 0;
+		if (unclosed === MAX_UNCLOSED) return -1;
+		const { end, closed } = scan(source, start);
+		if (closed) return end;
+		unclosed++;
+		searchedTo = Math.max(searchedTo, end);
+		return -1;
+	};
+}
+/** Reads a string, which ends at its quote and cannot span lines without a backslash. */
+const scanString = (source, start) => {
+	let index = start + 1;
+	for (; index < source.length; index++) {
+		const character = source[index];
+		if (character === source[start]) return {
+			end: index + 1,
+			closed: true
+		};
+		if (character === "\\") {
+			index++;
+			if (source.startsWith("\r\n", index)) index++;
+		} else if (character === "\n" || character === "\r") break;
+	}
+	return {
+		end: index,
+		closed: false
+	};
+};
+/** Reads a string in which a backslash is an ordinary character. */
+const scanLiteralString = (source, start) => {
+	let index = start + 1;
+	while (index < source.length && ![
+		"\n",
+		"\r",
+		source[start]
+	].includes(source[index])) index++;
+	const closed = source[index] === source[start];
+	return {
+		end: closed ? index + 1 : index,
+		closed
+	};
+};
+/** Reads a regular expression and its flags. It cannot span lines. */
+const scanRegex = (source, start) => {
+	let inClass = false;
+	let index = start + 1;
+	for (; index < source.length; index++) {
+		if (source[index] === "\\") index++;
+		else if (source[index] === "[") inClass = true;
+		else if (source[index] === "]") inClass = false;
+		else if (source[index] === "/" && !inClass) {
+			const flags = matchAt(WORD, source, index + 1);
+			return {
+				end: index + 1 + (flags?.[0].length ?? 0),
+				closed: true
+			};
+		}
+		if (LINE_ENDING.test(source[index] ?? "")) break;
+	}
+	return {
+		end: index,
+		closed: false
+	};
+};
+const ESCAPE = /\\(?:u\{0*([\da-f]{1,6})\}|u([\da-f]{4})|x([\da-f]{2})|([0-3]?[0-7]{1,2})|\r\n|([^]))/gi;
+const ESCAPED_CHARACTERS = {
+	b: "\b",
+	f: "\f",
+	n: "\n",
+	r: "\r",
+	t: "	",
+	v: "\v",
+	"\n": "",
+	"\r": "",
+	"\u2028": "",
+	"\u2029": ""
+};
+/** Replaces the escapes in the text of a JavaScript string with the characters they stand for. */
+function decodeEscapes(text) {
+	return text.replace(ESCAPE, (_, braced, unicode, hex, octal, character) => {
+		const digits = braced ?? unicode ?? hex;
+		const code = digits ? parseInt(digits, 16) : parseInt(octal, 8);
+		if (code <= 1114111) return String.fromCodePoint(code);
+		if (digits) return `u{${digits}}`;
+		return character === void 0 ? "" : ESCAPED_CHARACTERS[character] ?? character;
+	});
+}
+/**
+* Whether a file, or a script block with these attributes, can hold JSX. In the others, <a>b is
+* a type assertion.
+*/
+function canHoldJsx(extension, attributes) {
+	if (SFC_EXTENSIONS.has(extension)) return /\slang\s*=\s*["']?[jt]sx\b/.test(attributes);
+	return !/^\.[cm]?ts$/.test(extension);
+}
+/** Splits JavaScript, TypeScript, and JSX into tokens. Text between JSX tags has no token. */
+function lexScript(source, jsx) {
+	const tokens = [];
+	const frames = [];
+	let index = 0;
+	let previous;
+	let keyword = "";
+	let afterValue = false;
+	let labelLevel = -1;
+	const commentEnd = createCommentReader(source, true);
+	const scanFrom = createScanner(source);
+	let unmatchedBacktick = false;
+	let closingTags;
+	const push = (kind, end, value = source.slice(index, end)) => {
+		const token = {
+			kind,
+			value,
+			start: index,
+			end
+		};
+		tokens.push(token);
+		index = end;
+		if (kind === "comment") return;
+		keyword = kind === "word" && !isCode(previous, ".", "?.", "#") ? value : "";
+		previous = token;
+	};
+	const hasClosingTag = (name) => {
+		closingTags ??= new Map([...source.matchAll(JSX_CLOSING_TAG)].map((match) => [match[1], match.index]));
+		return (closingTags.get(name) ?? -1) >= index;
+	};
+	const readTemplate = () => {
+		if (unmatchedBacktick) return false;
+		const start = index + 1;
+		let end = start;
+		while (end < source.length && source[end] !== "`" && !source.startsWith("${", end)) end += source[end] === "\\" ? 2 : 1;
+		if (end >= source.length) {
+			unmatchedBacktick = true;
+			return false;
+		}
+		afterValue = source[end] === "`";
+		if (!afterValue) frames.push({ kind: "substitution" });
+		const isString = source[index] === "`" && afterValue;
+		const text = source.slice(start, end);
+		if (isString) push("string", end + 1, decodeEscapes(text));
+		else push("template", end + (afterValue ? 1 : 2), text);
+		return true;
+	};
+	const isAfterLineEnding = () => LINE_ENDING.test(source.slice(previous?.end ?? 0, index));
+	const readTag = (frame) => {
+		const character = source[index];
+		const comment = commentEnd(index);
+		if (comment !== -1) push("comment", comment);
+		else if (character === "\"" || character === "'") {
+			const close = source.indexOf(character, index + 1);
+			index = close === -1 ? index + 1 : close + 1;
+		} else if (character === "{") {
+			index++;
+			frames.push({ kind: "expression" });
+			afterValue = false;
+		} else if (source.startsWith("/>", index)) {
+			index += 2;
+			frames.pop();
+			afterValue = true;
+		} else if (source.startsWith("=>", index)) index += 2;
+		else if (character === "<") {
+			if (source[index - 1] === "=" && startTag()) return;
+			index++;
+			frame.angles++;
+		} else if (character === ">") {
+			index++;
+			if (frame.angles > 0) {
+				frame.angles--;
+				return;
+			}
+			frames.pop();
+			afterValue = false;
+			if (hasClosingTag(frame.name)) frames.push({ kind: "text" });
+		} else {
+			if (character === ";") frames.pop();
+			index++;
+		}
+	};
+	const startTag = () => {
+		const match = matchAt(JSX_TAG_START, source, index);
+		if (!match) return false;
+		push("jsx", index + match[0].length);
+		frames.push({
+			kind: "tag",
+			name: match[1] ?? "",
+			angles: 0
+		});
+		return true;
+	};
+	const readText = () => {
+		if (source[index] === "{") {
+			index++;
+			frames.push({ kind: "expression" });
+			afterValue = false;
+		} else if (source.startsWith("</", index)) {
+			const close = source.indexOf(">", index);
+			index = close === -1 ? source.length : close + 1;
+			frames.pop();
+			afterValue = true;
+		} else if (source[index] !== "<" || !startTag()) index++;
+	};
+	const closeBrace = () => {
+		while (frames.at(-1)?.kind === "parenthesis") frames.pop();
+		const frame = frames.pop();
+		if (frame?.kind === "expression") index++;
+		else if (frame?.kind !== "substitution" || !readTemplate()) {
+			push("punctuation", index + 1);
+			afterValue = frame?.kind === "brace" && frame.object;
+		}
+	};
+	const readPunctuation = () => {
+		if (source[index] === "}") {
+			closeBrace();
+			return;
+		}
+		matchAt(PUNCTUATION, source, index);
+		const value = source.slice(index, PUNCTUATION.lastIndex);
+		const endsLabel = value === ":" && labelLevel === frames.length;
+		if (value === "{") {
+			const startsBlock = !previous || isCode(previous, ...TOKENS_BEFORE_BLOCK);
+			frames.push({
+				kind: "brace",
+				object: !afterValue && !startsBlock
+			});
+			afterValue = false;
+		} else if (value === "(") {
+			frames.push({
+				kind: "parenthesis",
+				control: WORDS_BEFORE_CONDITION.has(keyword)
+			});
+			afterValue = false;
+		} else if (value === ")") {
+			const frame = frames.at(-1);
+			if (frame?.kind === "parenthesis") frames.pop();
+			afterValue = !(frame?.kind === "parenthesis" && frame.control);
+		} else if (value === "!") afterValue &&= !isAfterLineEnding();
+		else if (value !== "++" && value !== "--") afterValue = value === "]";
+		push("punctuation", index + value.length);
+		if (endsLabel) {
+			previous = void 0;
+			labelLevel = -1;
+		}
+	};
+	if (source.startsWith("#!")) {
+		matchAt(LINE, source, 0);
+		push("comment", LINE.lastIndex);
+	}
+	while (index < source.length) {
+		const frame = frames.at(-1);
+		if (frame?.kind === "tag") {
+			readTag(frame);
+			continue;
+		}
+		if (frame?.kind === "text") {
+			readText();
+			continue;
+		}
+		const character = source[index];
+		if (/\s/.test(character)) {
+			index++;
+			continue;
+		}
+		const comment = commentEnd(index);
+		if (comment !== -1) {
+			push("comment", comment);
+			continue;
+		}
+		if (character === "\"" || character === "'") {
+			const end = scanFrom(scanString, index);
+			if (end !== -1) {
+				push("string", end, decodeEscapes(source.slice(index + 1, end - 1)));
+				afterValue = true;
+				continue;
+			}
+		} else if (character === "`") {
+			if (readTemplate()) continue;
+		} else if (character === "/" && !afterValue) {
+			const end = scanFrom(scanRegex, index);
+			if (end !== -1) {
+				push("regex", end);
+				afterValue = true;
+				continue;
+			}
+		} else if (jsx && character === "<" && !afterValue && startTag()) continue;
+		const word = matchAt(WORD, source, index);
+		if (word) {
+			const isLabel = (keyword === "break" || keyword === "continue") && !isAfterLineEnding();
+			push("word", index + word[0].length);
+			afterValue = !isLabel && !WORDS_BEFORE_VALUE.has(keyword);
+			if (isLabel) previous = void 0;
+			if (keyword === "case" || keyword === "default") labelLevel = frames.length;
+			continue;
+		}
+		readPunctuation();
+	}
+	return frames.some(({ kind }) => kind === "tag" || kind === "text") ? lexScript(source, false) : tokens;
+}
+const STYLE_WORD = /@?[\w-]+/y;
+const STYLE_URL = /url\(\s*(?:(?=["'])|([^\s"')]*))/iy;
+/** Splits a stylesheet into tokens. Plain CSS has no // comments, but SCSS, Sass, and Less do. */
+function lexStyle(source, lineComments) {
+	const tokens = [];
+	let index = 0;
+	const commentEnd = createCommentReader(source, lineComments);
+	const scanFrom = createScanner(source);
+	const push = (kind, end, value = source.slice(index, end)) => {
+		tokens.push({
+			kind,
+			value,
+			start: index,
+			end
+		});
+		index = end;
+	};
+	while (index < source.length) {
+		const comment = commentEnd(index);
+		const character = source[index];
+		const quoted = character === "\"" || character === "'" ? scanFrom(scanString, index) : -1;
+		const url = matchAt(STYLE_URL, source, index);
+		if (comment !== -1) push("comment", comment);
+		else if (quoted !== -1) push("string", quoted, source.slice(index + 1, quoted - 1));
+		else if (url?.[1]) push("string", index + url[0].length, url[1]);
+		else if (url) index += url[0].length;
+		else if (/\s/.test(character)) index++;
+		else if (character === "\\") index += 2;
+		else {
+			const word = matchAt(STYLE_WORD, source, index);
+			if (word) push("word", index + word[0].length);
+			else push("punctuation", index + 1);
+		}
+	}
+	return tokens;
+}
+/**
+* Finds the script and style blocks of an HTML, Vue, Svelte, or Astro file, including those that
+* are commented out. The start and end of a block are those of its contents.
+*/
+function findBlocks(source, extension) {
+	const blocks = [];
+	let index = 0;
+	const frontmatter = extension === ".astro" ? /^\s*---[^\S\n]*\n/.exec(source) : null;
+	if (frontmatter) {
+		const start = frontmatter[0].length;
+		const end = source.indexOf("\n---", start - 1);
+		if (end !== -1) {
+			index = end + 4;
+			blocks.push({
+				kind: "script",
+				start,
+				end: Math.max(start, end),
+				attributes: ""
+			});
+		}
+	}
+	const opening = /(?<!["'`])<(?:(script)|style)(?=[\s/>])/gi;
+	let match = matchAt(opening, source, index);
+	while (match) {
+		const kind = match[1] ? "script" : "style";
+		const start = openingTagEnd(source, opening.lastIndex);
+		const attributes = source.slice(opening.lastIndex, start);
+		let next = start;
+		if (extension === ".html" || !attributes.endsWith("/>")) {
+			next = matchAt(new RegExp(`</${kind}(?=[\\t\\n\\f\\r />])`, "gi"), source, start)?.index ?? source.length;
+			blocks.push({
+				kind,
+				start,
+				end: next,
+				attributes
+			});
+		}
+		match = matchAt(opening, source, next);
+	}
+	return blocks;
+}
+/** Finds the comments between the blocks of an HTML, Vue, Svelte, or Astro file. */
+function markupCommentSpans(source, extension) {
+	const spans = [];
+	const opening = extension === ".html" ? /<!--/g : /<!--|\/\*|(?<![^\s{}();,])\/\/[^\n]*/g;
+	const lastClose = source.lastIndexOf("*/");
+	for (let match = opening.exec(source); match; match = opening.exec(source)) {
+		let end = opening.lastIndex;
+		if (match[0] === "<!--") {
+			const close = matchAt(/--!?>/g, source, match.index + 2);
+			end = close ? close.index + close[0].length : source.length;
+		} else if (match[0] === "/*") {
+			if (end > lastClose) continue;
+			end = source.indexOf("*/", end) + 2;
+		}
+		spans.push({
+			start: match.index,
+			end
+		});
+		opening.lastIndex = end;
+	}
+	return spans;
+}
+/** Returns the index after the > of an opening tag, skipping any > in a quoted attribute. */
+function openingTagEnd(source, start) {
+	for (let index = start; index < source.length; index++) {
+		const character = source[index];
+		if (character === ">") return index + 1;
+		if (character === "\"" || character === "'") {
+			const close = source.indexOf(character, index + 1);
+			if (close !== -1) index = close;
+		}
+	}
+	return source.length;
+}
+/**
+* Finds # comments. It knows only what separates a comment from a string on one line, and the
+* triple-quoted strings of TOML and Python.
+*/
+function hashCommentSpans(source, extension) {
+	const spans = [];
+	const scanFrom = createScanner(source);
+	const anywhere = [
+		".py",
+		".rb",
+		".toml"
+	].includes(extension);
+	const tripleQuotes = extension === ".py" || extension === ".toml";
+	const hasEscapes = extension === ".py" || extension === ".rb";
+	const isComment = (character) => character === "#" || character === ";" && extension === ".npmrc";
+	let index = 0;
+	while (index < source.length) {
+		const character = source[index];
+		const before = source[index - 1] ?? "\n";
+		const triple = character.repeat(3);
+		if (isComment(character) && (anywhere || /[\s;&|()]/.test(before))) {
+			matchAt(LINE, source, index);
+			spans.push({
+				start: index,
+				end: LINE.lastIndex
+			});
+			index = LINE.lastIndex;
+		} else if (character === "\\") index += 2;
+		else if (tripleQuotes && /["']/.test(character) && source.startsWith(triple, index)) {
+			const close = source.indexOf(triple, index + 3);
+			index = close === -1 ? source.length : close + 3;
+		} else if (character === "\"" || character === "'" && (anywhere || !/\w/.test(before))) index = Math.max(scanFrom(character === "\"" || hasEscapes ? scanString : scanLiteralString, index), index + 1);
+		else index++;
+	}
+	return spans;
+}
+function commentSpans(source, extension) {
+	const isComment = ({ kind }) => kind === "comment";
+	if (CODE_EXTENSIONS.has(extension)) return lexScript(source, canHoldJsx(extension, "")).filter(isComment);
+	if (STYLE_EXTENSIONS.has(extension)) return lexStyle(source, extension !== ".css").filter(isComment);
+	if (!MARKUP_EXTENSIONS.has(extension)) return hashCommentSpans(source, extension);
+	const spans = [];
+	const add = (found, offset) => {
+		for (const { start, end } of found) spans.push({
+			start: offset + start,
+			end: offset + end
+		});
+	};
+	let index = 0;
+	for (const { kind, start, end, attributes } of findBlocks(source, extension)) {
+		add(markupCommentSpans(source.slice(index, start), extension), index);
+		const block = source.slice(start, end);
+		add((kind === "script" ? lexScript(block, canHoldJsx(extension, attributes)) : lexStyle(block, /\slang\s*=/i.test(attributes))).filter(isComment), start);
+		index = end;
+	}
+	add(markupCommentSpans(source.slice(index), extension), index);
+	return spans;
+}
+/**
+* Removes // and block comments, and leaves a space in their place so that the words around
+* one stay apart. Line endings inside block comments are kept, because they count as lines and
+* can end a statement.
+*/
+function stripComments(source, jsx = true) {
+	let output = "";
+	let index = 0;
+	for (const { kind, value, start, end } of lexScript(source, jsx)) {
+		if (kind !== "comment") continue;
+		output += `${source.slice(index, start)} ${value.replace(/[^\n\r\u2028\u2029]/g, "")}`;
+		index = end;
+	}
+	return output + source.slice(index);
+}
+/** Splits the tokens between a pair of braces at the commas that are not inside another pair. */
+function splitAtCommas(tokens) {
+	const parts = [[]];
+	let depth = 0;
+	for (const token of tokens) {
+		if (isCode(token, "{", "[", "(")) depth++;
+		if (isCode(token, "}", "]", ")")) depth--;
+		if (depth === 0 && isCode(token, ",")) parts.push([]);
+		else parts.at(-1).push(token);
+	}
+	return parts.filter((part) => part.length > 0);
+}
+/**
+* Reads the tokens between import or export and the specifier, as in
+* import type a, { b as c } from "d". Returns null when they are not that.
+*/
+function parseImportClause(tokens, start) {
+	let index = start;
+	const symbols = [];
+	let whole = null;
+	const isSpecifierNext = () => isCode(tokens[index], "from") && tokens[index + 1]?.kind === "string";
+	if (isCode(tokens[index], "type", "typeof", "defer", "source") && !isCode(tokens[index + 1], ",")) {
+		index++;
+		if (isSpecifierNext()) index--;
+	}
+	if (tokens[index]?.kind === "word") {
+		whole = "default";
+		index += isCode(tokens[index + 1], ",") ? 2 : 1;
+	}
+	if (isCode(tokens[index], "*")) {
+		whole = "*";
+		index += isCode(tokens[index + 1], "as") ? 3 : 1;
+	} else if (isCode(tokens[index], "{")) {
+		let close = index + 1;
+		while (close < tokens.length && !isCode(tokens[close], "{", "}")) close++;
+		if (!isCode(tokens[close], "}")) return null;
+		for (const part of splitAtCommas(tokens.slice(index + 1, close))) {
+			const isModifier = isCode(part[0], "type") && part.length > 1 && !(part.length === 3 && isCode(part[1], "as"));
+			symbols.push(part[isModifier ? 1 : 0].value);
+		}
+		index = close + 1;
+	}
+	if (!isSpecifierNext()) return null;
+	return {
+		specifier: tokens[index + 1].value,
+		symbols: whole ? [...symbols, whole] : symbols
+	};
+}
+/**
+* Reads the names in const { a, b: c } = require("d"), given the index of require and the index
+* of the { for every }.
+*/
+function parseRequiredSymbols(tokens, requireIndex, openings) {
+	const opaque = ["(require)"];
+	const close = requireIndex - 2;
+	const open = openings.get(close);
+	if (open === void 0 || !isCode(tokens[requireIndex - 1], "=")) return opaque;
+	if (!isCode(tokens[open - 1], "const", "let", "var")) return opaque;
+	if (close - open > 1e3) return opaque;
+	const symbols = splitAtCommas(tokens.slice(open + 1, close)).map(([first]) => isCode(first, "...", "[") ? "(require)" : first.value);
+	return symbols.length > 0 ? symbols : opaque;
+}
+/** Expects comment-stripped source. */
+function parseModuleReferences(source, jsx = true) {
+	const references = [];
+	const tokens = lexScript(source, jsx);
+	const open = [];
+	const openings = /* @__PURE__ */ new Map();
+	tokens.forEach((token, index) => {
+		if (isCode(token, "{")) open.push(index);
+		if (isCode(token, "}")) openings.set(index, open.pop() ?? -1);
+		if (!isCode(token, "import", "export", "require")) return;
+		if (isCode(tokens[index - 1], ".", "?.")) return;
+		const next = tokens[index + 1];
+		const argument = isCode(next, "(") && tokens[index + 2]?.kind === "string";
+		if (token.value === "require") {
+			if (argument && isCode(tokens[index + 3], ")", ",")) {
+				const symbols = parseRequiredSymbols(tokens, index, openings);
+				references.push({
+					specifier: tokens[index + 2].value,
+					symbols
+				});
+			}
+		} else if (token.value === "import" && argument) {
+			if (isCode(tokens[index + 3], ")", ",", "as")) references.push({
+				specifier: tokens[index + 2].value,
+				symbols: ["(dynamic)"]
+			});
+		} else if (token.value === "import" && next?.kind === "string") references.push({
+			specifier: next.value,
+			symbols: []
+		});
+		else {
+			const clause = parseImportClause(tokens, index + 1);
+			if (clause) references.push(clause);
+		}
+	});
+	return references;
+}
+const STYLE_RULES = [
+	"@import",
+	"@use",
+	"@forward",
+	"@plugin"
+];
+function parseStyleReferences(source, lineComments = true) {
+	const references = [];
+	const tokens = lexStyle(source, lineComments).filter(({ kind }) => kind !== "comment");
+	tokens.forEach((token, start) => {
+		if (token.kind !== "word" || !STYLE_RULES.includes(token.value.toLowerCase())) return;
+		let index = start + 1;
+		if (isCode(tokens[index], "(")) {
+			do
+				index++;
+			while (tokens[index]?.kind === "word" || isCode(tokens[index], ","));
+			if (isCode(tokens[index], ")")) index++;
+		}
+		while (tokens[index]?.kind === "string") {
+			references.push({
+				specifier: tokens[index].value.replace(/^~/, ""),
+				symbols: []
+			});
+			index++;
+			if (isCode(tokens[index], ")")) index++;
+			if (isCode(tokens[index], ",")) index++;
+		}
+	});
+	return references;
+}
+/**
+* Maps a module specifier to a package name, or null when it cannot be a package
+* (relative paths, absolute paths, node: URLs, #imports, ~/ and @/ aliases, URLs).
+* Builtins such as "fs" are returned as names; they are filtered out later because
+* only declared packages are reported.
+*/
+function toPackageName(specifier) {
+	if (/^(?:(?:blob|data|https?|ftp|wss?):|(?:(?!file:)[a-z][a-z0-9+.-]*:)?\/\/)/i.test(specifier)) return null;
+	const path = specifier.replace(/^.*\bnode_modules\//, "").replace(/^pkg:/, "").replace(/\?.*$/, "");
+	if (/^[./#~]/.test(path) || /^[a-z][a-z0-9+.-]*:/i.test(path)) return null;
+	const parts = path.split("/");
+	let name;
+	if (path.startsWith("@")) {
+		if (parts.length < 2 || parts[0].length < 2 || !parts[1]) return null;
+		name = `${parts[0]}/${parts[1]}`;
+	} else name = parts[0];
+	return /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(name) ? name : null;
+}
+function findScripts(source, extension) {
+	if (!SFC_EXTENSIONS.has(extension)) return [{
+		text: source,
+		attributes: ""
+	}];
+	return findBlocks(source, extension).filter(({ kind }) => kind === "script").map(({ start, end, attributes }) => ({
+		text: source.slice(start, end),
+		attributes
+	}));
+}
+const MARKER$1 = /WORKAROUND\(([^)\s]{1,214})\)\s*:?\s*(.*)$/;
+/**
+* Parses the marker lines that the workaround-markers skill defines: the marker, a package name
+* in parentheses, a description, and optional upstream and remove-when fields.
+*/
+function parseMarkers(text) {
+	const markers = [];
+	text.split(LINE_ENDING).forEach((lineText, index) => {
+		const match = MARKER$1.exec(lineText);
+		if (!match) return;
+		const [description, ...fields] = match[2].trimEnd().replace(/(\*\/|--!?>)$/, "").trim().split(/\s\|\s+/);
+		let upstream = null;
+		let removeWhen = null;
+		for (const field of fields) {
+			const upstreamMatch = /^upstream:\s*(.+)$/i.exec(field.trim());
+			const removeMatch = /^remove-when:\s*(.+)$/i.exec(field.trim());
+			if (upstreamMatch) upstream = upstreamMatch[1].trim();
+			if (removeMatch) removeWhen = removeMatch[1].trim();
+		}
+		markers.push({
+			package: match[1],
+			description: description.trim(),
+			upstream,
+			removeWhen,
+			line: index + 1
+		});
+	});
+	return markers;
+}
+/** Parses the markers in the comments of a file. */
+function parseCommentMarkers(source, extension) {
+	let line = 1;
+	let index = 0;
+	return commentSpans(source, extension).flatMap(({ start, end }) => {
+		line += source.slice(index, start).split(LINE_ENDING).length - 1;
+		index = start;
+		return parseMarkers(source.slice(start, end)).map((marker) => ({
+			...marker,
+			line: line + marker.line - 1
+		}));
+	});
+}
+/**
+* A short hash of which files use a package and which symbols they import. Line
+* numbers and file contents are deliberately excluded so that ordinary edits do not
+* change it. Adding or removing a file or an imported symbol does.
+*/
+function computeFingerprint(entries) {
+	if (entries.length === 0) return "none";
+	const lines = entries.flatMap(({ file, symbols }) => symbols.length > 0 ? symbols.map((symbol) => `${file}\0${symbol}`) : [`${file}\0`]);
+	const unique = [...new Set(lines)].sort();
+	return createHash("sha256").update(unique.join("\n")).digest("hex").slice(0, 12);
+}
+/** Adds every file to found, and every skipped folder that can hold the project's own code. */
+function walk(root, folder, found, skippedFolders) {
+	for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
+		if (entry.isSymbolicLink() || entry.name === ".git") continue;
+		const path = folder ? `${folder}/${entry.name}` : entry.name;
+		if (entry.isFile()) found.add(path);
+		else if (entry.isDirectory()) {
+			if (entry.name === "node_modules") continue;
+			if (SKIPPED_DIRECTORIES.has(entry.name) || existsSync(join(root, path, ".git"))) skippedFolders.add(path);
+			else walk(root, path, found, skippedFolders);
+		}
+	}
+}
+/** Does the same as walk with the files that Git tracks or would add. */
+function listGitFiles(root, found, skippedFolders, missing) {
+	const statuses = /* @__PURE__ */ new Map();
+	const readStatus = (folder) => {
+		const name = basename(folder);
+		if (name === "node_modules") return "ignored";
+		if (SKIPPED_DIRECTORIES.has(name)) return "skipped";
+		if (lstatSync(join(root, folder), { throwIfNoEntry: false })?.isSymbolicLink()) return "link";
+		return existsSync(join(root, folder, ".git")) ? "skipped" : "read";
+	};
+	const getStatus = (folder) => {
+		const status = statuses.get(folder) ?? readStatus(folder);
+		statuses.set(folder, status);
+		return status;
+	};
+	const output = execFileSync("git", [
+		"ls-files",
+		"-z",
+		"--cached",
+		"--others",
+		"--exclude-standard"
+	], {
+		cwd: root,
+		encoding: "utf8",
+		maxBuffer: 268435456,
+		stdio: [
+			"ignore",
+			"pipe",
+			"ignore"
+		]
+	});
+	for (const listed of output.split("\0").filter(Boolean)) {
+		const path = listed.replace(/\/$/, "");
+		const names = path.split("/").slice(0, -1);
+		const folder = names.map((_, depth) => names.slice(0, depth + 1).join("/")).find((ancestor) => getStatus(ancestor) !== "read");
+		const status = folder === void 0 ? "read" : getStatus(folder);
+		if (folder !== void 0 && status === "skipped") skippedFolders.add(folder);
+		if (status === "skipped" || status === "ignored") continue;
+		const entry = status === "link" ? void 0 : lstatSync(join(root, path), { throwIfNoEntry: false });
+		if (entry?.isFile()) found.add(path);
+		else if (entry?.isDirectory()) skippedFolders.add(path);
+		else if (!entry) missing.add(path);
+	}
+}
+function listFiles(root) {
+	const found = /* @__PURE__ */ new Set();
+	const skippedFolders = /* @__PURE__ */ new Set();
+	const missing = /* @__PURE__ */ new Set();
+	let mode = "walk";
+	if (existsSync(join(root, ".git"))) try {
+		listGitFiles(root, found, skippedFolders, missing);
+		mode = "git";
+	} catch {
+		mode = "walk-git-failed";
+	}
+	if (mode !== "git") walk(root, "", found, skippedFolders);
+	return {
+		files: [...found].sort(),
+		skippedFiles: [...missing].filter((file) => isMarkerFile(file) || basename(file) === "package.json").sort().map((file) => ({
+			file,
+			size: 0,
+			reason: "not checked out"
+		})),
+		skippedFolders: [...skippedFolders].sort(),
+		mode
+	};
+}
+/** Reads a file. The text is null when the file is over the size limit. */
+function readRegularFile(path) {
+	const flags = constants.O_RDONLY | constants.O_NONBLOCK;
+	const descriptor = openSync(path, flags, 384);
+	try {
+		const file = fstatSync(descriptor);
+		if (!file.isFile()) throw new Error(`Not a regular file: ${path}`);
+		const text = file.size <= MAX_FILE_BYTES ? readFileSync(descriptor, "utf8") : null;
+		return {
+			size: file.size,
+			text
+		};
+	} finally {
+		closeSync(descriptor);
+	}
+}
+/** Returns the text of a file, or adds the file to skippedFiles and returns null. */
+function readText(root, file, skippedFiles) {
+	let size = 0;
+	let reason = `over the ${MAX_FILE_BYTES}-byte limit`;
+	try {
+		const content = readRegularFile(join(root, file));
+		size = content.size;
+		if (content.text !== null) {
+			if (!content.text.startsWith("��")) return content.text;
+			reason = "not UTF-8 text";
+		}
+	} catch {
+		reason = "could not be read";
+	}
+	skippedFiles.push({
+		file,
+		size,
+		reason
+	});
+	return null;
+}
+/** Returns the entries of a value from a manifest that hold a string, as valid ones all do. */
+function stringEntries(value) {
+	if (typeof value !== "object" || value === null) return [];
+	return Object.entries(value).filter((entry) => typeof entry[1] === "string");
+}
+function parseManifest(text) {
+	try {
+		const json = JSON.parse(text.replace(/^\uFEFF/, ""));
+		return typeof json === "object" && !Array.isArray(json) ? json : null;
+	} catch {
+		return null;
+	}
+}
+function readManifests(root, files, skippedFiles) {
+	return files.filter((file) => basename(file) === "package.json").flatMap((file) => {
+		const text = readText(root, file, skippedFiles);
+		if (text === null) return [];
+		const json = parseManifest(text);
+		if (json) return [{
+			file,
+			json
+		}];
+		skippedFiles.push({
+			file,
+			size: Buffer.byteLength(text),
+			reason: "not a JSON object"
+		});
+		return [];
+	});
+}
+/** Returns the names of the packages that the workspaces field of the root package.json includes. */
+function readWorkspaceNames(manifests) {
+	const field = manifests.find(({ file }) => file === "package.json")?.json.workspaces;
+	const list = typeof field === "object" && field !== null && "packages" in field ? field.packages : field;
+	const patterns = Array.isArray(list) ? list.filter((item) => typeof item === "string") : [];
+	const matches = (file, pattern) => matchesGlob(file, posix.join(pattern, "package.json"));
+	const members = manifests.filter(({ file }) => patterns.some((pattern) => !pattern.startsWith("!") && matches(file, pattern)) && !patterns.some((pattern) => pattern.startsWith("!") && matches(file, pattern.slice(1))));
+	return new Set(members.map(({ json }) => json.name));
+}
+/** Reads the commands an installed package provides. The names are null when it is not installed. */
+function readBins(root, packageName) {
+	const source = `node_modules/${packageName}/package.json`;
+	if (toPackageName(packageName) !== packageName) return {
+		source,
+		names: null
+	};
+	try {
+		const { bin } = JSON.parse(readRegularFile(join(root, source)).text ?? "");
+		if (typeof bin === "string") return {
+			source,
+			names: [packageName.replace(/^@[^/]+\//, "")]
+		};
+		return {
+			source,
+			names: Object.keys(bin ?? {})
+		};
+	} catch {
+		return {
+			source,
+			names: null
+		};
+	}
+}
+function escapeRegExp(text) {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function buildMap({ root, packages } = {}) {
+	const absoluteRoot = resolve(root ?? process.cwd());
+	if (!existsSync(absoluteRoot) || !statSync(absoluteRoot).isDirectory()) throw new Error(`Root directory does not exist: ${absoluteRoot}`);
+	const { files, skippedFiles, skippedFolders, mode } = listFiles(absoluteRoot);
+	const manifests = readManifests(absoluteRoot, files, skippedFiles);
+	const internalNames = new Set(manifests.map((manifest) => manifest.json.name).filter(Boolean));
+	const workspaceNames = readWorkspaceNames(manifests);
+	const declared = /* @__PURE__ */ new Map();
+	for (const { file, json } of manifests) for (const section of DEPENDENCY_SECTIONS) for (const [name, range] of stringEntries(json[section])) {
+		if (internalNames.has(name) && /^(?:workspace|file|link|portal):/.test(range)) continue;
+		if (workspaceNames.has(name) && range === "*") continue;
+		const declarations = declared.get(name) ?? [];
+		declarations.push({
+			manifest: file,
+			section,
+			range
+		});
+		declared.set(name, declarations);
+	}
+	const requested = packages && packages.length > 0 ? new Set(packages) : null;
+	const relevant = requested ?? new Set(declared.keys());
+	const usage = /* @__PURE__ */ new Map();
+	const allMarkers = [];
+	for (const file of files) {
+		const extension = extname(file);
+		const isCode = CODE_EXTENSIONS.has(extension) || SFC_EXTENSIONS.has(extension);
+		const isStyle = STYLE_EXTENSIONS.has(extension);
+		if (!isMarkerFile(file)) continue;
+		const text = readText(absoluteRoot, file, skippedFiles);
+		if (text === null) continue;
+		for (const marker of parseCommentMarkers(text, extension || basename(file))) allMarkers.push({
+			...marker,
+			file
+		});
+		let references = [];
+		if (isCode) references = findScripts(text, extension).flatMap((script) => {
+			const jsx = canHoldJsx(extension, script.attributes);
+			return parseModuleReferences(stripComments(script.text, jsx), jsx);
+		});
+		else if (isStyle) references = parseStyleReferences(text, extension !== ".css");
+		for (const { specifier, symbols } of references) {
+			const name = toPackageName(specifier);
+			if (!name || !relevant.has(name)) continue;
+			const entry = usage.get(name) ?? {
+				files: /* @__PURE__ */ new Map(),
+				subpaths: /* @__PURE__ */ new Set()
+			};
+			usage.set(name, entry);
+			const fileSymbols = entry.files.get(file) ?? /* @__PURE__ */ new Set();
+			entry.files.set(file, fileSymbols);
+			for (const symbol of symbols) fileSymbols.add(symbol);
+			if (specifier !== name) entry.subpaths.add(specifier);
+		}
+	}
+	const names = [...relevant].sort();
+	const result = names.map((name) => {
+		const entry = usage.get(name);
+		const fileEntries = entry ? [...entry.files.entries()].map(([file, symbols]) => ({
+			file,
+			symbols: [...symbols].sort()
+		})) : [];
+		const symbolCounts = /* @__PURE__ */ new Map();
+		for (const { symbols } of fileEntries) for (const symbol of symbols) {
+			if (OPAQUE_SYMBOLS.has(symbol)) continue;
+			symbolCounts.set(symbol, (symbolCounts.get(symbol) ?? 0) + 1);
+		}
+		const baseName = name.replace(/^@[^/]+\//, "");
+		const configPattern = new RegExp(`^(?:${escapeRegExp(baseName)}\\.config\\.[cm]?[jt]s|\\.${escapeRegExp(baseName)}rc(?:\\..+)?)$`);
+		const configFiles = files.filter((file) => configPattern.test(basename(file))).sort();
+		const bins = name.startsWith("@types/") ? null : readBins(absoluteRoot, name);
+		const commandNames = bins ? [baseName, ...bins.names ?? []] : [];
+		const scripts = [];
+		for (const { json } of manifests) for (const [scriptName, command] of stringEntries(json.scripts)) {
+			const tokens = command.split(/[\s;&|()]+/);
+			if (commandNames.some((command_) => tokens.includes(command_)) && !scripts.includes(scriptName)) scripts.push(scriptName);
+		}
+		return {
+			name,
+			declared: declared.get(name) ?? [],
+			files: fileEntries.map(({ file }) => file).sort(),
+			symbols: Object.fromEntries(symbolCounts),
+			opaqueFiles: fileEntries.filter(({ symbols }) => symbols.some((symbol) => OPAQUE_SYMBOLS.has(symbol))).map(({ file }) => file).sort(),
+			subpaths: entry ? [...entry.subpaths].sort() : [],
+			configFiles,
+			scripts,
+			bins,
+			fingerprint: computeFingerprint(fileEntries),
+			markers: allMarkers.filter((marker) => marker.package === name)
+		};
+	});
+	const reported = new Set(names);
+	const otherMarkers = requested ? [] : allMarkers.filter((marker) => !reported.has(marker.package));
+	return {
+		root: absoluteRoot,
+		mode,
+		filesScanned: files.length,
+		skippedFiles,
+		skippedFolders,
+		packages: result,
+		otherMarkers
+	};
+}
+function formatMarker(marker) {
+	const fields = [marker.description];
+	if (marker.upstream) fields.push(`upstream: ${marker.upstream}`);
+	if (marker.removeWhen) fields.push(`remove-when: ${marker.removeWhen}`);
+	return `${marker.file}:${marker.line}  WORKAROUND(${marker.package}): ${fields.join(" | ")}`;
+}
+function formatDeclared(declared) {
+	if (declared.length === 0) return "not a direct dependency (transitive, or not declared in a scanned manifest)";
+	const groups = /* @__PURE__ */ new Map();
+	for (const { manifest, section, range } of declared) {
+		const key = `${section} ${range}`;
+		groups.set(key, [...groups.get(key) ?? [], manifest]);
+	}
+	return [...groups.entries()].map(([key, manifests]) => {
+		if (manifests.length === 1) return manifests[0] === "package.json" ? key : `${key} in ${manifests[0]}`;
+		return `${key} (${manifests.length} manifests)`;
+	}).join("; ");
+}
+function formatText(map, { maxFiles = 12 } = {}) {
+	const lines = [`dependency-map  root=${map.root}  scan=${map.mode}  files=${map.filesScanned}`];
+	if (map.skippedFiles.length > 0) {
+		lines.push("skipped files (usage in them is unknown):");
+		for (const { file, size, reason } of map.skippedFiles.slice(0, maxFiles)) lines.push(`  ${file}  ${size} bytes, ${reason}`);
+		const more = map.skippedFiles.length - maxFiles;
+		if (more > 0) lines.push(`  (+${more} more)`);
+	}
+	if (map.skippedFolders.length > 0) lines.push(`skipped folders (usage in them is unknown): ${map.skippedFolders.join(", ")}`);
+	for (const pkg of map.packages) {
+		lines.push("");
+		lines.push(`${pkg.name}  [${formatDeclared(pkg.declared)}]  fingerprint=${pkg.fingerprint}`);
+		if (pkg.files.length === 0) lines.push("  imported in: 0 files");
+		else {
+			const shown = pkg.files.slice(0, maxFiles).join(", ");
+			const more = pkg.files.length > maxFiles ? ` (+${pkg.files.length - maxFiles} more)` : "";
+			lines.push(`  imported in ${pkg.files.length} file${pkg.files.length === 1 ? "" : "s"}: ${shown}${more}`);
+		}
+		const symbolEntries = Object.entries(pkg.symbols).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+		if (symbolEntries.length > 0) lines.push(`  named symbols: ${symbolEntries.map(([symbol, count]) => `${symbol} (${count} file${count === 1 ? "" : "s"})`).join(", ")}`);
+		if (pkg.opaqueFiles.length > 0 && pkg.opaqueFiles.length === pkg.files.length) lines.push("  all imports are opaque (default, namespace, require, or dynamic): member usage is not tracked, grep the files above");
+		else if (pkg.opaqueFiles.length > 0) {
+			const shown = pkg.opaqueFiles.slice(0, maxFiles).join(", ");
+			const more = pkg.opaqueFiles.length > maxFiles ? ` (+${pkg.opaqueFiles.length - maxFiles} more)` : "";
+			lines.push(`  opaque imports (default, namespace, or require; member usage not tracked, grep these files): ${shown}${more}`);
+		}
+		if (pkg.subpaths.length > 0) lines.push(`  subpaths: ${pkg.subpaths.join(", ")}`);
+		if (pkg.configFiles.length > 0) lines.push(`  config files: ${pkg.configFiles.join(", ")}`);
+		if (pkg.scripts.length > 0) lines.push(`  package.json scripts: ${pkg.scripts.join(", ")}`);
+		if (pkg.bins?.names) lines.push(`  bin names: ${pkg.bins.names.join(", ") || "none"} (from ${pkg.bins.source})`);
+		else if (pkg.bins) {
+			const searched = pkg.name.replace(/^@[^/]+\//, "");
+			lines.push(`  bin names: unavailable (${pkg.bins.source} could not be read), so scripts were searched for "${searched}" only`);
+		}
+		if (pkg.markers.length > 0) {
+			lines.push("  workaround markers:");
+			for (const marker of pkg.markers) lines.push(`    ${formatMarker(marker)}`);
+		}
+	}
+	if (map.otherMarkers.length > 0) {
+		lines.push("", "other workaround markers (name is not a declared package):");
+		for (const marker of map.otherMarkers) lines.push(`  ${formatMarker(marker)}`);
+	}
+	const escape = (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
+	return lines.map((line) => line.replace(/\p{Cc}/gu, escape)).join("\n");
+}
+const HELP = `Usage: node dependency-map.ts [--root <dir>] [--packages a,b,c] [--json] [--max-files <n>]
+
+  --root <dir>        Project directory to scan (default: current directory)
+  --packages <list>   Comma-separated package names to report (default: all declared)
+  --json              Print full JSON with no truncation
+  --max-files <n>     File names to list per package in text output (default: 12)
+`;
+function parseArguments(argv) {
+	const options = {
+		root: process.cwd(),
+		packages: null,
+		json: false,
+		maxFiles: 12,
+		help: false
+	};
+	const remaining = [...argv];
+	const takeValue = (flag) => {
+		const value = remaining.shift();
+		if (!value || value.startsWith("--")) throw new Error(`${flag} needs a value`);
+		return value;
+	};
+	for (let argument = remaining.shift(); argument !== void 0; argument = remaining.shift()) if (argument === "--root") options.root = takeValue(argument);
+	else if (argument === "--packages") {
+		options.packages = takeValue(argument).split(",").map((name) => name.trim()).filter(Boolean);
+		if (options.packages.length === 0) throw new Error("--packages needs a package name");
+	} else if (argument === "--json") options.json = true;
+	else if (argument === "--max-files") options.maxFiles = Number(takeValue(argument));
+	else if (argument === "--help" || argument === "-h") options.help = true;
+	else throw new Error(`Unknown argument: ${argument}`);
+	if (!Number.isInteger(options.maxFiles) || options.maxFiles < 1) throw new Error("--max-files must be a positive integer");
+	return options;
+}
+/** Prints the message and sets the exit code, so that the output is written before the exit. */
+function fail(error, help = "") {
+	process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n${help}`);
+	process.exitCode = 2;
+}
+function main() {
+	let options;
+	try {
+		options = parseArguments(process.argv.slice(2));
+	} catch (error) {
+		fail(error, `\n${HELP}`);
+		return;
+	}
+	if (options.help) {
+		process.stdout.write(HELP);
+		return;
+	}
+	try {
+		const map = buildMap(options);
+		const output = options.json ? JSON.stringify(map, null, 2) : formatText(map, options);
+		process.stdout.write(`${output}\n`);
+	} catch (error) {
+		fail(error);
+	}
+}
+const ownPath = fileURLToPath(import.meta.url);
+if (basename(ownPath) === "dependency-map.ts" && process.argv[1] !== void 0 && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === ownPath) main();
+// src/core/release-notes.ts
+const NUMBER = String.raw`\d+(?:\.\d+){0,2}(?:-[\w.-]+)?(?:\+[\w.-]+)?`;
+const ONLY_VERSION = new RegExp(String.raw`^v?(${NUMBER})(?:\s*[(–—-]\s.*|\s*\(.*)?$`, "i");
+const ENDS_WITH_VERSION = /^(.*?[^\d.])v?(\d+(?:\.\d+)+(?:-[\w.-]+)?(?:\+[\w.-]+)?)$/i;
+/**
+* Reads titles such as `v1.2.3`, `name@1.2.3`, and `name-v1.2.3`. For another title that ends with
+* a version, `prefix` is the text before it.
+*/
+function readTitle(title, name) {
+	const text = title.slice(0, 200).replace(/[`[\]\p{Cf}]/gu, "").trim();
+	const own = [name, name.slice(name.lastIndexOf("/") + 1)].find((prefix) => text.toLowerCase().startsWith(prefix.toLowerCase()));
+	const named = own && ONLY_VERSION.exec(text.slice(own.length).replace(/^[\s@/_-]+/, ""));
+	if (named) return {
+		kind: "named",
+		version: named[1]
+	};
+	const plain = ONLY_VERSION.exec(text);
+	if (plain) return {
+		kind: "plain",
+		version: plain[1]
+	};
+	const other = ENDS_WITH_VERSION.exec(text);
+	return other ? {
+		kind: "other",
+		version: other[2],
+		prefix: other[1]
+	} : null;
+}
+/**
+* Finds the releases of one package in a repository, which can hold several. As in Dependabot,
+* releases that name the package are used when there are any, and then those with only a version.
+* Releases with another name are used only when all have the same one.
+*/
+function findOwn(releases, name) {
+	const read = releases.flatMap((release) => {
+		const title = release.titles.map((text) => readTitle(text, name)).find(Boolean);
+		return title ? [{
+			prefix: "",
+			...release,
+			...title
+		}] : [];
+	});
+	const byKind = (kind) => read.filter((release) => release.kind === kind);
+	const [named, plain, others] = [
+		byKind("named"),
+		byKind("plain"),
+		byKind("other")
+	];
+	return {
+		own: [
+			named,
+			plain,
+			new Set(others.map(({ prefix }) => prefix)).size === 1 ? others : []
+		].find(({ length }) => length > 0) ?? [],
+		plain
+	};
+}
+const isUpgrade = (from, to) => (compareVersions(from, to) ?? 0) < 0;
+/** The version after which notes are new. From `4` to `4.2.2`, every release after 4.0.0 can be. */
+const startOf = ({ from, to }) => compareVersions(to, from) === 0 ? [
+	...from.split("."),
+	"0",
+	"0"
+].slice(0, 3).join(".") : from;
+function isInRange(version, range) {
+	const order = compareVersions(version, range.to);
+	return isUpgrade(range.from, range.to) ? order !== null && order <= 0 && compareVersions(version, startOf(range)) > 0 : order === 0;
+}
+const hasVersion = (releases, version) => releases.some((release) => compareVersions(release.version, version) === 0);
+const NO_NAME = /^(?:releases?|version|ver|rel)?[^\p{L}\p{N}]*$/iu;
+/**
+* Selects the releases of one package after the old version, up to and including the new one.
+* `isGuess` is true for a release that can belong to another package.
+*/
+function selectReleases(releases, range) {
+	const { own, plain } = findOwn(releases, range.name);
+	const hasOld = (releases) => releases.some(({ version }) => (compareVersions(version, range.from) ?? 1) <= 0);
+	const older = !hasOld(own) && hasOld(plain) ? plain.filter(({ version }) => !hasVersion(own, version)) : [];
+	return [...own, ...older].filter(({ version }) => isInRange(version, range)).map((release) => ({
+		...release,
+		isGuess: older.includes(release) || !NO_NAME.test(release.prefix)
+	}));
+}
+/**
+* Whether a list with the newest releases first goes back far enough. The old version alone does
+* not show that, because a fix for an old line can be newer than the first release of a later one:
+* `5.4.21` came after `6.0.0`. So the first release of the next major line must be there, and that
+* of the next minor line. When there is no next minor line, the first of the old line shows it.
+*/
+function reachesStart(releases, range) {
+	const { own } = findOwn(releases, range.name);
+	if (!isUpgrade(range.from, range.to)) return hasVersion(own, range.to);
+	const start = startOf(range);
+	const [[major, minor], [newMajor, newMinor]] = [start, range.to].map((version) => version.replace(/^v/i, "").split(".").map(Number.parseFloat));
+	const hasLine = (first) => compareVersions(first, range.to) > 0 || hasVersion(own, first);
+	const isSameMajor = major === newMajor;
+	return hasVersion(own, start) && (isSameMajor || hasLine(`${major + 1}.0.0`)) && (minor === void 0 || isSameMajor && minor === newMinor || hasLine(`${major}.${minor + 1}.0`) || hasVersion(own, `${major}.${minor}.0`));
+}
+const LINK = /\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/;
+/** Leaves out images and the addresses of links, which the HTML of a pull request does not keep. */
+const withoutTargets = (text) => text.replace(new RegExp(`!${LINK.source}`, "g"), "").replace(new RegExp(LINK, "g"), (_link, label) => label);
+/**
+* Splits the notes of a release into items. An ID depends only on the version and the words. Items
+* that differ only in signs, such as `Node 22` and `Node <22`, get a number after it.
+*/
+function toRelease(name, { version, body }) {
+	const items = [];
+	const counts = /* @__PURE__ */ new Map();
+	const seen = /* @__PURE__ */ new Set();
+	for (const { heading, text } of splitNotes(body)) {
+		const key = `${heading}\n${text}`.toLowerCase().replace(/[\s`*_]+/g, " ").trim();
+		if (seen.has(key)) continue;
+		seen.add(key);
+		const words = withoutTargets(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
+		const hash = createHash("sha256").update(words.trim()).digest("hex").slice(0, 8);
+		const count = (counts.get(hash) ?? 0) + 1;
+		counts.set(hash, count);
+		const id = `${name}@${version}#${hash}${count > 1 ? `-${count}` : ""}`;
+		items.push({
+			id,
+			heading,
+			text
+		});
+	}
+	return {
+		package: name,
+		version,
+		items
+	};
+}
+const HEADING = /^ {0,3}(#{1,6})[ \t](.*)$/s;
+const FENCE = /^\s*(`{3,}|~{3,})/;
+const BULLET = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s(.*)$/s;
+/**
+* Splits Markdown into one item for each bullet of the outer list and each paragraph. Nested
+* bullets, further paragraphs, and code blocks stay with the text that they explain.
+*/
+function splitNotes(markdown) {
+	const items = [];
+	let heading = "";
+	let current;
+	let afterBlank = false;
+	let fence = "";
+	let comment = null;
+	const start = (line, indent) => {
+		current = {
+			heading,
+			lines: [line],
+			indent
+		};
+		items.push(current);
+	};
+	for (const written of markdown.split(/\r?\n/)) {
+		let line = written;
+		if (!fence) ({line, comment} = withoutComments(written, comment, typeof current?.indent === "number"));
+		const text = line.trim();
+		const opened = fence ? void 0 : FENCE.exec(line)?.[1];
+		if (fence || opened) {
+			if (current) current.lines.push(text);
+			else start(text, null);
+			fence = opened ?? (isEndOf(fence, text) ? "" : fence);
+			afterBlank = true;
+			continue;
+		}
+		if (text === "") {
+			afterBlank = true;
+			continue;
+		}
+		const title = HEADING.exec(line)?.[2];
+		if (title !== void 0) {
+			heading = title.trim().replace(/(?:^|\s)#+$/, "").trim();
+			current = void 0;
+			continue;
+		}
+		if (/^([-*_])(?:\s*\1){2,}$/.test(text)) continue;
+		const [, space = "", content] = BULLET.exec(line) ?? [];
+		const outer = current?.indent ?? null;
+		const indent = line.length - line.trimStart().length;
+		if (content !== void 0 && (outer === null || space.length <= outer + 1)) start(content, outer ?? space.length);
+		else if (current && (!afterBlank || outer !== null && indent > outer)) current.lines.push(text);
+		else start(text, null);
+		afterBlank = false;
+	}
+	return items.map((item) => ({
+		heading: item.heading,
+		text: item.lines.join("\n").trim()
+	})).filter(({ text }) => saysSomething(text));
+}
+const isEndOf = (fence, line) => line.length >= fence.length && line === fence[0].repeat(line.length);
+/**
+* Reads the text between HTML tags. This does not make it safe: what is left can look like a tag
+* again, as in code about HTML. Only text.ts makes text safe to show.
+*/
+const betweenTags = (html) => html.split(/<[^<>]*>/).join("");
+/** False for HTML tags alone, and for two lines that GitHub and Dependabot write themselves. */
+function saysSomething(text) {
+	const words = betweenTags(text).trim();
+	return /[\p{L}\p{N}]/u.test(words) && !/^\**Full Changelog\**:[^\n]*$/i.test(words) && words !== "No release notes provided.";
+}
+/**
+* Leaves out the HTML comments in a line of Markdown. As on GitHub, a comment at the start of a line
+* can go on for many lines, or to the end. In code, and in the middle of a line that does not close
+* it, `<!--` is text. A comment in a list ends with its list item, so `comment` is the indentation
+* of the item while a comment is open.
+*/
+function withoutComments(line, open, isInList) {
+	const text = line.trimStart();
+	const isOpen = open !== null && (text === "" || line.length - text.length >= open);
+	let position = isOpen ? line.indexOf("-->") + 3 : 0;
+	if (isOpen && position === 2) return {
+		line: "",
+		comment: open
+	};
+	const tokens = [...line.slice(position).matchAll(/`+|<!--/g)].map(({ 0: text, index }) => ({
+		text,
+		start: index + position
+	}));
+	const nextRuns = /* @__PURE__ */ new Map();
+	const ends = tokens.toReversed().map(({ text, start }) => {
+		const next = nextRuns.get(text);
+		nextRuns.set(text, start);
+		return next === void 0 ? -1 : next + text.length;
+	}).toReversed();
+	let result = "";
+	for (const [index, { text, start }] of tokens.entries()) {
+		if (start < position) continue;
+		if (text !== "<!--") {
+			const end = Math.max(ends[index], start + text.length);
+			result += line.slice(position, end);
+			position = end;
+			continue;
+		}
+		const before = result + line.slice(position, start);
+		const close = line.indexOf("-->", start + 2);
+		if (close === -1) return /^\s*(?:(?:[-*+>]|\d{1,9}[.)])\s+)*$/.test(before) ? {
+			line: before,
+			comment: isInList || before.trim() ? before.length : 0
+		} : {
+			line: result + line.slice(position),
+			comment: null
+		};
+		result = before;
+		position = close + 3;
+	}
+	return {
+		line: result + line.slice(position),
+		comment: null
+	};
+}
+/** Leaves out the comments of HTML, where code has `&lt;!--`. */
+function withoutHtmlComments(text) {
+	const [before = "", ...comments] = text.split("<!--");
+	const isOpen = comments.findIndex((comment) => !comment.includes("-->"));
+	return [before, ...comments.slice(0, isOpen === -1 ? void 0 : isOpen).map((comment) => comment.slice(comment.indexOf("-->") + 3))].join("");
+}
+/**
+* Reads what the body of a pull request says about one package. `links` are the pages that
+* Dependabot names as its sources. The notes are incomplete when Dependabot shortened them, and
+* when a heading looks like the release of another package, which a repository can also hold.
+*
+* Dependabot quotes only releases between the two versions. So a heading with another version, a
+* date, or a number belongs to the notes of the release above it.
+*/
+function notesInBody(body, range, isOnly) {
+	const { name } = range;
+	const named = body.replaceAll("\r\n", "\n").split(/^(?=Updates `)/m).filter((part) => part.startsWith(`Updates \`${name}\` `));
+	const own = isOnly && named.length === 0 ? [body.replaceAll("\r\n", "\n")] : named;
+	const links = [...own.join("").matchAll(/<summary>(?:Release notes|Changelog|Upgrade guide)<\/summary>\n<p><em>Sourced from <a href="([^"]+)">/g)].map((match) => match[1].replaceAll("&amp;", "&"));
+	const quoted = own.map((part) => {
+		const [, html] = /<summary>Release notes<\/summary>\n<p><em>Sourced from <a href="[^"]+">.*\n([\s\S]*?)\n<\/details>/.exec(part) ?? [];
+		const [, from, to] = /^Updates `[^`]+` from (\S+) to (\S+)/.exec(part) ?? [];
+		return html === void 0 ? {
+			releases: [],
+			isComplete: false
+		} : readQuoted(html, from && to ? {
+			name,
+			from,
+			to
+		} : range);
+	});
+	return {
+		links,
+		releases: quoted.flatMap(({ releases }) => releases),
+		isComplete: quoted.length > 0 && quoted.every(({ isComplete }) => isComplete)
+	};
+}
+function readQuoted(html, range) {
+	const releases = [];
+	let isComplete = !html.includes("... (truncated)");
+	let fence = "";
+	for (const line of toMarkdown(html).split("\n")) {
+		const [, marks = "", title = ""] = (fence ? null : HEADING.exec(line)) ?? [];
+		const read = marks.length === 1 || marks.length === 2 ? readTitle(title, range.name) : null;
+		const isKnown = isUpgrade(range.from, range.to);
+		const isNumber = read?.kind === "plain" && /^\d+(?!\S)/.test(title);
+		const last = releases.at(-1);
+		const isOther = read?.kind === "other";
+		const isRepeated = compareVersions(read?.version ?? "", last?.version ?? "") === 0 && (read?.kind === "plain" || !last?.isOther);
+		const isRelease = isOther || !isRepeated && !isNumber && (!isKnown || isInRange(read?.version ?? "", range));
+		if (read && isRelease) {
+			releases.push({
+				title,
+				version: read.version,
+				lines: [],
+				isOther
+			});
+			isComplete &&= !isOther;
+			continue;
+		}
+		const mark = FENCE.exec(line)?.[1] ?? "";
+		fence = fence ? isEndOf(fence, line.trim()) ? "" : fence : mark;
+		last?.lines.push(line);
+	}
+	return {
+		releases: releases.filter(({ isOther }) => !isOther).map(({ title, lines }) => ({
+			titles: [title],
+			body: lines.join("\n")
+		})),
+		isComplete
+	};
+}
+const ENTITIES = {
+	lt: "<",
+	gt: ">",
+	quot: "\"",
+	"#39": "'",
+	amp: "&"
+};
+const decode = (text) => text.replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name) => ENTITIES[name]);
+/** Turns the HTML that Dependabot makes of Markdown back into Markdown, without links and images. */
+function toMarkdown(html) {
+	let result = "";
+	let depth = 0;
+	const block = () => {
+		if (!result.endsWith("- ")) result = `${result.trimEnd()}\n\n${"  ".repeat(depth)}`;
+	};
+	const tokens = withoutHtmlComments(html).matchAll(/<pre\b[^<>]*>([\s\S]*?)<\/pre>|<(\/?)([a-z][a-z\d]*)\b[^<>]*>|[^<]+|</g);
+	for (const [token, code, slash, tag] of tokens) if (code !== void 0) {
+		const text = decode(betweenTags(code)).trimEnd();
+		const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+		const marks = "`".repeat(longest + 1);
+		block();
+		result += `${marks}\n${text}\n${marks}\n\n`;
+	} else if (tag === void 0) {
+		const text = decode(token.replace(/\s+/g, " ")).replaceAll("<!--", "<! --");
+		result += /\s$/.test(result) ? text.trimStart() : text;
+	} else if (/^h[1-6]$/.test(tag)) {
+		block();
+		result += slash ? "" : `${"#".repeat(Number(tag[1]))} `;
+	} else if (tag === "ul" || tag === "ol") {
+		depth = Math.max(0, depth + (slash ? -1 : 1));
+		block();
+	} else if (tag === "li") result = slash ? result : `${result.trimEnd()}\n${"  ".repeat(Math.max(0, depth - 1))}- `;
+	else if (tag === "p") block();
+	else if (tag === "code") result += "`";
+	else if (tag === "br") result += `\n${"  ".repeat(depth)}`;
+	return result;
+}
+/**
+* Gives the address of the repository that a package.json names, or that a link leads into, in one
+* form: `https://host/owner/name`. The grammar is that of
+* https://docs.npmjs.com/cli/configuring-npm/package-json#repository. The shortcuts for other
+* hosts than GitHub are not read.
+*/
+function repositoryUrl(field) {
+	const text = typeof field === "object" && field !== null && "url" in field ? field.url : field;
+	if (typeof text !== "string") return;
+	const address = text.replace(/^(?:github:)?([\w.-]+\/[\w.-]+)$/, "https://github.com/$1").replace(/^(?:ssh:\/\/)?git@([^:/]+):(?!\d)/, "https://$1/").replace(/^(?:git\+)?(?:https?|git|ssh):/, "https:");
+	if (!address.startsWith("https://") || !URL.canParse(address)) return;
+	const { hostname, pathname } = new URL(address);
+	const host = hostname.replace(/^www\./, "");
+	const folders = pathname.split("/").filter(Boolean);
+	const isPage = (folder) => host === "github.com" || /^(?:-|tree|blob|releases|tags|src)$/.test(folder);
+	const end = folders.findIndex((folder, index) => index > 1 && isPage(folder));
+	const path = folders.slice(0, end === -1 ? void 0 : end).join("/").replace(/\.git$/, "");
+	return /^[\w.-]+(?:\/[\w.-]+)+$/.test(path) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(path) ? `https://${host}/${path}` : void 0;
+}
+/**
+* Finds the repository of a package in Dependabot's commit message, as `[name](address)`.
+* Dependabot takes it from the registry, and no release note is part of the message.
+*/
+function sourceOf(message, name) {
+	const [, address] = message.split(`[${name}](`, 2);
+	return address && repositoryUrl(address.slice(0, address.indexOf(")")));
+}
+// src/http.ts
+const TIMEOUT_MS = 2e4;
+const MAX_RETRIES = 4;
+const BACKOFF_BASE_MS = 1e3;
+const BACKOFF_CAP_MS = 3e4;
+const MAX_RETRY_AFTER_MS = 12e4;
+const MAX_DOWNLOAD_BYTES = 4194304;
+var HttpError = class extends Error {
+	status;
+	retryAfterMs;
+	location;
+	constructor(url, response) {
+		super(`${url.host} answered ${response.status} for ${url.pathname}`);
+		this.name = "HttpError";
+		this.status = response.status;
+		this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
+		this.location = response.headers.get("location");
+	}
+};
+/** A request that this file does not send. Trying again would give the same result. */
+var RefusedError = class extends Error {
+	constructor(reason) {
+		super(`Request refused: ${reason}`);
+	}
+};
+function createHttpClient({ allowed, fetch }) {
+	const base = new URL(allowed);
+	if (base.protocol !== "https:") throw new Error(`${base.origin} must use https, because requests carry a token`);
+	const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
+	function check(address) {
+		const url = new URL(address);
+		if (url.origin !== base.origin || !url.pathname.startsWith(basePath)) throw new RefusedError(`${url.origin} is outside ${base.href}`);
+		return url;
+	}
+	/** Sends one request. `read` gets every answer, with the status that it expects. */
+	async function send(url, request, expected, read) {
+		const abort = new AbortController();
+		const timer = setTimeout(() => {
+			abort.abort(/* @__PURE__ */ new Error(`${url.host} gave no answer within ${TIMEOUT_MS / 1e3} seconds`));
+		}, TIMEOUT_MS);
+		try {
+			const response = await fetch(url, {
+				...request,
+				redirect: "manual",
+				signal: abort.signal
+			});
+			if (expected === "ok" ? !response.ok : response.status !== expected) {
+				await response.body?.cancel();
+				throw new HttpError(url, response);
+			}
+			return await read(response);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+	return {
+		/**
+		* Reads an address, and follows one redirect that stays inside the allowlist. GitHub answers
+		* with one for a repository that was renamed, and asks clients to follow it:
+		* https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#follow-redirects
+		*/
+		async get(address, headers) {
+			const url = check(address);
+			const read = (from) => send(from, { headers }, "ok", async (response) => ({
+				body: await response.text(),
+				headers: response.headers
+			}));
+			return withRetries(async () => {
+				try {
+					return await read(url);
+				} catch (error) {
+					const location = error instanceof HttpError && [
+						301,
+						302,
+						307,
+						308
+					].includes(error.status) ? error.location : null;
+					if (location === null || !URL.canParse(location, url.href)) throw error;
+					return read(check(new URL(location, url).href));
+				}
+			});
+		},
+		/**
+		* Sends a change. Only a DELETE is sent again here. What another request should say can change
+		* during the wait, so whoever sends it decides again, inside its own `withRetries`. A POST that
+		* failed may still have been applied, so that is allowed only when a rate limit refused it.
+		*/
+		async write(method, address, headers, body) {
+			const url = check(address);
+			const request = {
+				method,
+				headers: {
+					...headers,
+					"content-type": "application/json"
+				},
+				body: body ? JSON.stringify(body) : void 0
+			};
+			const attempt = () => send(url, request, "ok", (response) => response.body?.cancel());
+			if (method === "DELETE") {
+				await withRetries(attempt);
+				return;
+			}
+			try {
+				await attempt();
+			} catch (error) {
+				throw method === "POST" && !isRateLimit(error) ? markFinal(error) : error;
+			}
+		},
+		/**
+		* Reads a file that the API keeps on another host, to which it answers with a redirect. The
+		* host must pass `isAllowed`, for this one request, and it gets no headers, because the token
+		* is only for the API. A large file is cut at its start.
+		*/
+		async download(address, headers, isAllowed) {
+			const url = check(address);
+			return withRetries(async () => {
+				const location = await send(url, { headers }, 302, async (response) => {
+					await response.body?.cancel();
+					return response.headers.get("location") ?? "";
+				});
+				const target = URL.canParse(location) ? new URL(location) : null;
+				const isPlain = target?.protocol === "https:" && !target.port && !target.username && !target.password;
+				if (!target || !isPlain || !isAllowed(target.hostname)) throw new RefusedError(`the redirect leads to ${target?.origin ?? "no address"}`);
+				return send(target, { headers: {} }, "ok", readEnd);
+			});
+		}
+	};
+}
+const finalErrors = /* @__PURE__ */ new WeakSet();
+function markFinal(error) {
+	if (error instanceof Error) finalErrors.add(error);
+	return error;
+}
+async function withRetries(attempt) {
+	for (let retries = 0;; retries++) try {
+		return await attempt();
+	} catch (error) {
+		const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
+		if (wait === null) throw markFinal(error);
+		await new Promise((resolve) => setTimeout(resolve, wait));
+	}
+}
+/** Reads the last part of a body as text, from the start of a line, and says whether it was cut. */
+async function readEnd(response) {
+	const chunks = [];
+	let size = 0;
+	let total = 0;
+	for await (const chunk of response.body ?? []) {
+		chunks.push(chunk);
+		size += chunk.length;
+		total += chunk.length;
+		while (size - chunks[0].length >= MAX_DOWNLOAD_BYTES) size -= chunks.shift().length;
+	}
+	const text = Buffer.concat(chunks).subarray(-4194304).toString("utf8");
+	const isCut = total > MAX_DOWNLOAD_BYTES;
+	return {
+		body: isCut ? text.slice(text.indexOf("\n") + 1) : text,
+		isCut
+	};
+}
+/** GitHub answers 403 with Retry-After when a secondary rate limit is reached. */
+const isRateLimit = (error) => error instanceof HttpError && (error.status === 429 || error.status === 403 && error.retryAfterMs !== null);
+/** The milliseconds to wait before trying again, or null when trying again is pointless. */
+function retryDelay(error, retries) {
+	if (error instanceof RefusedError || error instanceof Error && finalErrors.has(error)) return null;
+	if (error instanceof HttpError) {
+		if (!isRateLimit(error) && error.status < 500) return null;
+		if (error.retryAfterMs !== null) return error.retryAfterMs <= MAX_RETRY_AFTER_MS ? error.retryAfterMs : null;
+	}
+	return Math.random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** retries);
+}
+/** Retry-After is a number of seconds or an HTTP date. */
+function parseRetryAfter(value) {
+	if (value === null) return null;
+	const milliseconds = /^\d+$/.test(value) ? Number(value) * 1e3 : Date.parse(value) - Date.now();
+	return Number.isNaN(milliseconds) ? null : Math.max(0, milliseconds);
+}
+// src/notes.ts
+/**
+* Collects the release notes between the old and the new version of each update. Dependabot already
+* put them in the pull request, so GitHub is asked only when that text is shortened or in doubt.
+*/
+async function gatherReleaseNotes({ github, root, ecosystem, updates, message, body }) {
+	const found = /* @__PURE__ */ new Map();
+	const notes = /* @__PURE__ */ new Set();
+	const add = (name, selected) => {
+		const releases = selected.map((release) => toRelease(name, release));
+		for (const release of releases) found.set(`${name}@${release.version}`, release);
+		const empty = releases.filter(({ items }) => items.length === 0);
+		if (empty.length > 0) {
+			const versions = empty.map(({ version }) => codeSpan(version)).join(", ");
+			notes.add(`These releases of ${codeSpan(name)} have no notes: ${versions}.`);
+		}
+	};
+	const isOnly = new Set(updates.map(({ name }) => name)).size === 1;
+	const missing = updates.filter(({ level }) => level !== "removed").flatMap((update) => {
+		const { name, from, to } = update;
+		const label = codeSpan(name);
+		if (compareVersions(to, to) === null) {
+			notes.add(`The release notes of ${label} were not looked for, because ${codeSpan(to || "unknown")} is not one version.`);
+			return [];
+		}
+		if (compareVersions(from, from) === null) notes.add(`Only the notes of ${label} for ${codeSpan(to)} were looked for, because the old version is not known.`);
+		const source = installedSource(root, ecosystem, name) ?? sourceOf(message, name);
+		if (!source) {
+			notes.add(`The release notes of ${label} were not looked for, because Dependabot's commit message names no repository for it.`);
+			return [];
+		}
+		const { links, releases, isComplete } = notesInBody(body, update, isOnly);
+		const foreign = links.find((link) => !isIn(link, source));
+		if (foreign) notes.add(`The pull request links to ${codeSpan(repositoryUrl(foreign) ?? foreign)} for the notes of ${label}, but the repository of the package is ${codeSpan(source)}. The notes in the pull request were not used.`);
+		const quoted = foreign ? [] : selectReleases(releases, update);
+		if (isComplete && hasTarget(quoted, to)) {
+			add(name, quoted);
+			return [];
+		}
+		return [{
+			update,
+			source,
+			quoted
+		}];
+	});
+	for (const [source, group] of Map.groupBy(missing, (entry) => entry.source)) {
+		const { releases, isCut, problem } = await readReleases(github, source, group);
+		const place = `${isCut ? `the newest ${releases.length} releases of ` : ""}${codeSpan(source)}`;
+		for (const { update, quoted } of group) {
+			const { name, from, to } = update;
+			const label = codeSpan(name);
+			const selected = selectReleases(releases, update);
+			const guesses = selected.filter(({ isGuess }) => isGuess).map(({ titles }) => titles[0]);
+			add(name, selected.length > 0 ? selected : quoted);
+			if (guesses.length > 0) notes.add(`Some notes of ${label} can be those of another package, because these releases of ${codeSpan(source)} do not name it: ${codeSpans(guesses)}.`);
+			if (selected.length === 0) {
+				const rest = quoted.length > 0 ? " Only the notes that the pull request quotes were read, and they are not complete." : "";
+				notes.add(problem ? `The releases of ${label} could not be read from ${codeSpan(source)}: ${problem}.${rest}` : `No release of ${label}${from ? ` after ${codeSpan(from)}` : ""} up to ${codeSpan(to)} was found in ${place}.${rest}`);
+			} else if (!hasTarget(selected, to)) notes.add(`The notes of ${label} can be incomplete, because no release for ${codeSpan(to)} was found in ${place}.`);
+			if (selected.length > 0 && isCut && !reachesStart(releases, update)) notes.add(`The notes of ${label} can be incomplete, because only the newest ${releases.length} releases of ${codeSpan(source)} were read.`);
+		}
+	}
+	return {
+		releases: [...found.values()],
+		notes: [...notes]
+	};
+}
+const hasTarget = (selected, to) => selected.some(({ version }) => compareVersions(version, to) === 0);
+async function readReleases(github, source, group) {
+	const toListed = (releases) => releases.map(({ tag_name, name, body }) => ({
+		titles: [tag_name, name ?? ""],
+		body: body ?? ""
+	}));
+	if (!source.startsWith("https://github.com/")) return {
+		releases: [],
+		isCut: false,
+		problem: "only releases on github.com are read"
+	};
+	try {
+		const { releases, isCut } = await github.releases(source.slice(19), (listed) => group.every(({ update }) => reachesStart(toListed(listed), update)));
+		return {
+			releases: toListed(releases),
+			isCut,
+			problem: ""
+		};
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		return {
+			releases: [],
+			isCut: false,
+			problem: error instanceof HttpError ? `status ${error.status}` : codeSpan(reason)
+		};
+	}
+}
+/** Whether a link leads into a repository. GitHub does not tell upper case from lower case. */
+const isIn = (link, source) => `${repositoryUrl(link)}/`.toLowerCase().startsWith(`${source}/`.toLowerCase());
+/**
+* The repository of a package that does not depend on what Dependabot wrote. The name of an action
+* is its repository. For an npm package, its installed package.json names one.
+*/
+function installedSource(root, ecosystem, name) {
+	if (ecosystem === "github-actions") return repositoryUrl(`https://github.com/${name}`);
+	if (ecosystem !== "npm" || toPackageName(name) !== name) return;
+	try {
+		const manifest = readFileSync(join(root, "node_modules", name, "package.json"), "utf8");
+		return repositoryUrl(JSON.parse(manifest).repository);
+	} catch {
+		return;
+	}
+}
+// src/core/markers.ts
+/**
+* Compares the `remove-when` field of a workaround marker with the new versions of the package.
+* Only `>=x.y.z`, the form that the marker convention gives, can be decided without judgment.
+*/
+function evaluateMarker(removeWhen, versions) {
+	const minimum = /^>=\s*(\S+)$/.exec(removeWhen ?? "")?.[1] ?? "";
+	const orders = versions.map((version) => compareVersions(version, minimum));
+	if (versions.some((version, index) => orders[index] < 0 && compareVersions(minimum, version) === 0) || orders.some((order) => order === null)) return "needs judgment";
+	return orders.every((order) => order >= 0) ? "removable" : "not yet";
+}
+// src/use.ts
+/**
+* Reads the checkout, which is the default branch. `notes` are gaps in this pull request. `limits`
+* are gaps that every pull request of the project has, so they do not call for a closer look.
+*/
+function gatherUse({ root, ecosystem, updates, files }) {
+	const none = {
+		packages: [],
+		actions: [],
+		workarounds: [],
+		notes: [],
+		limits: []
+	};
+	const names = [...new Set(updates.map(({ name }) => name))];
+	if (names.length === 0) return none;
+	let map;
+	try {
+		map = buildMap({
+			root,
+			packages: names
+		});
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		return {
+			...none,
+			notes: [`The checkout could not be read: ${codeSpan(reason)}.`]
+		};
+	}
+	const actions = ecosystem === "github-actions" ? findActions(root, names) : [];
+	const workarounds = map.packages.flatMap((entry) => {
+		const { name, markers } = entry;
+		const uses = actions.find((action) => action.name === name)?.files ?? [];
+		const versions = updates.filter((update) => update.name === name).map(({ to }) => to);
+		return markers.flatMap((marker) => {
+			const isCertain = isConditionMet(marker, entry, {
+				root,
+				ecosystem,
+				files,
+				uses
+			});
+			const result = evaluateMarker(marker.removeWhen, versions);
+			return result === "not yet" ? [] : [{
+				...marker,
+				isRemovable: isCertain && result === "removable",
+				versions
+			}];
+		});
+	});
+	const unknown = (name, reason) => `Where the project uses ${codeSpan(name)} is not known, because ${reason}.`;
+	if (ecosystem === "github-actions") return {
+		...none,
+		workarounds,
+		actions: actions.filter(({ files }) => files.length > 0),
+		limits: limitsOf(map, []),
+		notes: actions.filter(({ files }) => files.length === 0).map(({ name }) => unknown(name, "no workflow file that uses it was found in the checkout"))
+	};
+	if (ecosystem !== "npm") {
+		const limit = `Where the project uses a package is looked up only for npm and GitHub Actions, not for ${codeSpan(ecosystem)}.`;
+		return {
+			...none,
+			workarounds,
+			limits: [limit, ...limitsOf(map, [])]
+		};
+	}
+	const packages = map.packages.filter(({ declared }) => declared.length > 0);
+	const direct = updates.filter(({ type }) => type !== "indirect").map(({ name }) => name);
+	return {
+		packages,
+		actions: [],
+		workarounds,
+		notes: map.packages.filter(({ name, declared }) => declared.length === 0 && direct.includes(name)).map(({ name }) => unknown(name, "no `package.json` in the checkout declares it")),
+		limits: limitsOf(map, packages)
+	};
+}
+/**
+* Whether the package certainly meets the condition of a marker once the pull request is merged. The
+* change is applied to the checkout, and what the project then uses decides. It can have met the
+* condition before, because the workaround is no longer needed then either. When it is not clear,
+* the workaround can still be needed: another folder of the project can keep the old version, and an
+* indirect dependency can have several copies.
+*/
+function isConditionMet({ file, removeWhen }, { name, declared }, { root, ecosystem, files, uses }) {
+	const merged = (path) => {
+		const hunks = files.filter((changed) => changed.path === path).flatMap((entry) => entry.hunks);
+		try {
+			return applyHunks(readFileSync(join(root, path), "utf8"), hunks);
+		} catch {
+			return;
+		}
+	};
+	const isMet = (versions) => evaluateMarker(removeWhen, versions.map((version) => version ?? "")) === "removable";
+	if (ecosystem === "github-actions") {
+		const own = uses.includes(file) ? [file] : uses;
+		const isMetIn = (path) => {
+			const steps = merged(path)?.split(/\r?\n/).flatMap((line) => readUses(line, name) ?? []);
+			return steps !== void 0 && isMet(steps.map(versionInUse));
+		};
+		return own.length > 0 && own.every(isMetIn);
+	}
+	if (ecosystem !== "npm") return false;
+	const rangeOf = ({ manifest, section }) => {
+		try {
+			const range = JSON.parse(merged(manifest) ?? "")[section]?.[name];
+			return typeof range === "string" ? range.replace(/^[~^=]?v?/, "") : void 0;
+		} catch {
+			return;
+		}
+	};
+	const lockedVersionOf = ({ manifest }) => {
+		const lockfile = lockfileOf(root, manifest);
+		if (!lockfile?.endsWith("pnpm-lock.yaml")) return;
+		const folder = posix.relative(posix.dirname(lockfile), posix.dirname(manifest)) || ".";
+		return importedVersion(merged(lockfile) ?? "", folder, name);
+	};
+	const manifests = [...new Set(declared.map(({ manifest }) => manifest))];
+	const nearest = foldersOf(file).map((folder) => `${folder}package.json`).find((path) => manifests.includes(path));
+	return manifests.length > 0 && (nearest ? [nearest] : manifests).every((path) => declared.filter(({ manifest }) => manifest === path).some((entry) => isMet([rangeOf(entry)]) || isMet([lockedVersionOf(entry)])));
+}
+/** The folders of a file from the inside out, as `a/b/`, `a/`, and an empty text for the root. */
+const foldersOf = (file) => file.split("/").map((_part, index, parts) => parts.slice(0, index).map((part) => `${part}/`).join("")).toReversed();
+const LOCKFILES = [
+	"pnpm-lock.yaml",
+	"package-lock.json",
+	"npm-shrinkwrap.json",
+	"yarn.lock",
+	"bun.lock",
+	"bun.lockb"
+];
+const lockfileOf = (root, file) => foldersOf(file).flatMap((folder) => LOCKFILES.map((name) => folder + name)).find((path) => existsSync(join(root, path)));
+function limitsOf({ mode, skippedFiles, skippedFolders }, packages) {
+	const withoutBins = packages.filter(({ bins }) => bins && !bins.names);
+	const skipped = [...skippedFolders, ...skippedFiles.map(({ file }) => file)];
+	return [
+		...withoutBins.length > 0 ? [`Bin names were unavailable for ${codeSpans(withoutBins.map(({ name }) => name))}, because \`node_modules\` does not have the package. A script that runs it under another name is not found.`] : [],
+		...skipped.length > 0 ? [`Not searched for uses and workarounds: ${codeSpans(skipped)}.`] : [],
+		...mode === "walk-git-failed" ? ["Git could not list the files, so files that it ignores were searched too."] : []
+	];
+}
+/** Finds the workflows and the project's own actions that use an action. */
+function findActions(root, names) {
+	const files = globSync([
+		".github/workflows/*.{yml,yaml}",
+		".github/actions/**/action.{yml,yaml}",
+		"action.{yml,yaml}"
+	], { cwd: root }).sort().flatMap((file) => {
+		try {
+			return [{
+				file,
+				lines: readFileSync(join(root, file), "utf8").split(/\r?\n/)
+			}];
+		} catch {
+			return [];
+		}
+	});
+	return names.map((name) => ({
+		name,
+		files: files.filter(({ lines }) => lines.some((line) => readUses(line, name))).map(({ file }) => file)
+	}));
+}
 // src/facts.ts
-/** Reads the commit message and the diff, and lists what they change. */
-async function gatherFacts(github, pull) {
+/**
+* Reads the commit message and the diff, lists what they change, and adds the release notes and
+* where the checkout at `root` uses the packages.
+*/
+async function gatherFacts(github, pull, root) {
 	const [commits, diff] = await Promise.all([github.commits(pull.number), github.diff(pull.number)]);
-	const message = commits.filter(({ author }) => author?.login === "dependabot[bot]" && author.type === "Bot").findLast(({ commit }) => commit.message.includes("\nupdated-dependencies:\n"))?.commit.message ?? "";
+	const message = commits.filter(isByDependabot).findLast(({ commit }) => commit.message.includes("\nupdated-dependencies:\n"))?.commit.message ?? "";
 	const files = parseDiff(diff ?? "");
+	const body = pull.body ?? "";
 	const { updates, notes } = parseUpdates({
 		message,
-		body: pull.body ?? "",
+		body,
+		files
+	});
+	const project = {
+		root,
+		ecosystem: ecosystem(pull.head.ref),
+		updates
+	};
+	const read = await gatherReleaseNotes({
+		github,
+		...project,
+		message,
+		body
+	});
+	const { notes: useNotes, limits, ...use } = gatherUse({
+		...project,
 		files
 	});
 	return {
-		ecosystem: ecosystem(pull.head.ref),
+		ecosystem: project.ecosystem,
 		updates,
 		lockfileOnly: lockfileOnlyChanges(lockfileChanges(files), updates),
+		releases: read.releases,
+		use,
+		limits,
 		notes: [
+			...foreignCommits(commits),
 			...notes,
 			...diff === null ? ["The diff is too large for GitHub to send, so the versions come from the commit message."] : [],
-			...unreadLockfiles(files)
+			...unreadLockfiles(files),
+			...read.notes,
+			...useNotes
 		]
 	};
+}
+const isByDependabot = ({ author }) => author?.login === "dependabot[bot]" && author.type === "Bot";
+/**
+* The author of a commit comes from an email address that anyone can write in it. GitHub signs the
+* commits that Dependabot makes, and a person cannot do that in its name.
+*/
+function foreignCommits(commits) {
+	const own = commits.filter(isByDependabot);
+	return [...own.length < commits.length ? ["The pull request contains commits not authored by Dependabot."] : [], ...own.some(({ commit }) => commit.verification?.verified === false) ? ["A commit names Dependabot as its author, but GitHub could not verify its signature."] : []];
 }
 function unreadLockfiles(files) {
 	const other = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$/;
@@ -1164,163 +3487,8 @@ async function readChecks(github, sha, requiredChecks) {
 		};
 	}
 }
-// src/http.ts
-const TIMEOUT_MS = 2e4;
-const MAX_RETRIES = 4;
-const BACKOFF_BASE_MS = 1e3;
-const BACKOFF_CAP_MS = 3e4;
-const MAX_RETRY_AFTER_MS = 12e4;
-const MAX_DOWNLOAD_BYTES = 4194304;
-var HttpError = class extends Error {
-	status;
-	retryAfterMs;
-	constructor(url, response) {
-		super(`${url.host} answered ${response.status} for ${url.pathname}`);
-		this.name = "HttpError";
-		this.status = response.status;
-		this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
-	}
-};
-/** A request that this file does not send. Trying again would give the same result. */
-var RefusedError = class extends Error {
-	constructor(reason) {
-		super(`Request refused: ${reason}`);
-	}
-};
-function createHttpClient({ allowed, fetch }) {
-	const base = new URL(allowed);
-	if (base.protocol !== "https:") throw new Error(`${base.origin} must use https, because requests carry a token`);
-	const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
-	function check(address) {
-		const url = new URL(address);
-		if (url.origin !== base.origin || !url.pathname.startsWith(basePath)) throw new RefusedError(`${url.origin} is outside ${base.href}`);
-		return url;
-	}
-	/** Sends one request. `read` gets every answer, with the status that it expects. */
-	async function send(url, request, expected, read) {
-		const abort = new AbortController();
-		const timer = setTimeout(() => {
-			abort.abort(/* @__PURE__ */ new Error(`${url.host} gave no answer within ${TIMEOUT_MS / 1e3} seconds`));
-		}, TIMEOUT_MS);
-		try {
-			const response = await fetch(url, {
-				...request,
-				redirect: "manual",
-				signal: abort.signal
-			});
-			if (expected === "ok" ? !response.ok : response.status !== expected) {
-				await response.body?.cancel();
-				throw new HttpError(url, response);
-			}
-			return await read(response);
-		} finally {
-			clearTimeout(timer);
-		}
-	}
-	return {
-		async get(address, headers) {
-			const url = check(address);
-			return withRetries(() => send(url, { headers }, "ok", async (response) => ({
-				body: await response.text(),
-				headers: response.headers
-			})));
-		},
-		/**
-		* Sends a change. Only a DELETE is sent again here. What another request should say can change
-		* during the wait, so whoever sends it decides again, inside its own `withRetries`. A POST that
-		* failed may still have been applied, so that is allowed only when a rate limit refused it.
-		*/
-		async write(method, address, headers, body) {
-			const url = check(address);
-			const request = {
-				method,
-				headers: {
-					...headers,
-					"content-type": "application/json"
-				},
-				body: body ? JSON.stringify(body) : void 0
-			};
-			const attempt = () => send(url, request, "ok", (response) => response.body?.cancel());
-			if (method === "DELETE") {
-				await withRetries(attempt);
-				return;
-			}
-			try {
-				await attempt();
-			} catch (error) {
-				throw method === "POST" && !isRateLimit(error) ? markFinal(error) : error;
-			}
-		},
-		/**
-		* Reads a file that the API keeps on another host, to which it answers with a redirect. The
-		* host must pass `isAllowed`, for this one request, and it gets no headers, because the token
-		* is only for the API. A large file is cut at its start.
-		*/
-		async download(address, headers, isAllowed) {
-			const url = check(address);
-			return withRetries(async () => {
-				const location = await send(url, { headers }, 302, async (response) => {
-					await response.body?.cancel();
-					return response.headers.get("location") ?? "";
-				});
-				const target = URL.canParse(location) ? new URL(location) : null;
-				const isPlain = target?.protocol === "https:" && !target.port && !target.username && !target.password;
-				if (!target || !isPlain || !isAllowed(target.hostname)) throw new RefusedError(`the redirect leads to ${target?.origin ?? "no address"}`);
-				return send(target, { headers: {} }, "ok", readEnd);
-			});
-		}
-	};
-}
-const finalErrors = /* @__PURE__ */ new WeakSet();
-function markFinal(error) {
-	if (error instanceof Error) finalErrors.add(error);
-	return error;
-}
-async function withRetries(attempt) {
-	for (let retries = 0;; retries++) try {
-		return await attempt();
-	} catch (error) {
-		const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
-		if (wait === null) throw markFinal(error);
-		await new Promise((resolve) => setTimeout(resolve, wait));
-	}
-}
-/** Reads the last part of a body as text, from the start of a line, and says whether it was cut. */
-async function readEnd(response) {
-	const chunks = [];
-	let size = 0;
-	let total = 0;
-	for await (const chunk of response.body ?? []) {
-		chunks.push(chunk);
-		size += chunk.length;
-		total += chunk.length;
-		while (size - chunks[0].length >= MAX_DOWNLOAD_BYTES) size -= chunks.shift().length;
-	}
-	const text = Buffer.concat(chunks).subarray(-4194304).toString("utf8");
-	const isCut = total > MAX_DOWNLOAD_BYTES;
-	return {
-		body: isCut ? text.slice(text.indexOf("\n") + 1) : text,
-		isCut
-	};
-}
-/** GitHub answers 403 with Retry-After when a secondary rate limit is reached. */
-const isRateLimit = (error) => error instanceof HttpError && (error.status === 429 || error.status === 403 && error.retryAfterMs !== null);
-/** The milliseconds to wait before trying again, or null when trying again is pointless. */
-function retryDelay(error, retries) {
-	if (error instanceof RefusedError || error instanceof Error && finalErrors.has(error)) return null;
-	if (error instanceof HttpError) {
-		if (!isRateLimit(error) && error.status < 500) return null;
-		if (error.retryAfterMs !== null) return error.retryAfterMs <= MAX_RETRY_AFTER_MS ? error.retryAfterMs : null;
-	}
-	return Math.random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** retries);
-}
-/** Retry-After is a number of seconds or an HTTP date. */
-function parseRetryAfter(value) {
-	if (value === null) return null;
-	const milliseconds = /^\d+$/.test(value) ? Number(value) * 1e3 : Date.parse(value) - Date.now();
-	return Number.isNaN(milliseconds) ? null : Math.max(0, milliseconds);
-}
 // src/github.ts
+const MAX_RELEASE_PAGES = 3;
 const LOG_HOST = /^productionresultssa\d+\.blob\.core\.windows\.net$/;
 function createGitHub({ apiUrl, repository, token, fetch }) {
 	if (!/^[\x21-\x7e]+$/.test(token)) throw new Error("The github-token input is empty or holds a character that no token has.");
@@ -1359,7 +3527,7 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 		while (url) {
 			const { data, link } = await getJson(url);
 			all.push(...items(data));
-			url = /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
+			url = nextPage(link);
 		}
 		return all;
 	}
@@ -1388,12 +3556,31 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 		statuses: (sha) => getAll(`/commits/${sha}/status`, (page) => page.statuses),
 		/** The log of a job, or the end of a very long one. It needs the permission `actions: read`. */
 		jobLog: (id) => http.download(`${base}/actions/jobs/${id}/logs`, headers, (host) => LOG_HOST.test(host)),
+		/**
+		* The newest releases of a public repository on github.com, until `isEnough`. `isCut` is true
+		* when there are more and they were not enough. This needs no permission.
+		*/
+		async releases(name, isEnough) {
+			if (new URL(apiUrl).host !== "api.github.com") throw new Error("this GitHub server does not have the releases of github.com");
+			const releases = [];
+			let url = `${apiUrl}/repos/${name}/releases?per_page=100`;
+			for (let page = 0; url && page < MAX_RELEASE_PAGES; page++) {
+				const { data, link } = await getJson(url);
+				releases.push(...data.filter(({ draft }) => !draft));
+				url = isEnough(releases) ? void 0 : nextPage(link);
+			}
+			return {
+				releases,
+				isCut: url !== void 0
+			};
+		},
 		comments: (number) => getAll(`/issues/${number}/comments`, (page) => page),
 		createComment: (number, body) => http.write("POST", `${base}/issues/${number}/comments`, headers, { body }),
 		updateComment: (id, body) => change("PATCH", id, body),
 		deleteComment: (id) => change("DELETE", id)
 	};
 }
+const nextPage = (link) => /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
 /** JSON.parse puts a part of the text in its message, and errors are printed. */
 function parse(text) {
 	try {
@@ -1555,7 +3742,8 @@ async function review({ env, fetch }) {
 			if (await markOutdated(github, number, head.sha)) summary.push("The comment is marked as outdated.");
 			return skip("checks-pending");
 		}
-		const { config, errors, warnings } = loadConfig(resolve(env.GITHUB_WORKSPACE ?? "", getInput(env, "config-path")));
+		const root = resolve(env.GITHUB_WORKSPACE ?? "");
+		const { config, errors, warnings } = loadConfig(resolve(root, getInput(env, "config-path")));
 		for (const error of errors) fail("Configuration error", error);
 		for (const warning of warnings) summary.push(`Configuration warning: ${codeSpan(warning)}`);
 		const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
@@ -1580,7 +3768,7 @@ async function review({ env, fetch }) {
 			await cleanUp(listed);
 			return skip("already-reviewed");
 		}
-		const [facts, logs] = await Promise.all([gatherFacts(github, pull), gatherLogs(github, checks ?? [])]);
+		const [facts, logs] = await Promise.all([gatherFacts(github, pull, root), gatherLogs(github, checks ?? [])]);
 		const result = readiness(checks);
 		const report = renderComment({
 			checks,

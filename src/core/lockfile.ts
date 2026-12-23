@@ -92,6 +92,28 @@ export function projectVersions(files: FileDiff[], name: string): Set<string> {
   return added;
 }
 
+/**
+ * Reads the version that one project of a pnpm lockfile uses. The `importers` section names a project
+ * by its folder. Lockfile version 6 leaves that section out when there is only one project.
+ */
+export function importedVersion(lockfile: string, folder: string, name: string) {
+  const entries = ["dependencies", "devDependencies", "optionalDependencies"].flatMap((section) => [
+    ["importers", folder, section, name, "version"].join("\n"),
+    ...(folder === "." ? [[section, name, "version"].join("\n")] : []),
+  ]);
+  let path: string[] = [];
+  for (const line of lockfile.split(/\r?\n/)) {
+    const [, indent = "", key, value = ""] = /^( *)'?([^':]+)'?:(?: (.*))?$/.exec(line) ?? [];
+    if (key) {
+      path = [...path.slice(0, indent.length / 2), key];
+      if (value && entries.includes(path.join("\n"))) {
+        return /^\d[^\s(]*/.exec(value)?.[0];
+      }
+    }
+  }
+  return undefined;
+}
+
 /** Leaves out the versions of the updates that the pull request names. */
 export function lockfileOnlyChanges(
   changes: LockfileChange[],

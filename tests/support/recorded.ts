@@ -40,6 +40,15 @@ export function recordedPull(folder: "grouped-update" | "actions-update" | "indi
   };
 }
 
+/** The files of the project that the recorded cases belong to, as far as they use devalue. */
+export const recordedProject = () => {
+  const read = (file: string) => readFileSync(new URL(`project/${file}.fixture`, root), "utf8");
+  return {
+    "package.json": read("package.json"),
+    "scripts/generate-standard-site-records.ts": read("generate-standard-site-records.ts"),
+  };
+};
+
 /** One recorded case, converted from the GitHub CLI's shape to the REST API's. */
 export function recordedCase(name: keyof typeof folders) {
   const view = JSON.parse(readFileSync(new URL(`${folders[name]}/pr-view.json`, root), "utf8"));

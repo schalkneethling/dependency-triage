@@ -208,12 +208,35 @@ describe("the allowlist", () => {
     );
   });
 
-  test("a redirect is an error, never followed", async () => {
-    const { fetch } = answers(status(302, { location: "https://evil.example/" }));
-    const { error } = await settle(createHttpClient({ allowed: API, fetch }).get(`${API}/x`, {}));
+  const get = (fetch: typeof globalThis.fetch) =>
+    settle(createHttpClient({ allowed: API, fetch }).get(`${API}/x`, { a: "b" }));
+
+  test.each([301, 302, 307, 308])("a %i inside the API is followed", async (code) => {
+    const { fetch } = answers(status(code, { location: `${API}/repositories/1` }), status(200));
+    expect((await get(fetch)).value).toMatchObject({ body: "body" });
+    expect(fetch.mock.calls.map(([url]) => new Request(url).url)).toEqual([
+      `${API}/x`,
+      `${API}/repositories/1`,
+    ]);
+    expect(fetch.mock.calls[1]![1]).toMatchObject({ headers: { a: "b" }, redirect: "manual" });
+  });
+
+  test("a redirect to any other host is refused, and not tried again", async () => {
+    const { fetch } = answers(status(302, { location: "https://evil.example/" }), status(200));
+    const { error } = await get(fetch);
+    expect(error?.message).toContain("Request refused: https://evil.example is outside");
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.calls[0][1]?.redirect).toBe("manual");
-    expect((error as HttpError).status).toBe(302);
+  });
+
+  test.each([
+    ["a second redirect", 302, `${API}/y`, 2],
+    ["a redirect without an address", 302, undefined, 1],
+    ["a redirect to something that is no address", 302, "https://[", 1],
+    ["a 300 with an address", 300, `${API}/y`, 1],
+  ])("%s is an error", async (_case, code, location, times) => {
+    const { fetch } = answers(status(code, location ? { location } : {}));
+    expect(((await get(fetch)).error as HttpError).status).toBe(code);
+    expect(fetch).toHaveBeenCalledTimes(times);
   });
 });
 
