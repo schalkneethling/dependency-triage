@@ -15,12 +15,14 @@ const MAX_DOWNLOAD_BYTES = 4 * 1024 * 1024;
 export class HttpError extends Error {
   readonly status: number;
   readonly retryAfterMs: number | null;
+  readonly location: string | null;
 
   constructor(url: URL, response: Response) {
     super(`${url.host} answered ${response.status} for ${url.pathname}`);
     this.name = "HttpError";
     this.status = response.status;
     this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
+    this.location = response.headers.get("location");
   }
 }
 
@@ -64,7 +66,8 @@ export function createHttpClient({
       abort.abort(new Error(`${url.host} gave no answer within ${TIMEOUT_MS / 1000} seconds`));
     }, TIMEOUT_MS);
     try {
-      // A redirect could lead outside the allowlist, so it is reported as an error, not followed.
+      // A redirect could lead outside the allowlist, so it is an error here. `get` and `download`
+      // look at where it leads.
       const response = await fetch(url, { ...request, redirect: "manual", signal: abort.signal });
       if (expected === "ok" ? !response.ok : response.status !== expected) {
         await response.body?.cancel();
@@ -78,14 +81,32 @@ export function createHttpClient({
   }
 
   return {
+    /**
+     * Reads an address, and follows one redirect that stays inside the allowlist. GitHub answers
+     * with one for a repository that was renamed, and asks clients to follow it:
+     * https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#follow-redirects
+     */
     async get(address: string, headers: Record<string, string>) {
       const url = check(address);
-      return withRetries(() =>
-        send(url, { headers }, "ok", async (response) => ({
+      const read = (from: URL) =>
+        send(from, { headers }, "ok", async (response) => ({
           body: await response.text(),
           headers: response.headers,
-        })),
-      );
+        }));
+      return withRetries(async () => {
+        try {
+          return await read(url);
+        } catch (error) {
+          const location =
+            error instanceof HttpError && [301, 302, 307, 308].includes(error.status)
+              ? error.location
+              : null;
+          if (location === null || !URL.canParse(location, url.href)) {
+            throw error;
+          }
+          return read(check(new URL(location, url).href));
+        }
+      });
     },
 
     /**

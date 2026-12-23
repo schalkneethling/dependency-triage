@@ -2,7 +2,7 @@ import { type Bucket, type Check, type Readiness, readinessLine } from "./core/c
 import { groupFamilies, hasMajorBump } from "./core/lockfile.ts";
 import { isUpgrade } from "./core/semver.ts";
 import { type Block, renderReport, type SectionName } from "./core/report.ts";
-import { codeSpan, fence, prose, webLink } from "./core/text.ts";
+import { codeSpan, codeSpans, fence, prose, webLink } from "./core/text.ts";
 import type { Update } from "./core/updates.ts";
 import type { Facts, FailureLog } from "./facts.ts";
 
@@ -11,7 +11,7 @@ import type { Facts, FailureLog } from "./facts.ts";
 
 /**
  * Sentences for the sections about the release notes, one for each item. A model or a release note
- * wrote them, so they are untrusted. Nothing fills them until issues #10, #12, and #15.
+ * wrote them, so they are untrusted. Nothing fills them until issues #12 and #15.
  */
 export type Findings = Partial<
   Record<Extract<SectionName, "breaking" | "important" | "features" | "workarounds">, string[]>
@@ -33,29 +33,32 @@ export function renderComment({
   const line = readinessLine(readiness);
   if (readiness.value === "ready" && !needsACloserLook(facts, findings)) {
     return renderReport({
-      verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. The release notes were not read.`,
+      verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${NOT_ANALYZED}.`,
       sections: { brief: briefBlocks(facts, checks ?? []) },
       readiness: line,
     });
   }
-  const found = Object.entries(findings).map(([name, texts]) => [
-    name,
-    [{ items: texts.map((text) => `- ${prose(text)}`) }],
-  ]);
+  const found = (name: keyof Findings) => ({
+    items: (findings[name] ?? []).map((text) => `- ${prose(text)}`),
+  });
   return renderReport({
     verdict: verdictOf(readiness),
     sections: {
       checks: checkBlocks(checks ?? [], logs, facts),
       updates: updateBlocks(facts),
       lockfile: [{ items: groupFamilies(facts.lockfileOnly).map(lockfileLine) }],
-      ...Object.fromEntries(found),
-      notes: [{ items: facts.notes.map((note) => `- ${note}`) }],
+      breaking: [found("breaking")],
+      important: [found("important")],
+      features: [found("features")],
+      workarounds: [...workaroundBlocks(facts), found("workarounds")],
+      notes: [{ items: [...facts.notes, ...facts.limits].map((note) => `- ${note}`) }],
     },
     readiness: line,
   });
 }
 
 const PASSED = "**Every check passed or was skipped.**";
+const NOT_ANALYZED = "What the release notes say was not analyzed";
 
 function verdictOf({ value, reason }: Readiness): string {
   switch (value) {
@@ -64,11 +67,14 @@ function verdictOf({ value, reason }: Readiness): string {
     case "unknown":
       return `**It is not known yet whether this pull request can be merged: ${reason}.**`;
     case "ready":
-      return `${PASSED} The release notes were not read, so look at the updates before you merge.`;
+      return `${PASSED} ${NOT_ANALYZED}, so read them before you merge.`;
   }
 }
 
-function needsACloserLook({ updates, lockfileOnly, notes }: Facts, findings: Findings): boolean {
+function needsACloserLook(
+  { updates, lockfileOnly, notes, use }: Facts,
+  findings: Findings,
+): boolean {
   return (
     updates.length === 0 ||
     updates.some(
@@ -76,11 +82,13 @@ function needsACloserLook({ updates, lockfileOnly, notes }: Facts, findings: Fin
     ) ||
     lockfileOnly.some(hasMajorBump) ||
     notes.length > 0 ||
+    use.workarounds.length > 0 ||
     Object.values(findings).some((texts) => texts.length > 0)
   );
 }
 
-function briefBlocks({ updates, lockfileOnly }: Facts, checks: Check[]): Block[] {
+function briefBlocks(facts: Facts, checks: Check[]): Block[] {
+  const { updates, lockfileOnly, limits } = facts;
   const { length } = lockfileOnly;
   const packages = length === 1 ? "1 package" : `${length} packages`;
   const added = lockfileOnly.filter(({ removed }) => removed.length === 0).length;
@@ -98,7 +106,89 @@ function briefBlocks({ updates, lockfileOnly }: Facts, checks: Check[]): Block[]
           ? [`The lockfile also changes ${packages} that the pull request does not name${news}.`]
           : [],
     },
+    { items: detailLines(facts) },
     namedChecks(checks, "Skipped", "skipping"),
+    { items: limits.map((limit) => `- ${limit}`) },
+  ];
+}
+
+/** Says which release notes were read for each package, and where the project uses it. */
+function detailLines({ releases, use, updates }: Facts): string[] {
+  const names = new Set(updates.map(({ name }) => name));
+  return [...names].flatMap((name) => {
+    const own = releases.filter((release) => release.package === name);
+    const { length } = own.flatMap(({ items }) => items);
+    const used = use.packages.find((entry) => entry.name === name);
+    const action = use.actions.find((entry) => entry.name === name);
+    const details = [
+      length > 0
+        ? `${counted(length, "release note")} for ${codeSpans(own.map(({ version }) => version))}.`
+        : "",
+      used ? useOf(used) : "",
+      action
+        ? `Used in ${counted(action.files.length, "workflow file")}: ${codeSpans(action.files)}.`
+        : "",
+    ].filter(Boolean);
+    return details.length > 0 ? [`- ${codeSpan(name)}: ${details.join(" ")}`] : [];
+  });
+}
+
+function useOf({
+  name,
+  files,
+  symbols,
+  opaqueFiles,
+  configFiles,
+  scripts,
+}: Facts["use"]["packages"][number]): string {
+  if (name.startsWith("@types/")) {
+    return "It has only types, which code uses without an import.";
+  }
+  const imported = Object.keys(symbols);
+  const parts = [
+    files.length > 0 ? `Imported in ${counted(files.length, "file")}: ${codeSpans(files)}.` : "",
+    imported.length > 0 ? `Imported names: ${codeSpans(imported)}.` : "",
+    opaqueFiles.length > 0
+      ? `${counted(opaqueFiles.length, "file")} can use every part of it, because the import does not name one.`
+      : "",
+    configFiles.length > 0 ? `Configured in ${codeSpans(configFiles)}.` : "",
+    scripts.length > 0 ? `Run by the package scripts ${codeSpans(scripts)}.` : "",
+  ].filter(Boolean);
+  return (
+    parts.join(" ") || "No import, configuration file, or package script that uses it was found."
+  );
+}
+
+const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** Untrusted words without a period at their end, because one follows. */
+const sentence = (text: string) => prose(text.replace(/\.$/, ""));
+
+function workaroundBlocks({ use: { workarounds } }: Facts): Block[] {
+  const [removable, others] = [true, false].map((isRemovable) =>
+    workarounds.filter((workaround) => workaround.isRemovable === isRemovable),
+  );
+  // The end of a long path says more than its start, and it has the line.
+  const place = ({ file, line }: Facts["use"]["workarounds"][number]) => {
+    const text = `${file}:${line}`;
+    return codeSpan(text.length > 100 ? `…${text.slice(-99)}` : text);
+  };
+  const about = ({ package: name, description }: Facts["use"]["workarounds"][number]) =>
+    `for ${codeSpan(name)}${description ? `: ${sentence(description)}` : ""}`;
+  return [
+    {
+      items: removable!.map(
+        (workaround) =>
+          `- ${place(workaround)}, ${about(workaround)}. The new version meets its condition, ${codeSpan(workaround.removeWhen!)}, so remove it and run the tests.`,
+      ),
+    },
+    {
+      lead: "The new version alone does not decide these, so they need your judgment:\n",
+      items: others!.map(
+        (workaround) =>
+          `- ${place(workaround)}, ${about(workaround)}. ${workaround.removeWhen ? `Its condition: ${sentence(workaround.removeWhen)}` : "It has no condition"}.`,
+      ),
+    },
   ];
 }
 
@@ -189,7 +279,8 @@ function packagesIn(lines: string[], { updates, lockfileOnly }: Facts): string[]
 // Dependabot itself changes from a sentence to a table at five updates.
 const LARGE_GROUP = 5;
 
-function updateBlocks({ ecosystem, updates }: Facts): Block[] {
+function updateBlocks(facts: Facts): Block[] {
+  const { ecosystem, updates } = facts;
   const isRoutine = ({ level, tier }: Update) =>
     updates.length >= LARGE_GROUP && level === "patch" && tier !== "A";
   const routine = updates.filter(isRoutine);
@@ -204,6 +295,7 @@ function updateBlocks({ ecosystem, updates }: Facts): Block[] {
       items: routine.map(({ name, from, to }) => `${codeSpan(name)} ${versions([from], [to])}`),
       separator: ", ",
     },
+    { items: detailLines(facts) },
   ];
 }
 

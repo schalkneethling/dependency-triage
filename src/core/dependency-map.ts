@@ -1369,7 +1369,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
 // Output
 // ---------------------------------------------------------------------------
 
-type DependencyMap = ReturnType<typeof buildMap>;
+export type DependencyMap = ReturnType<typeof buildMap>;
 
 function formatMarker(marker: DependencyMap["otherMarkers"][number]) {
   const fields = [marker.description];

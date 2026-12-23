@@ -578,7 +578,7 @@ describe("the updates in the report", () => {
     expect(summary).toContain("- `postcss`: `8.5.28` to `8.5.31`\n");
     expect(summary).toContain("- `@rolldown/binding-*` (15 packages): `1.2.7` to `1.2.14`\n");
     expect(summary).toContain("- `shiki`: added `4.5.0`\n");
-    expect(summary).not.toContain("### Could not verify");
+    expect(summary).toMatch(/### Could not verify\n\n- Bin names were unavailable .*\n\n---/);
   });
 
   test("a disagreement between the commit message and the diff is reported", async () => {

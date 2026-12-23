@@ -18,7 +18,7 @@ export interface PullRequest {
 
 export interface Commit {
   author: Account | null;
-  commit: { message: string };
+  commit: { message: string; verification?: { verified: boolean } };
 }
 
 export interface Comment {
@@ -26,6 +26,17 @@ export interface Comment {
   user: Account | null;
   body?: string;
 }
+
+/** The fields read from a release. `name` and `body` can be empty. */
+export interface GitHubRelease {
+  tag_name: string;
+  name: string | null;
+  draft: boolean;
+  body: string | null;
+}
+
+// Some repositories have thousands of releases, and the newest ones come first.
+const MAX_RELEASE_PAGES = 3;
 
 // The hosts that https://api.github.com/meta lists for the logs of GitHub Actions.
 const LOG_HOST = /^productionresultssa\d+\.blob\.core\.windows\.net$/;
@@ -81,7 +92,7 @@ export function createGitHub({
     while (url) {
       const { data, link }: { data: Page; link: string } = await getJson<Page>(url);
       all.push(...items(data));
-      url = /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
+      url = nextPage(link);
     }
     return all;
   }
@@ -120,6 +131,23 @@ export function createGitHub({
     /** The log of a job, or the end of a very long one. It needs the permission `actions: read`. */
     jobLog: (id: number) =>
       http.download(`${base}/actions/jobs/${id}/logs`, headers, (host) => LOG_HOST.test(host)),
+    /**
+     * The newest releases of a public repository on github.com, until `isEnough`. `isCut` is true
+     * when there are more and they were not enough. This needs no permission.
+     */
+    async releases(name: string, isEnough: (releases: GitHubRelease[]) => boolean) {
+      if (new URL(apiUrl).host !== "api.github.com") {
+        throw new Error("this GitHub server does not have the releases of github.com");
+      }
+      const releases: GitHubRelease[] = [];
+      let url: string | undefined = `${apiUrl}/repos/${name}/releases?per_page=100`;
+      for (let page = 0; url && page < MAX_RELEASE_PAGES; page++) {
+        const { data, link }: { data: GitHubRelease[]; link: string } = await getJson(url);
+        releases.push(...data.filter(({ draft }) => !draft));
+        url = isEnough(releases) ? undefined : nextPage(link);
+      }
+      return { releases, isCut: url !== undefined };
+    },
     comments: (number: number) => getAll(`/issues/${number}/comments`, (page: Comment[]) => page),
     // These three need the permission `pull-requests: write`.
     createComment: (number: number, body: string) =>
@@ -128,6 +156,8 @@ export function createGitHub({
     deleteComment: (id: number) => change("DELETE", id),
   };
 }
+
+const nextPage = (link: string) => /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
 
 /** JSON.parse puts a part of the text in its message, and errors are printed. */
 function parse<T>(text: string): T {

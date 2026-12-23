@@ -46,7 +46,7 @@ The report starts with the checks, because a failed check decides whether the up
 
 The report never guesses a cause. When a log cannot be read, or belongs to another service, it says so. It reads the logs of at most 10 failed jobs, which needs the permission `actions: read`. It downloads logs only from the hosts that github.com uses for them.
 
-When every check passed or was skipped, no update is in tier A, every new version is clearly higher than the old one, and nothing is left to verify, the report has a brief form without sections.
+When every check passed or was skipped, no update is in tier A, every new version is clearly higher than the old one, and this pull request leaves nothing to verify, the report has a brief form without sections.
 
 The last line is always `Merge readiness: ready`, `not ready`, or `unknown`, followed by the reason.
 
@@ -62,7 +62,31 @@ Plain code reads Dependabot's commit message and the diff, and lists each update
 
 When the commit message and the diff give different versions, the report uses the one in the diff. When the commit message contradicts itself and the diff settles nothing, it uses the version in the sentence. Both cases are listed under "Could not verify".
 
+For each update, the report also says how many release notes were read, and where the project uses the package. The next sections describe both.
+
 The report also lists the packages that change only in the lockfile. This works for pnpm lockfiles (`lockfileVersion` 6 and 9). For another lockfile, the report says that its changes are not listed.
+
+### Release notes
+
+The Action collects the release notes after the old version, up to and including the new one. It starts with the notes that Dependabot quotes in the pull request. When Dependabot shortened them, or they can belong to another package of the same repository, it reads the releases of the package's repository on GitHub instead. The `GITHUB_TOKEN` needs no permission for the releases of a public repository. It reads at most 300 releases of a repository.
+
+A repository can hold several packages. The Action uses the releases that name the package. When none does, it uses those that have only a version, as Dependabot does, and these can describe another package of the repository. When the releases have another name, the report says so.
+
+Release notes are text that the authors of a package write, so they never decide which repository is read. For an npm package, that is the repository that the installed `package.json` names, or, when `node_modules` is not in the checkout, the one that Dependabot's commit message names. For an action, it is the action's own repository. When the pull request links to another repository, its notes are not used, and the report says so.
+
+Nothing analyzes the notes yet. [#12](https://github.com/schalkneethling/dependency-triage/issues/12) and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add that.
+
+### Where the project uses a package
+
+The Action reads the checkout, so the workflow must check out the default branch. For npm packages, the report names the files that import the package, the imported names, its configuration files, and the package scripts that run it. For actions, it names the workflow files. Other ecosystems are not looked up.
+
+Without `node_modules`, the names of the commands that a package installs are not known. The report says so, because a script that runs a package under another name is then not found.
+
+Every gap is listed under "Could not verify", for example releases that could not be read, a package that no `package.json` declares, or commits that Dependabot did not write. Some gaps are the same for every pull request of a project, such as the missing command names. They alone do not prevent the brief form, which shows them as plain list items.
+
+### Workarounds
+
+A comment such as `// WORKAROUND(package): what it works around | remove-when: >=2.0.0` marks code that exists only because of a problem in a package. When the new version meets the condition, the report lists the file and line as a workaround that can be removed. A condition in other words, or no condition, is listed as one that needs your judgment. So is a workaround in a part of the project where the pull request does not certainly update the package, such as another folder of a workspace or another workflow file.
 
 ## Security
 
@@ -72,7 +96,7 @@ Filled in by [#11](https://github.com/schalkneethling/dependency-triage/issues/1
 
 ## Workaround markers
 
-Filled in by [#11](https://github.com/schalkneethling/dependency-triage/issues/11): the `WORKAROUND` marker convention that [#10](https://github.com/schalkneethling/dependency-triage/issues/10) reads to report removable workarounds.
+[Workarounds](#workarounds) describes how the report uses the markers. [#11](https://github.com/schalkneethling/dependency-triage/issues/11) adds the full convention: every field, and the file types in which markers are found.
 
 ## License
 

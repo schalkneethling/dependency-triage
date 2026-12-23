@@ -1,0 +1,483 @@
+import { createHash } from "node:crypto";
+import { compareVersions } from "./semver.ts";
+
+// Release notes come from two places: the HTML that Dependabot puts in the pull request, and the
+// Markdown of GitHub's releases. Both become the same Markdown, and then the same items. The text
+// belongs to other people. It stays as they wrote it, and text.ts makes it safe before it is shown.
+//
+// The sentences, the summaries, and the "... (truncated)" line are Dependabot's own, written by
+// `message_builder.rb` and `metadata_presenter.rb` in https://github.com/dependabot/dependabot-core.
+
+/** The notes of one version. */
+export interface Release {
+  package: string;
+  version: string;
+  items: { id: string; heading: string; text: string }[];
+}
+
+/** `titles` are the tag and the name of a release, or the heading that Dependabot made of them. */
+interface Source {
+  titles: string[];
+  body: string;
+}
+
+interface Range {
+  name: string;
+  /** Empty when the old version is not known. */
+  from: string;
+  to: string;
+}
+
+const NUMBER = String.raw`\d+(?:\.\d+){0,2}(?:-[\w.-]+)?(?:\+[\w.-]+)?`;
+// After the version, a heading can have a date or a code name.
+const ONLY_VERSION = new RegExp(String.raw`^v?(${NUMBER})(?:\s*[(–—-]\s.*|\s*\(.*)?$`, "i");
+const ENDS_WITH_VERSION = /^(.*?[^\d.])v?(\d+(?:\.\d+)+(?:-[\w.-]+)?(?:\+[\w.-]+)?)$/i;
+
+/**
+ * Reads titles such as `v1.2.3`, `name@1.2.3`, and `name-v1.2.3`. For another title that ends with
+ * a version, `prefix` is the text before it.
+ */
+function readTitle(title: string, name: string) {
+  const text = title
+    .slice(0, 200)
+    .replace(/[`[\]\p{Cf}]/gu, "")
+    .trim();
+  const names = [name, name.slice(name.lastIndexOf("/") + 1)];
+  const own = names.find((prefix) => text.toLowerCase().startsWith(prefix.toLowerCase()));
+  const named = own && ONLY_VERSION.exec(text.slice(own.length).replace(/^[\s@/_-]+/, ""));
+  if (named) {
+    return { kind: "named", version: named[1]! } as const;
+  }
+  const plain = ONLY_VERSION.exec(text);
+  if (plain) {
+    return { kind: "plain", version: plain[1]! } as const;
+  }
+  const other = ENDS_WITH_VERSION.exec(text);
+  return other ? ({ kind: "other", version: other[2]!, prefix: other[1]! } as const) : null;
+}
+
+/**
+ * Finds the releases of one package in a repository, which can hold several. As in Dependabot,
+ * releases that name the package are used when there are any, and then those with only a version.
+ * Releases with another name are used only when all have the same one.
+ */
+function findOwn<T extends Source>(releases: T[], name: string) {
+  const read = releases.flatMap((release) => {
+    const title = release.titles.map((text) => readTitle(text, name)).find(Boolean);
+    return title ? [{ prefix: "", ...release, ...title }] : [];
+  });
+  const byKind = (kind: string) => read.filter((release) => release.kind === kind);
+  const [named, plain, others] = [byKind("named"), byKind("plain"), byKind("other")];
+  const isOneName = new Set(others.map(({ prefix }) => prefix)).size === 1;
+  const own = [named!, plain!, isOneName ? others! : []].find(({ length }) => length > 0) ?? [];
+  return { own, plain: plain! };
+}
+
+const isUpgrade = (from: string, to: string) => (compareVersions(from, to) ?? 0) < 0;
+
+/** The version after which notes are new. From `4` to `4.2.2`, every release after 4.0.0 can be. */
+const startOf = ({ from, to }: Range) =>
+  compareVersions(to, from) === 0 ? [...from.split("."), "0", "0"].slice(0, 3).join(".") : from;
+
+function isInRange(version: string, range: Range): boolean {
+  const order = compareVersions(version, range.to);
+  return isUpgrade(range.from, range.to)
+    ? order !== null && order <= 0 && compareVersions(version, startOf(range))! > 0
+    : order === 0;
+}
+
+const hasVersion = (releases: { version: string }[], version: string) =>
+  releases.some((release) => compareVersions(release.version, version) === 0);
+
+// Text before a version that names no package, as in `release-1.2.3`.
+const NO_NAME = /^(?:releases?|version|ver|rel)?[^\p{L}\p{N}]*$/iu;
+
+/**
+ * Selects the releases of one package after the old version, up to and including the new one.
+ * `isGuess` is true for a release that can belong to another package.
+ */
+export function selectReleases<T extends Source>(releases: T[], range: Range) {
+  const { own, plain } = findOwn(releases, range.name);
+  // A repository can start to name the package in its tags. The older tags have only a version.
+  const hasOld = (releases: { version: string }[]) =>
+    releases.some(({ version }) => (compareVersions(version, range.from) ?? 1) <= 0);
+  const older =
+    !hasOld(own) && hasOld(plain) ? plain.filter(({ version }) => !hasVersion(own, version)) : [];
+  return [...own, ...older]
+    .filter(({ version }) => isInRange(version, range))
+    .map((release) => ({
+      ...release,
+      isGuess: older.includes(release) || !NO_NAME.test(release.prefix),
+    }));
+}
+
+/**
+ * Whether a list with the newest releases first goes back far enough. The old version alone does
+ * not show that, because a fix for an old line can be newer than the first release of a later one:
+ * `5.4.21` came after `6.0.0`. So the first release of the next major line must be there, and that
+ * of the next minor line. When there is no next minor line, the first of the old line shows it.
+ */
+export function reachesStart(releases: Source[], range: Range): boolean {
+  const { own } = findOwn(releases, range.name);
+  if (!isUpgrade(range.from, range.to)) {
+    return hasVersion(own, range.to);
+  }
+  const start = startOf(range);
+  const [[major, minor], [newMajor, newMinor]] = [start, range.to].map((version) =>
+    version.replace(/^v/i, "").split(".").map(Number.parseFloat),
+  ) as [number[], number[]];
+  // Between prereleases, the first release of the next line does not exist yet.
+  const hasLine = (first: string) =>
+    compareVersions(first, range.to)! > 0 || hasVersion(own, first);
+  const isSameMajor = major === newMajor;
+  return (
+    hasVersion(own, start) &&
+    (isSameMajor || hasLine(`${major! + 1}.0.0`)) &&
+    (minor === undefined ||
+      (isSameMajor && minor === newMinor) ||
+      hasLine(`${major}.${minor + 1}.0`) ||
+      hasVersion(own, `${major}.${minor}.0`))
+  );
+}
+
+/**
+ * Splits the notes of a release into items. An ID depends only on the version and the words. Items
+ * that differ only in signs, such as `Node 22` and `Node <22`, get a number after it.
+ */
+export function toRelease(
+  name: string,
+  { version, body }: { version: string; body: string },
+): Release {
+  const items: Release["items"] = [];
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  for (const { heading, text } of splitNotes(body)) {
+    const key = `${heading}\n${text}`
+      .toLowerCase()
+      .replace(/[\s`*_]+/g, " ")
+      .trim();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    const words = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
+    const hash = createHash("sha256").update(words.trim()).digest("hex").slice(0, 8);
+    const count = (counts.get(hash) ?? 0) + 1;
+    counts.set(hash, count);
+    const id = `${name}@${version}#${hash}${count > 1 ? `-${count}` : ""}`;
+    items.push({ id, heading, text });
+  }
+  return { package: name, version, items };
+}
+
+// With `s`, `.*` always reaches the end, so a long run of spaces is read only once.
+const HEADING = /^ {0,3}(#{1,6})[ \t](.*)$/s;
+const FENCE = /^\s*(`{3,}|~{3,})/;
+const BULLET = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s(.*)$/s;
+
+/**
+ * Splits Markdown into one item for each bullet of the outer list and each paragraph. Nested
+ * bullets, further paragraphs, and code blocks stay with the text that they explain.
+ */
+export function splitNotes(markdown: string): { heading: string; text: string }[] {
+  const items: { heading: string; lines: string[]; indent: number | null }[] = [];
+  let heading = "";
+  let current: (typeof items)[number] | undefined;
+  let afterBlank = false;
+  let fence = "";
+  let comment: number | null = null;
+  const start = (line: string, indent: number | null) => {
+    current = { heading, lines: [line], indent };
+    items.push(current);
+  };
+
+  for (const written of markdown.split(/\r?\n/)) {
+    let line = written;
+    if (!fence) {
+      ({ line, comment } = withoutComments(written, comment, typeof current?.indent === "number"));
+    }
+    const text = line.trim();
+    const opened = fence ? undefined : FENCE.exec(line)?.[1];
+    if (fence || opened) {
+      if (current) {
+        current.lines.push(text);
+      } else {
+        start(text, null);
+      }
+      fence = opened ?? (isEndOf(fence, text) ? "" : fence);
+      afterBlank = true;
+      continue;
+    }
+    if (text === "") {
+      afterBlank = true;
+      continue;
+    }
+    const title = HEADING.exec(line)?.[2];
+    if (title !== undefined) {
+      heading = title
+        .trim()
+        .replace(/(?:^|\s)#+$/, "")
+        .trim();
+      current = undefined;
+      continue;
+    }
+    if (/^([-*_])(?:\s*\1){2,}$/.test(text)) {
+      continue;
+    }
+    const [, space = "", content] = BULLET.exec(line) ?? [];
+    const outer = current?.indent ?? null;
+    const indent = line.length - line.trimStart().length;
+    if (content !== undefined && (outer === null || space.length <= outer + 1)) {
+      start(content, outer ?? space.length);
+    } else if (current && (!afterBlank || (outer !== null && indent > outer))) {
+      current.lines.push(text);
+    } else {
+      start(text, null);
+    }
+    afterBlank = false;
+  }
+  return items
+    .map((item) => ({ heading: item.heading, text: item.lines.join("\n").trim() }))
+    .filter(({ text }) => saysSomething(text));
+}
+
+const isEndOf = (fence: string, line: string) =>
+  line.length >= fence.length && line === fence[0]!.repeat(line.length);
+
+/** False for HTML tags alone, and for two lines that GitHub and Dependabot write themselves. */
+function saysSomething(text: string): boolean {
+  const words = text.replace(/<[^<>]*>/g, "").trim();
+  return (
+    /[\p{L}\p{N}]/u.test(words) &&
+    !/^\**Full Changelog\**:[^\n]*$/i.test(words) &&
+    words !== "No release notes provided."
+  );
+}
+
+/**
+ * Leaves out the HTML comments in a line of Markdown. As on GitHub, a comment at the start of a line
+ * can go on for many lines, or to the end. In code, and in the middle of a line that does not close
+ * it, `<!--` is text. A comment in a list ends with its list item, so `comment` is the indentation
+ * of the item while a comment is open.
+ */
+function withoutComments(
+  line: string,
+  open: number | null,
+  isInList: boolean,
+): { line: string; comment: number | null } {
+  const text = line.trimStart();
+  const isOpen = open !== null && (text === "" || line.length - text.length >= open);
+  let position = isOpen ? line.indexOf("-->") + 3 : 0;
+  if (isOpen && position === 2) {
+    return { line: "", comment: open };
+  }
+  const tokens = [...line.slice(position).matchAll(/`+|<!--/g)].map(({ 0: text, index }) => ({
+    text,
+    start: index + position,
+  }));
+  // From the end to the start, each run of backticks finds the next one of the same length.
+  const nextRuns = new Map<string, number>();
+  const ends = tokens
+    .toReversed()
+    .map(({ text, start }) => {
+      const next = nextRuns.get(text);
+      nextRuns.set(text, start);
+      return next === undefined ? -1 : next + text.length;
+    })
+    .toReversed();
+
+  let result = "";
+  for (const [index, { text, start }] of tokens.entries()) {
+    if (start < position) {
+      continue;
+    }
+    if (text !== "<!--") {
+      const end = Math.max(ends[index]!, start + text.length);
+      result += line.slice(position, end);
+      position = end;
+      continue;
+    }
+    const before = result + line.slice(position, start);
+    const close = line.indexOf("-->", start + 2);
+    if (close === -1) {
+      return /^\s*(?:(?:[-*+>]|\d{1,9}[.)])\s+)*$/.test(before)
+        ? { line: before, comment: isInList || before.trim() ? before.length : 0 }
+        : { line: result + line.slice(position), comment: null };
+    }
+    result = before;
+    position = close + 3;
+  }
+  return { line: result + line.slice(position), comment: null };
+}
+
+/** Leaves out the comments of HTML, where code has `&lt;!--`. */
+function withoutHtmlComments(text: string): string {
+  const [before = "", ...comments] = text.split("<!--");
+  const isOpen = comments.findIndex((comment) => !comment.includes("-->"));
+  return [
+    before,
+    ...comments
+      .slice(0, isOpen === -1 ? undefined : isOpen)
+      .map((comment) => comment.slice(comment.indexOf("-->") + 3)),
+  ].join("");
+}
+
+/**
+ * Reads what the body of a pull request says about one package. `links` are the pages that
+ * Dependabot names as its sources. The notes are incomplete when Dependabot shortened them, and
+ * when a heading looks like the release of another package, which a repository can also hold.
+ *
+ * Dependabot quotes only releases between the two versions. So a heading with another version, a
+ * date, or a number belongs to the notes of the release above it.
+ */
+export function notesInBody(body: string, range: Range, isOnly: boolean) {
+  const { name } = range;
+  const parts = body.replaceAll("\r\n", "\n").split(/^(?=Updates `)/m);
+  const named = parts.filter((part) => part.startsWith(`Updates \`${name}\` `));
+  const own = isOnly && named.length === 0 ? [body.replaceAll("\r\n", "\n")] : named;
+  const links = [
+    ...own
+      .join("")
+      .matchAll(
+        /<summary>(?:Release notes|Changelog|Upgrade guide)<\/summary>\n<p><em>Sourced from <a href="([^"]+)">/g,
+      ),
+  ].map((match) => match[1]!.replaceAll("&amp;", "&"));
+  // A package has more than one part when folders of the project have different old versions.
+  const quoted = own.map((part) => {
+    const [, html] =
+      /<summary>Release notes<\/summary>\n<p>.*\n([\s\S]*?)\n<\/details>/.exec(part) ?? [];
+    const [, from, to] = /^Updates `[^`]+` from (\S+) to (\S+)/.exec(part) ?? [];
+    return html === undefined
+      ? { releases: [], isComplete: false }
+      : readQuoted(html, from && to ? { name, from, to } : range);
+  });
+  return {
+    links,
+    releases: quoted.flatMap(({ releases }) => releases),
+    isComplete: quoted.length > 0 && quoted.every(({ isComplete }) => isComplete),
+  };
+}
+
+function readQuoted(html: string, range: Range) {
+  const releases: { title: string; version: string; lines: string[]; isOther: boolean }[] = [];
+  let isComplete = !html.includes("... (truncated)");
+  let fence = "";
+  for (const line of toMarkdown(html).split("\n")) {
+    const [, marks = "", title = ""] = (fence ? null : HEADING.exec(line)) ?? [];
+    const read = marks.length === 1 || marks.length === 2 ? readTitle(title, range.name) : null;
+    const isKnown = isUpgrade(range.from, range.to);
+    const isNumber = read?.kind === "plain" && /^\d+(?!\S)/.test(title);
+    const last = releases.at(-1);
+    const isOther = read?.kind === "other";
+    // Under its title, a release can have a heading with only the same version again.
+    const isRepeated =
+      compareVersions(read?.version ?? "", last?.version ?? "") === 0 &&
+      (read?.kind === "plain" || !last?.isOther);
+    const isRelease =
+      isOther || (!isRepeated && !isNumber && (!isKnown || isInRange(read?.version ?? "", range)));
+    if (read && isRelease) {
+      releases.push({ title, version: read.version, lines: [], isOther });
+      isComplete &&= !isOther;
+      continue;
+    }
+    const mark = FENCE.exec(line)?.[1] ?? "";
+    fence = fence ? (isEndOf(fence, line.trim()) ? "" : fence) : mark;
+    last?.lines.push(line);
+  }
+  return {
+    releases: releases
+      .filter(({ isOther }) => !isOther)
+      .map(({ title, lines }) => ({ titles: [title], body: lines.join("\n") })),
+    isComplete,
+  };
+}
+
+const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" };
+const decode = (text: string) =>
+  text.replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name: string) => ENTITIES[name]!);
+
+/** Turns the HTML that Dependabot makes of Markdown back into Markdown, without links and images. */
+function toMarkdown(html: string): string {
+  let result = "";
+  let depth = 0;
+  // In a list, a paragraph is indented, so it stays with its bullet.
+  const block = () => {
+    if (!result.endsWith("- ")) {
+      result = `${result.trimEnd()}\n\n${"  ".repeat(depth)}`;
+    }
+  };
+  const tokens = withoutHtmlComments(html).matchAll(
+    /<pre\b[^<>]*>([\s\S]*?)<\/pre>|<(\/?)([a-z][a-z\d]*)\b[^<>]*>|[^<]+|</g,
+  );
+  for (const [token, code, slash, tag] of tokens) {
+    if (code !== undefined) {
+      const text = decode(code.replace(/<[^<>]*>/g, "")).trimEnd();
+      const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+      const marks = "`".repeat(longest + 1);
+      block();
+      result += `${marks}\n${text}\n${marks}\n\n`;
+    } else if (tag === undefined) {
+      // Here, a `<!--` is what the author wrote as text, so it must not start a comment.
+      const text = decode(token.replace(/\s+/g, " ")).replaceAll("<!--", "<! --");
+      result += /\s$/.test(result) ? text.trimStart() : text;
+    } else if (/^h[1-6]$/.test(tag)) {
+      block();
+      result += slash ? "" : `${"#".repeat(Number(tag[1]))} `;
+    } else if (tag === "ul" || tag === "ol") {
+      // Dependabot shortens HTML and moves code out of lists, so a list can end without a start.
+      depth = Math.max(0, depth + (slash ? -1 : 1));
+      block();
+    } else if (tag === "li") {
+      result = slash ? result : `${result.trimEnd()}\n${"  ".repeat(Math.max(0, depth - 1))}- `;
+    } else if (tag === "p") {
+      block();
+    } else if (tag === "code") {
+      result += "`";
+    } else if (tag === "br") {
+      result += `\n${"  ".repeat(depth)}`;
+    }
+  }
+  return result;
+}
+
+/**
+ * Gives the address of the repository that a package.json names, or that a link leads into, in one
+ * form: `https://host/owner/name`. The grammar is that of
+ * https://docs.npmjs.com/cli/configuring-npm/package-json#repository. The shortcuts for other
+ * hosts than GitHub are not read.
+ */
+export function repositoryUrl(field: unknown): string | undefined {
+  const text = typeof field === "object" && field !== null && "url" in field ? field.url : field;
+  if (typeof text !== "string") {
+    return undefined;
+  }
+  const address = text
+    .replace(/^(?:github:)?([\w.-]+\/[\w.-]+)$/, "https://github.com/$1")
+    .replace(/^(?:ssh:\/\/)?git@([^:/]+):(?!\d)/, "https://$1/")
+    .replace(/^(?:git\+)?(?:https?|git|ssh):/, "https:");
+  if (!address.startsWith("https://") || !URL.canParse(address)) {
+    return undefined;
+  }
+  const { hostname, pathname } = new URL(address);
+  const host = hostname.replace(/^www\./, "");
+  const folders = pathname.split("/").filter(Boolean);
+  // GitHub has no deeper folders. GitLab has groups in groups.
+  const isPage = (folder: string) =>
+    host === "github.com" || /^(?:-|tree|blob|releases|tags|src)$/.test(folder);
+  const end = folders.findIndex((folder, index) => index > 1 && isPage(folder));
+  const path = folders
+    .slice(0, end === -1 ? undefined : end)
+    .join("/")
+    .replace(/\.git$/, "");
+  const isPath = /^[\w.-]+(?:\/[\w.-]+)+$/.test(path) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(path);
+  return isPath ? `https://${host}/${path}` : undefined;
+}
+
+/**
+ * Finds the repository of a package in Dependabot's commit message, as `[name](address)`.
+ * Dependabot takes it from the registry, and no release note is part of the message.
+ */
+export function sourceOf(message: string, name: string): string | undefined {
+  const [, address] = message.split(`[${name}](`, 2);
+  return address && repositoryUrl(address.slice(0, address.indexOf(")")));
+}

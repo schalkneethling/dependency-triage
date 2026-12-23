@@ -1,15 +1,26 @@
 import { expect, test } from "vite-plus/test";
 import { gatherFacts } from "../src/facts.ts";
-import type { GitHub } from "../src/github.ts";
+import type { GitHub, PullRequest } from "../src/github.ts";
+import { projectFolder } from "./support/project.ts";
 import { recordedPull } from "./support/recorded.ts";
 
-/** A GitHub that answers only the two requests the facts need. */
+/** A GitHub without releases, and a project that uses actions/checkout. */
 const github = (commits: unknown, diff: string | null) =>
-  ({ commits: async () => commits, diff: async () => diff }) as unknown as GitHub;
+  ({
+    commits: async () => commits,
+    diff: async () => diff,
+    releases: async () => ({ releases: [], isCut: false }),
+  }) as unknown as GitHub;
+const workflow = { ".github/workflows/ci.yml": "      - uses: actions/checkout@v5\n" };
+const gather = (commits: unknown, diff: string | null, pull: PullRequest) =>
+  gatherFacts(github(commits, diff), pull, projectFolder(workflow));
+const noRelease =
+  "No release of `actions/checkout` after `5.0.0` up to `7.0.1` was found in `https://github.com/actions/checkout`.";
+const partly = "Only the notes that the pull request quotes were read, and they are not complete.";
 
 test("the recorded github-actions update", async () => {
   const { pull, commits, diff } = recordedPull("actions-update");
-  expect(await gatherFacts(github(commits, diff), pull)).toEqual({
+  expect(await gather(commits, diff, pull)).toEqual({
     ecosystem: "github-actions",
     updates: [
       {
@@ -23,16 +34,24 @@ test("the recorded github-actions update", async () => {
       },
     ],
     lockfileOnly: [],
-    notes: [],
+    releases: expect.any(Array),
+    use: {
+      packages: [],
+      actions: [{ name: "actions/checkout", files: [".github/workflows/ci.yml"] }],
+      workarounds: [],
+    },
+    notes: [`${noRelease} ${partly}`],
+    limits: [],
   });
 });
 
 test("a lockfile that is not read is named", async () => {
   const { pull, commits } = recordedPull("actions-update");
   const diff = "--- a/web/yarn.lock\n+++ b/web/yarn.lock\n@@ -1 +1 @@\n-a\n+b\n";
-  const { notes } = await gatherFacts(github(commits, diff), { ...pull, body: null });
+  const { notes } = await gather(commits, diff, { ...pull, body: null });
   expect(notes).toEqual([
     "The changes in `web/yarn.lock` are not listed: only pnpm lockfiles are read.",
+    noRelease,
   ]);
 });
 
@@ -44,10 +63,11 @@ test("a pnpm lockfile in a format that is not read is named", async () => {
     file("pnpm-lock.yaml", "b/") +
     file("a/pnpm-lock.yaml", "@x/b/") +
     file("b/pnpm-lock.yaml", "b@");
-  const { notes, lockfileOnly } = await gatherFacts(github(commits, diff), pull);
+  const { notes, lockfileOnly } = await gather(commits, diff, pull);
   expect(notes).toEqual([
     "The changes in `pnpm-lock.yaml` are not listed: its lockfile version is older than 6.",
     "The changes in `a/pnpm-lock.yaml` are not listed: its lockfile version is older than 6.",
+    `${noRelease} ${partly}`,
   ]);
   expect(lockfileOnly).toEqual([{ name: "b", removed: ["1.0.0"], added: ["2.0.0"] }]);
 });
@@ -57,15 +77,31 @@ test("the last Dependabot commit decides", async () => {
   const [last] = commits;
   const message = last.commit.message.replaceAll("7.0.1", "6.0.0");
   const first = { ...last, commit: { ...last.commit, message } };
-  const { updates } = await gatherFacts(github([first, last], null), pull);
+  const { updates } = await gather([first, last], null, pull);
   expect(updates).toMatchObject([{ to: "7.0.1" }]);
 });
 
 test("a binary lockfile is named", async () => {
   const { pull, commits } = recordedPull("actions-update");
   const diff = "Binary files a/bun.lockb and b/bun.lockb differ\n";
-  const { notes } = await gatherFacts(github(commits, diff), pull);
+  const { notes } = await gather(commits, diff, pull);
   expect(notes).toEqual([
     "The changes in `bun.lockb` are not listed: only pnpm lockfiles are read.",
+    `${noRelease} ${partly}`,
   ]);
+});
+
+test.each([
+  ["a person", { author: { login: "octocat", type: "User" } }, "contains commits not authored by"],
+  ["nobody that GitHub knows", { author: null }, "contains commits not authored by Dependabot"],
+  [
+    "someone who uses Dependabot's address",
+    { commit: { message: "x", verification: { verified: false } } },
+    "GitHub could not verify its signature",
+  ],
+])("a commit by %s is named", async (_case, commit, expected) => {
+  const { pull, commits } = recordedPull("actions-update");
+  const { notes, updates } = await gather([...commits, { ...commits[0], ...commit }], null, pull);
+  expect(notes.join("\n")).toContain(expected);
+  expect(updates).toHaveLength(1);
 });

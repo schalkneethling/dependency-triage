@@ -277,17 +277,33 @@ function manifestVersion(line: string, name: string): string | undefined {
   return key === name ? version : undefined;
 }
 
-/** Reads `uses: owner/repo/path@<ref> # v1.2.3`. A pinned commit has its version in the comment. */
+/**
+ * Reads `uses: owner/repo/path@<ref> # v1.2.3` when it names the action or a path in it. A step can
+ * also be written as `{ uses: owner/repo@<ref> }`.
+ */
+export function readUses(line: string, name: string): { ref: string; comment: string } | undefined {
+  const mark = /\s#/.exec(line)?.index ?? line.length;
+  const step = line.slice(0, mark).replace(/^\s*(?:-\s+)?/, "");
+  for (const entry of step.startsWith("{") ? step.split(/[{},]/) : [step]) {
+    const [, action, ref] = /^\s*uses:\s*["']?([^\s"'@]+)@([^\s"'#]+)["']?\s*$/.exec(entry) ?? [];
+    // GitHub does not tell upper case from lower case in the name of a repository.
+    if (ref && `${action}/`.toLowerCase().startsWith(`${name}/`.toLowerCase())) {
+      return { ref, comment: line.slice(mark + 2).trim() };
+    }
+  }
+  return undefined;
+}
+
+/** A pinned commit has its version in the comment. */
 function actionVersion(line: string, name: string): string | undefined {
-  const [, action, ref, comment] =
-    /^\s*(?:- )?uses:\s*["']?([^\s"'@]+)@([^\s"'#]+)["']?(?:\s+#\s*(.*))?$/.exec(line) ?? [];
-  if (!action || !ref || (action !== name && !action.startsWith(`${name}/`))) {
+  const uses = readUses(line, name);
+  if (!uses) {
     return undefined;
   }
+  const { ref, comment } = uses;
   const isHash = /^[0-9a-f]{40,}$/i.test(ref);
   return (
-    /^(?:tag=)?v?(\d\S*)/.exec(comment ?? "")?.[1] ??
-    (isHash ? undefined : /^v?(\d\S*)$/.exec(ref)?.[1])
+    /^(?:tag=)?v?(\d\S*)/.exec(comment)?.[1] ?? (isHash ? undefined : /^v?(\d\S*)$/.exec(ref)?.[1])
   );
 }
 

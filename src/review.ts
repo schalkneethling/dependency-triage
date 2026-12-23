@@ -72,9 +72,8 @@ export async function review({
       return skip("checks-pending");
     }
 
-    const { config, errors, warnings } = loadConfig(
-      resolve(env.GITHUB_WORKSPACE ?? "", getInput(env, "config-path")),
-    );
+    const root = resolve(env.GITHUB_WORKSPACE ?? "");
+    const { config, errors, warnings } = loadConfig(resolve(root, getInput(env, "config-path")));
     for (const error of errors) {
       fail("Configuration error", error);
     }
@@ -109,7 +108,7 @@ export async function review({
 
     // The gate has passed. Code that reads a key or requests a token belongs below this line.
     const [facts, logs] = await Promise.all([
-      gatherFacts(github, pull),
+      gatherFacts(github, pull, root),
       gatherLogs(github, checks ?? []),
     ]);
     const result = readiness(checks);
