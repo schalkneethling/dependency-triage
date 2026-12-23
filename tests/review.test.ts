@@ -213,7 +213,7 @@ describe("which pull request is reviewed", () => {
     expect(result.outputs).toEqual(skipped("not-reviewable"));
   });
 
-  test.each(["push", "pull_request", "schedule"])("%s is not supported", async (event) => {
+  test.each(["push", "pull_request"])("%s is not supported", async (event) => {
     const result = await runAction({ event, routes: {} });
     expect(result.outputs).toEqual(skipped("unsupported-event"));
     expect(result.requests).toEqual([]);

@@ -115,6 +115,7 @@ export function createGitHub({
         throw error;
       }
     },
+    openPullRequests: () => getAll("/pulls?state=open", (page: PullRequest[]) => page),
     pullRequestsForCommit: (sha: string) =>
       getAll(`/commits/${sha}/pulls`, (page: PullRequest[]) => page),
     checkRuns: (sha: string) =>
