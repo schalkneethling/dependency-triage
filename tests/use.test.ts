@@ -20,15 +20,18 @@ const manifest = (dependencies: Record<string, string>) => ({
   "package.json": JSON.stringify({ dependencies }),
 });
 
-/** A diff that replaces lines of one file. */
-const diffOf = (path: string, before: string[], after: string[]) =>
-  [
+/** The diff of a pull request that replaces a text in one file of the project. */
+const edit = (files: Record<string, string>, path: string, from: string, to: string) => {
+  const before = files[path]!.split("\n");
+  const after = files[path]!.replaceAll(from, to).split("\n");
+  return [
     `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}`,
     `@@ -1,${before.length} +1,${after.length} @@`,
     ...before.map((line) => `-${line}`),
     ...after.map((line) => `+${line}`),
     "",
   ].join("\n");
+};
 
 test("the recorded project imports parse in one file", () => {
   const { packages, notes, limits } = use(recordedProject(), [update("devalue")]);
@@ -155,7 +158,7 @@ test("markers are compared with the new versions of their own package", () => {
     ".github/workflows/a.yml":
       "# WORKAROUND(actions/cache): x | remove-when: >=2.0.0\n- uses: actions/cache@v1\n",
   };
-  const change = diffOf("package.json", ['"a": "1"', '"b": "1"'], ['"a": "2.1.0"', '"b": "1.9.0"']);
+  const change = edit(files, "package.json", '"1"', '"2.1.0"');
   const found = use(files, [update("a"), update("b", "1.9.0")], "npm", change).workarounds;
   expect(
     found.map(({ description, line, isRemovable }) => [description, line, isRemovable]),
@@ -164,11 +167,7 @@ test("markers are compared with the new versions of their own package", () => {
     ["two", 2, false],
     ["six", 6, false],
   ]);
-  const diff = diffOf(
-    ".github/workflows/a.yml",
-    ["- uses: actions/cache@v1"],
-    ["- uses: actions/cache@v2.1.0"],
-  );
+  const diff = edit(files, ".github/workflows/a.yml", "cache@v1", "cache@v2.1.0");
   expect(use(files, [update("actions/cache")], "github-actions", diff).workarounds).toMatchObject([
     { file: ".github/workflows/a.yml", isRemovable: true },
   ]);
@@ -181,114 +180,136 @@ const removableFiles = (...input: Parameters<typeof use>) =>
     .sort();
 
 describe("a workaround in a workspace", () => {
-  const marker = "// WORKAROUND(x): y | remove-when: >=2.0.0\n";
-  const project = (a: string, b: string) => ({
+  const marker = "// WORKAROUND(x): y | remove-when: >=2.1.0\n";
+  const declare = (x: string) => JSON.stringify({ dependencies: { x } });
+  const project = (a: string, b: string): Record<string, string> => ({
     "package.json": "{}",
-    "packages/a/package.json": JSON.stringify({ dependencies: { x: a } }),
+    "packages/a/package.json": declare(a),
     "packages/a/m.ts": marker,
-    "packages/b/package.json": JSON.stringify({ dependencies: { x: b } }),
+    "packages/b/package.json": declare(b),
     "packages/b/m.ts": marker,
     "shared.ts": marker,
   });
   const removable = (files: Record<string, string>, diff: string, ecosystem = "npm") =>
     removableFiles(files, [update("x")], ecosystem, diff);
-  const change = (folder: string, from: string) =>
-    diffOf(`packages/${folder}/package.json`, [`"x": "${from}"`], ['"x": "^2.1.0"']);
-  const lock = (path = "pnpm-lock.yaml", name = "x") =>
-    diffOf(path, ["packages:", `  ${name}@2.0.0:`], ["packages:", `  ${name}@2.1.0:`]);
+  const importer = (folder: string, version: string) =>
+    `  ${folder}:\n    dependencies:\n      x:\n        specifier: ^2.0.0\n        version: ${version}\n`;
+  const lock = (...importers: string[]) =>
+    `lockfileVersion: '9.0'\n\nimporters:\n\n${importers.join("\n")}\npackages:\n\n  x@1.0.1:\n    resolution: {}\n`;
   const every = ["packages/a/m.ts", "packages/b/m.ts", "shared.ts"];
 
   test("only the folder that is updated can be cleaned up", () => {
     const files = project("^1.0.0", "^2.0.0");
-    const [a, b] = [change("a", "^1.0.0"), change("b", "^2.0.0")];
+    const a = edit(files, "packages/a/package.json", "^1.0.0", "^2.1.0");
+    const b = edit(files, "packages/b/package.json", "^2.0.0", "^2.1.0");
     expect(removable(files, b)).toEqual(["packages/b/m.ts"]);
     expect(removable(files, a + b)).toEqual(every);
     expect(use(files, [update("x")], "npm", b).workarounds).toHaveLength(3);
     expect(removable(files, "")).toEqual([]);
   });
 
-  test("the declaration itself must change", () => {
-    const files = project("^2.0.0", "^2.0.0");
+  test("only the declaration counts, and not a name or a range elsewhere", () => {
     const path = "packages/a/package.json";
-    const compact = (x: string, y: string) => `{"dependencies":{"x":"${x}","y":"${y}"}}`;
-    const other = diffOf(path, [compact("^2.0.0", "1")], [compact("^2.0.0", "2")]);
-    expect(removable(files, other)).toEqual([]);
-    const both = diffOf(path, [compact("^2.0.0", "1")], [compact("^2.1.0", "2")]);
-    expect(removable(files, both)).toEqual(["packages/a/m.ts"]);
-    // The new range must be the one of the update.
-    expect(removable(files, diffOf(path, ['"x": "^2.0.0"'], ['"x": "^1.9.0"']))).toEqual([]);
-    expect(removable(files, diffOf(path, ['"x": "^2.0.0"'], []))).toEqual([]);
-    // The declaration stays, although another field gets the new version.
-    expect(removable(files, diffOf(path, [], ['"x": "2.1.0"']))).toEqual([]);
-    // Another package can have the same range.
-    expect(removable(files, diffOf(path, ['"y": "^2.0.0"'], ['"y": "^2.1.0"']))).toEqual([]);
-    // In another field, the name does not say which version is installed.
-    expect(removable(files, diffOf(path, ['"x": "docs"'], ['"x": "guide"']))).toEqual([]);
+    const dependencies = { x: "^2.0.0", y: "1.0.0" };
+    const files = {
+      ...project("", "^2.0.0"),
+      [path]: JSON.stringify({ dependencies, config: { x: "^2.0.0" } }),
+    };
+    const isEnough = (from: string, to: string) =>
+      removable(files, edit(files, path, from, to)).includes("packages/a/m.ts");
+    expect(isEnough('"y":"1.0.0"', '"y":"2.1.0"')).toBe(false);
+    expect(isEnough('"config":{"x":"^2.0.0"', '"config":{"x":"guide"')).toBe(false);
+    expect(isEnough('"config":{"x":"^2.0.0"', '"config":{"x":"^2.1.0"')).toBe(false);
+    for (const range of ["^1.9.0", "*", ">=2.1.0 <3", "workspace:^2.1.0"]) {
+      expect(isEnough('{"x":"^2.0.0",', `{"x":"${range}",`)).toBe(false);
+    }
+    expect(isEnough('{"x":"^2.0.0",', "{")).toBe(false);
+    expect(isEnough(files[path], "no JSON")).toBe(false);
+    for (const range of ["^2.1.0", "~2.1.0", "=2.1.0", "2.1.0"]) {
+      expect(isEnough('{"x":"^2.0.0",', `{"x":"${range}",`)).toBe(true);
+    }
   });
 
-  test("a change of the lockfile alone is certain only for equal ranges", () => {
-    const locked = (a: string, b: string) => ({ ...project(a, b), "pnpm-lock.yaml": "" });
-    expect(removable(locked("^2.0.0", "^2.0.0"), lock())).toEqual(every);
-    expect(removable(locked("^1.0.0", "^2.0.0"), lock())).toEqual([]);
-    expect(removable(locked("^2.0.0", "^2.0.0"), lock("pnpm-lock.yaml", "y"))).toEqual([]);
-    const added = diffOf("pnpm-lock.yaml", ["packages:"], ["packages:", "  x@2.1.0:"]);
-    expect(removable(locked("^2.0.0", "^2.0.0"), added)).toEqual([]);
+  test("a change that does not fit the checkout proves nothing", () => {
+    const files = project("^2.0.0", "^2.0.0");
+    const path = "packages/a/package.json";
+    const diff = edit(files, path, "^2.0.0", "^2.1.0");
+    expect(removable(files, diff)).toEqual(["packages/a/m.ts"]);
+    expect(removable({ ...files, [path]: declare("^2.0.1") }, diff)).toEqual([]);
+  });
+
+  test("in the lockfile, only the version of the project itself counts", () => {
+    const path = "pnpm-lock.yaml";
+    const locked = (a: string, b: string) => ({
+      ...project("^2.0.0", "^2.0.0"),
+      [path]: lock(importer("packages/a", a), importer("packages/b", b)),
+    });
+    const files = locked("2.0.0", "2.0.0(y@1.0.0)");
+    expect(removable(files, edit(files, path, "2.0.0", "2.1.0"))).toEqual(every);
+    expect(removable(files, edit(files, path, "2.0.0(", "2.1.0("))).toEqual(["packages/b/m.ts"]);
+    // Another package needs this copy.
+    expect(removable(files, edit(files, path, "x@1.0.1", "x@2.1.0"))).toEqual([]);
+    expect(removable(files, edit(files, path, "2.0.0", "link:../x-2.1.0"))).toEqual([]);
   });
 
   test("a folder with its own lockfile keeps its version, also for a shared file", () => {
     const files = {
       ...project("^2.0.0", "^2.0.0"),
-      "pnpm-lock.yaml": "",
+      "pnpm-lock.yaml": lock(importer("packages/a", "2.0.0"), importer("packages/b", "2.0.0")),
       "packages/a/yarn.lock": "",
     };
-    expect(removable(files, lock())).toEqual(["packages/b/m.ts"]);
-    const own = { ...files, "packages/a/pnpm-lock.yaml": "" };
-    expect(removable(own, lock() + lock("packages/a/pnpm-lock.yaml"))).toEqual(every);
+    const root = edit(files, "pnpm-lock.yaml", "2.0.0", "2.1.0");
+    expect(removable(files, root)).toEqual(["packages/b/m.ts"]);
+    const own = { ...files, "packages/a/pnpm-lock.yaml": lock(importer(".", "2.0.0")) };
+    expect(removable(own, root)).toEqual(["packages/b/m.ts"]);
+    const both = root + edit(own, "packages/a/pnpm-lock.yaml", "2.0.0", "2.1.0");
+    expect(removable(own, both)).toEqual(every);
+    expect(removable({ ...files, "packages/a/pnpm-lock.yaml/x": "" }, root)).toEqual([
+      "packages/b/m.ts",
+    ]);
   });
 
-  test("one declaration, and none, need the same evidence", () => {
-    const one = { ...manifest({ x: "^2.0.0" }), "m.ts": marker };
-    expect(removable(one, "")).toEqual([]);
-    expect(removable(one, diffOf("package.json", ['"x": "^2.0.0"'], ['"x": "^2.1.0"']))).toEqual([
-      "m.ts",
-    ]);
-    const indirect = { "package.json": "{}", "pnpm-lock.yaml": "", "m.ts": marker };
-    expect(removable(indirect, lock())).toEqual([]);
+  test("without a declaration, the workaround needs judgment", () => {
+    const indirect = { "package.json": "{}", "pnpm-lock.yaml": lock(), "m.ts": marker };
+    expect(removable(indirect, edit(indirect, "pnpm-lock.yaml", "1.0.1", "2.1.0"))).toEqual([]);
   });
 
   test("another ecosystem is never certain", () => {
-    expect(removable(project("^2.0.0", "^2.0.0"), change("a", "^2.0.0"), "docker")).toEqual([]);
+    const files = project("^2.0.0", "^2.0.0");
+    const diff = edit(files, "packages/a/package.json", "^2.0.0", "^2.1.0");
+    expect(removable(files, diff, "docker")).toEqual([]);
   });
 });
 
 test("a workaround for an action can be removed only where every use is updated", () => {
   const marker = "# WORKAROUND(actions/cache): y | remove-when: >=4.0.0\n";
   const step = "      - uses: actions/cache@v3";
-  const files = {
-    ".github/workflows/a.yml": `${marker}${step}\n${step}\n`,
-    ".github/actions/s/action.yml": `${marker}${step}\n`,
+  const [a, s] = [".github/workflows/a.yml", ".github/actions/s/action.yml"];
+  const files: Record<string, string> = {
+    [a]: `${marker}${step} # one\n${step} # two\n`,
+    [s]: `${marker}${step}\n`,
     "notes.yml": marker,
   };
-  const change = (path: string, count: number) =>
-    diffOf(path, Array(count).fill(step), Array(count).fill(step.replace("v3", "v4")));
-  const [a, s] = Object.keys(files);
   const removable = (diff: string) =>
     removableFiles(files, [update("actions/cache", "4")], "github-actions", diff);
-  expect(removable(change(a!, 2))).toEqual([a]);
-  expect(removable(change(a!, 1))).toEqual([]);
-  expect(removable(change(a!, 2) + change(s!, 1))).toEqual(Object.keys(files).sort());
+  expect(removable(edit(files, a, "@v3", "@v4"))).toEqual([a]);
+  expect(removable(edit(files, a, "@v3 # one", "@v4 # one"))).toEqual([]);
+  const both = edit(files, a, "@v3", "@v4") + edit(files, s, "@v3", "@v4");
+  expect(removable(both)).toEqual(Object.keys(files).sort());
   expect(removable("")).toEqual([]);
-  expect(removable(diffOf(s!, ["name: x"], ["name: y"]))).toEqual([]);
-  // What replaces the old step decides, and not that its line changes.
-  const pinned = `      - uses: actions/cache@${"a".repeat(40)}`;
-  const isEnough = (after: string) =>
-    removable(diffOf(a!, [step, `${step} # old`], [step.replace("v3", "v4"), after])).length > 0;
-  expect(isEnough(`${step} # new`)).toBe(false);
-  expect(isEnough(`${step} # 4.0 is needed`)).toBe(false);
-  expect(isEnough(pinned)).toBe(false);
-  expect(isEnough(`${pinned} # v3.9.0`)).toBe(false);
-  expect(isEnough(step.replace("v3", "main"))).toBe(false);
-  expect(isEnough(`${pinned} # v4.1.0`)).toBe(true);
+  const other = { ...files, [a]: `${marker}${step} # three\n` };
+  const misfit = edit(files, a, "@v3", "@v4");
+  expect(removableFiles(other, [update("actions/cache", "4")], "github-actions", misfit)).toEqual(
+    [],
+  );
+  // What a step uses in the end decides, and not that its line changes.
+  const hash = "a".repeat(40);
+  const isEnough = (ref: string) => removable(edit(files, a, "@v3", `@${ref}`)).length > 0;
+  expect(isEnough("v3 # 4.0 is needed")).toBe(false);
+  expect(isEnough(hash)).toBe(false);
+  expect(isEnough(`${hash} # v3.9.0`)).toBe(false);
+  expect(isEnough("main")).toBe(false);
+  expect(isEnough(`${hash} # v4.1.0`)).toBe(true);
   const unused = { "notes.yml": marker };
   expect(removableFiles(unused, [update("actions/cache", "4")], "github-actions")).toEqual([]);
 });

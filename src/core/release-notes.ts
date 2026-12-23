@@ -140,11 +140,13 @@ export function reachesStart(releases: Source[], range: Range): boolean {
   );
 }
 
+// The address can hold parentheses, as in `[a](https://example.com/a_(b))`.
+const LINK = /\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/;
 /** Leaves out images and the addresses of links, which the HTML of a pull request does not keep. */
 const withoutTargets = (text: string) =>
-  text.replace(/(!?)\[([^[\]]*)\]\([^()]*\)/g, (_link, image: string, label: string) =>
-    image ? "" : label,
-  );
+  text
+    .replace(new RegExp(`!${LINK.source}`, "g"), "")
+    .replace(new RegExp(LINK, "g"), (_link, label: string) => label);
 
 /**
  * Splits the notes of a release into items. An ID depends only on the version and the words. Items

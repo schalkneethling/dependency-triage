@@ -527,6 +527,14 @@ test("an item has the same ID with and without the addresses of its links", () =
   const linked = idOf("- Fix [parser](https://example.test/parser) ![x](y.png).");
   expect(linked.id).toBe(idOf("- Fix parser.").id);
   expect(linked.text).toContain("https://example.test/parser");
+  const nested =
+    "- Fix [![x](y_(z).png)](https://example.test) [parser](https://example.test/a_(b)).";
+  expect(idOf(nested).id).toBe(linked.id);
+  // The same item, as Dependabot quotes it.
+  const html = `<li>Fix <a href="https://example.test/a_(b)">parser</a>.</li>`;
+  const body = `<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href="https://github.com/o/r/releases">a's releases</a>.</em></p>\n<blockquote>\n<h2>v1.0.0</h2>\n<ul>\n${html}\n</ul>\n</blockquote>\n</details>\n`;
+  const [release] = notesInBody(body, { name: "a", from: "0.9.0", to: "1.0.0" }, true).releases;
+  expect(idOf(release!.body).id).toBe(linked.id);
 });
 
 test("items that differ only in signs or in their heading are all kept", () => {

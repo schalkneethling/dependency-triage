@@ -90,7 +90,7 @@ Other gaps are listed under "Could not verify", for example releases that could 
 
 A comment such as `// WORKAROUND(package): what it works around | remove-when: >=2.0.0` marks code that exists only because of a problem in a package. When the new version meets the condition, the report lists the file and line as a workaround that can be removed. A condition in other words, or no condition, is listed as one that needs your judgment.
 
-A workaround is called removable only when the diff also shows that the old version is gone where the comment applies: in the nearest `package.json` that declares the package, in its pnpm lockfile, or in each step that uses the action. Otherwise it needs your judgment, for example in another folder of a workspace, for an indirect dependency, and in ecosystems other than npm and GitHub Actions.
+A workaround is called removable only when the new version is also certain where the comment applies. For that, the Action applies the diff to the checkout and reads the result: the nearest `package.json` that declares the package, the entry of that project in its pnpm lockfile, or each step that uses the action. Otherwise it needs your judgment, for example in another folder of a workspace, for an indirect dependency, and in ecosystems other than npm and GitHub Actions.
 
 ## Security
 

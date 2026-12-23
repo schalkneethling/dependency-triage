@@ -62,7 +62,7 @@ function splitCode(text) {
 }
 const TARGET = String.raw`(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\])`;
 const IMAGE = new RegExp(String.raw`!\[(?:[^[\]]|\[[^[\]]*\])*\]${TARGET}?`, "g");
-const LINK = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
+const LINK$1 = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
 const HTML = /<!--[\s\S]*?--!?>|(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
 const ENTITIES$1 = {
 	lt: "<",
@@ -72,7 +72,7 @@ const ENTITIES$1 = {
 	amp: "&"
 };
 function plainWords(text) {
-	return withoutHtml(text.replace(IMAGE, "").replace(LINK, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name) => ENTITIES$1[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
+	return withoutHtml(text.replace(IMAGE, "").replace(LINK$1, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name) => ENTITIES$1[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
 }
 /** Repeats, because what is left of `<<b>img src=x>` is a tag again. */
 function withoutHtml(text) {
@@ -347,6 +347,35 @@ function projectVersions(files, name) {
 		}
 	}
 	return added;
+}
+/**
+* Reads the version that one project of a pnpm lockfile uses. The `importers` section names a project
+* by its folder. Lockfile version 6 leaves that section out when there is only one project.
+*/
+function importedVersion(lockfile, folder, name) {
+	const entries = [
+		"dependencies",
+		"devDependencies",
+		"optionalDependencies"
+	].flatMap((section) => [[
+		"importers",
+		folder,
+		section,
+		name,
+		"version"
+	].join("\n"), ...folder === "." ? [[
+		section,
+		name,
+		"version"
+	].join("\n")] : []]);
+	let path = [];
+	for (const line of lockfile.split(/\r?\n/)) {
+		const [, indent = "", key, value = ""] = /^( *)'?([^':]+)'?:(?: (.*))?$/.exec(line) ?? [];
+		if (key) {
+			path = [...path.slice(0, indent.length / 2), key];
+			if (value && entries.includes(path.join("\n"))) return /^\d[^\s(]*/.exec(value)?.[0];
+		}
+	}
 }
 /** Leaves out the versions of the updates that the pull request names. */
 function lockfileOnlyChanges(changes, updates) {
@@ -722,7 +751,7 @@ function loadConfig(path) {
 	return parseConfig(text);
 }
 // src/core/diff.ts
-const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
 /**
 * Reads a unified diff as Git writes it. A binary file has no hunks, and a file that is only moved
 * or gets another mode is left out.
@@ -751,16 +780,41 @@ function parseDiff(diff) {
 	else {
 		const match = HUNK.exec(line);
 		if (match) {
-			oldLines = Number(match[1] ?? 1);
-			newLines = Number(match[2] ?? 1);
+			oldLines = Number(match[2] ?? 1);
+			newLines = Number(match[3] ?? 1);
 			hunk = {
-				heading: match[3] ?? "",
+				start: Number(match[1]),
+				heading: match[4] ?? "",
 				lines: []
 			};
 			files.at(-1)?.hunks.push(hunk);
 		}
 	}
 	return files;
+}
+/**
+* Gives the text of a file after a change. The file can have moved on since the pull request was
+* opened, so a hunk also fits at another line when its old lines are at only one place. The result is
+* undefined when a hunk does not fit.
+*/
+function applyHunks(text, hunks) {
+	let lines = text.split("\n");
+	let end = lines.length;
+	for (const { start, lines: changed } of hunks.toReversed()) {
+		const without = (sign) => changed.filter((line) => !line.startsWith(sign)).map((line) => line.slice(1));
+		const before = without("+");
+		const fits = (index) => index + before.length <= end && before.every((line, offset) => lines[index + offset] === line);
+		const places = fits(start - 1) ? [start - 1] : [...lines.keys()].filter(fits);
+		const [index] = places;
+		if (before.length === 0 || index === void 0 || places.length > 1) return;
+		lines = [
+			...lines.slice(0, index),
+			...without("-"),
+			...lines.slice(index + before.length)
+		];
+		end = index;
+	}
+	return lines.join("\n");
 }
 /**
 * Reads the path from `Binary files a/x and b/x differ`. A path can hold ` and b/` itself, so the
@@ -2524,8 +2578,9 @@ function reachesStart(releases, range) {
 	const isSameMajor = major === newMajor;
 	return hasVersion(own, start) && (isSameMajor || hasLine(`${major + 1}.0.0`)) && (minor === void 0 || isSameMajor && minor === newMinor || hasLine(`${major}.${minor + 1}.0`) || hasVersion(own, `${major}.${minor}.0`));
 }
+const LINK = /\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/;
 /** Leaves out images and the addresses of links, which the HTML of a pull request does not keep. */
-const withoutTargets = (text) => text.replace(/(!?)\[([^[\]]*)\]\([^()]*\)/g, (_link, image, label) => image ? "" : label);
+const withoutTargets = (text) => text.replace(new RegExp(`!${LINK.source}`, "g"), "").replace(new RegExp(LINK, "g"), (_link, label) => label);
 /**
 * Splits the notes of a release into items. An ID depends only on the version and the words. Items
 * that differ only in signs, such as `Node 22` and `Node <22`, get a number after it.
@@ -3139,16 +3194,14 @@ function gatherUse({ root, ecosystem, updates, files }) {
 	const actions = ecosystem === "github-actions" ? findActions(root, names) : [];
 	const workarounds = map.packages.flatMap((entry) => {
 		const { name, markers } = entry;
-		const uses = actions.find((action) => action.name === name)?.uses ?? [];
+		const uses = actions.find((action) => action.name === name)?.files ?? [];
 		const versions = updates.filter((update) => update.name === name).map(({ to }) => to);
 		return markers.flatMap((marker) => {
-			const isCertain = isUpdatedFor(marker.file, entry, {
+			const isCertain = isUpdatedFor(marker, entry, {
 				root,
 				ecosystem,
 				files,
-				uses,
-				versions,
-				removeWhen: marker.removeWhen
+				uses
 			});
 			const result = evaluateMarker(marker.removeWhen, versions);
 			return result === "not yet" ? [] : [{
@@ -3162,12 +3215,9 @@ function gatherUse({ root, ecosystem, updates, files }) {
 	if (ecosystem === "github-actions") return {
 		...none,
 		workarounds,
-		actions: actions.filter(({ uses }) => uses.length > 0).map(({ name, uses }) => ({
-			name,
-			files: uses.map(({ file }) => file)
-		})),
+		actions: actions.filter(({ files }) => files.length > 0),
 		limits: limitsOf(map, []),
-		notes: actions.filter(({ uses }) => uses.length === 0).map(({ name }) => unknown(name, "no workflow file that uses it was found in the checkout"))
+		notes: actions.filter(({ files }) => files.length === 0).map(({ name }) => unknown(name, "no workflow file that uses it was found in the checkout"))
 	};
 	if (ecosystem !== "npm") {
 		const limit = `Where the project uses a package is looked up only for npm and GitHub Actions, not for ${codeSpan(ecosystem)}.`;
@@ -3188,35 +3238,47 @@ function gatherUse({ root, ecosystem, updates, files }) {
 	};
 }
 /**
-* Whether the diff shows that the old version is gone everywhere that this file can use it. Without
-* that evidence, a workaround can still be needed: another folder of the project can keep the old
-* version, and an indirect dependency can have several copies.
+* Whether the package certainly meets the condition of a marker once the pull request is merged. The
+* change is applied to the checkout, and what the project then uses decides. When that is not clear,
+* the workaround can still be needed: another folder of the project can keep the old version, and an
+* indirect dependency can have several copies.
 */
-function isUpdatedFor(file, { name, declared }, { root, ecosystem, files, uses, versions, removeWhen }) {
-	const changed = (path) => files.filter((entry) => entry.path === path);
-	const linesOf = (path, sign) => changed(path).flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines)).filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
+function isUpdatedFor({ file, removeWhen }, { name, declared }, { root, ecosystem, files, uses }) {
+	const merged = (path) => {
+		const hunks = files.filter((changed) => changed.path === path).flatMap((entry) => entry.hunks);
+		try {
+			return applyHunks(readFileSync(join(root, path), "utf8"), hunks);
+		} catch {
+			return;
+		}
+	};
+	const isMet = (versions) => evaluateMarker(removeWhen, versions.map((version) => version ?? "")) === "removable";
 	if (ecosystem === "github-actions") {
-		const own = uses.filter((entry) => entry.file === file);
-		const all = own.length > 0 ? own : uses;
-		const usesIn = (path, sign) => linesOf(path, sign).flatMap((line) => readUses(line, name) ?? []);
-		const isGone = (use) => usesIn(use.file, "-").length === use.count && evaluateMarker(removeWhen, usesIn(use.file, "+").map((added) => versionInUse(added) ?? "")) === "removable";
-		return all.length > 0 && all.every(isGone);
+		const own = uses.includes(file) ? [file] : uses;
+		const isMetIn = (path) => {
+			const steps = merged(path)?.split(/\r?\n/).flatMap((line) => readUses(line, name) ?? []);
+			return steps !== void 0 && isMet(steps.map(versionInUse));
+		};
+		return own.length > 0 && own.every(isMetIn);
 	}
 	if (ecosystem !== "npm") return false;
-	const hasNewRange = ({ manifest, range }) => {
-		const rangesIn = (sign) => linesOf(manifest, sign).flatMap((line) => [...line.matchAll(/"([^"\\]+)"\s*:\s*"([^"]*)"/g)]).flatMap(([, key, value]) => key === name && value !== void 0 ? [value] : []);
-		const [before, after] = [rangesIn("-"), rangesIn("+")];
-		const countOf = (ranges) => ranges.filter((value) => value === range).length;
-		return countOf(before) > countOf(after) && after.some((value) => versions.includes(value.replace(/^[~^=]?v?/, "")));
+	const rangeOf = ({ manifest, section }) => {
+		try {
+			const range = JSON.parse(merged(manifest) ?? "")[section]?.[name];
+			return typeof range === "string" ? range.replace(/^[~^=]?v?/, "") : void 0;
+		} catch {
+			return;
+		}
 	};
-	const hasNewLock = ({ manifest, range }) => {
+	const lockedVersionOf = ({ manifest }) => {
 		const lockfile = lockfileOf(root, manifest);
-		const change = lockfileChanges(lockfile ? changed(lockfile) : []).find((entry) => entry.name === name);
-		return change !== void 0 && change.removed.length > 0 && versions.some((version) => change.added.includes(version)) && declared.every((other) => other.range === range || lockfileOf(root, other.manifest) !== lockfile);
+		if (!lockfile?.endsWith("pnpm-lock.yaml")) return;
+		const folder = posix.relative(posix.dirname(lockfile), posix.dirname(manifest)) || ".";
+		return importedVersion(merged(lockfile) ?? "", folder, name);
 	};
 	const manifests = [...new Set(declared.map(({ manifest }) => manifest))];
 	const nearest = foldersOf(file).map((folder) => `${folder}package.json`).find((path) => manifests.includes(path));
-	return manifests.length > 0 && (nearest ? [nearest] : manifests).every((path) => declared.filter(({ manifest }) => manifest === path).some((entry) => hasNewRange(entry) || hasNewLock(entry)));
+	return manifests.length > 0 && (nearest ? [nearest] : manifests).every((path) => declared.filter(({ manifest }) => manifest === path).some((entry) => isMet([rangeOf(entry)]) || isMet([lockedVersionOf(entry)])));
 }
 /** The folders of a file from the inside out, as `a/b/`, `a/`, and an empty text for the root. */
 const foldersOf = (file) => file.split("/").map((_part, index, parts) => parts.slice(0, index).map((part) => `${part}/`).join("")).toReversed();
@@ -3256,10 +3318,7 @@ function findActions(root, names) {
 	});
 	return names.map((name) => ({
 		name,
-		uses: files.map(({ file, lines }) => ({
-			file,
-			count: lines.filter((line) => readUses(line, name)).length
-		})).filter(({ count }) => count > 0)
+		files: files.filter(({ lines }) => lines.some((line) => readUses(line, name))).map(({ file }) => file)
 	}));
 }
 // src/facts.ts

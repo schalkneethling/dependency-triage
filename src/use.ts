@@ -1,16 +1,14 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { buildMap, type DependencyMap } from "./core/dependency-map.ts";
 import { evaluateMarker } from "./core/markers.ts";
-import { lockfileChanges } from "./core/lockfile.ts";
+import { importedVersion } from "./core/lockfile.ts";
 import { codeSpan, codeSpans } from "./core/text.ts";
-import type { FileDiff } from "./core/diff.ts";
+import { applyHunks, type FileDiff } from "./core/diff.ts";
 import { readUses, type Update, versionInUse } from "./core/updates.ts";
 
 type Package = DependencyMap["packages"][number];
 type Declaration = Package["declared"][number];
-/** A workflow file, and how many of its steps use an action. */
-type Uses = { file: string; count: number };
 
 /** Where the project uses the updated packages, and which workarounds it has for them. */
 export interface Use {
@@ -53,17 +51,10 @@ export function gatherUse({
   const actions = ecosystem === "github-actions" ? findActions(root, names) : [];
   const workarounds = map.packages.flatMap((entry) => {
     const { name, markers } = entry;
-    const uses = actions.find((action) => action.name === name)?.uses ?? [];
+    const uses = actions.find((action) => action.name === name)?.files ?? [];
     const versions = updates.filter((update) => update.name === name).map(({ to }) => to);
     return markers.flatMap((marker) => {
-      const isCertain = isUpdatedFor(marker.file, entry, {
-        root,
-        ecosystem,
-        files,
-        uses,
-        versions,
-        removeWhen: marker.removeWhen,
-      });
+      const isCertain = isUpdatedFor(marker, entry, { root, ecosystem, files, uses });
       const result = evaluateMarker(marker.removeWhen, versions);
       return result === "not yet"
         ? []
@@ -77,12 +68,10 @@ export function gatherUse({
     return {
       ...none,
       workarounds,
-      actions: actions
-        .filter(({ uses }) => uses.length > 0)
-        .map(({ name, uses }) => ({ name, files: uses.map(({ file }) => file) })),
+      actions: actions.filter(({ files }) => files.length > 0),
       limits: limitsOf(map, []),
       notes: actions
-        .filter(({ uses }) => uses.length === 0)
+        .filter(({ files }) => files.length === 0)
         .map(({ name }) =>
           unknown(name, "no workflow file that uses it was found in the checkout"),
         ),
@@ -106,77 +95,69 @@ export function gatherUse({
 }
 
 /**
- * Whether the diff shows that the old version is gone everywhere that this file can use it. Without
- * that evidence, a workaround can still be needed: another folder of the project can keep the old
- * version, and an indirect dependency can have several copies.
+ * Whether the package certainly meets the condition of a marker once the pull request is merged. The
+ * change is applied to the checkout, and what the project then uses decides. When that is not clear,
+ * the workaround can still be needed: another folder of the project can keep the old version, and an
+ * indirect dependency can have several copies.
  */
 function isUpdatedFor(
-  file: string,
+  { file, removeWhen }: { file: string; removeWhen: string | null },
   { name, declared }: Package,
   {
     root,
     ecosystem,
     files,
     uses,
-    versions,
-    removeWhen,
-  }: { root: string; ecosystem: string; versions: string[]; removeWhen: string | null } & {
+  }: { root: string; ecosystem: string } & {
     files: FileDiff[];
     /** The workflow files that use the package, when it is an action. */
-    uses: Uses[];
+    uses: string[];
   },
 ): boolean {
-  const changed = (path: string) => files.filter((entry) => entry.path === path);
-  const linesOf = (path: string, sign: string) =>
-    changed(path)
-      .flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines))
-      .filter((line) => line.startsWith(sign))
-      .map((line) => line.slice(1));
+  const merged = (path: string) => {
+    const hunks = files.filter((changed) => changed.path === path).flatMap((entry) => entry.hunks);
+    try {
+      return applyHunks(readFileSync(join(root, path), "utf8"), hunks);
+    } catch {
+      return undefined; // a folder with the name of the file
+    }
+  };
+  const isMet = (versions: (string | undefined)[]) =>
+    evaluateMarker(
+      removeWhen,
+      versions.map((version) => version ?? ""),
+    ) === "removable";
 
   if (ecosystem === "github-actions") {
-    const own = uses.filter((entry) => entry.file === file);
-    const all = own.length > 0 ? own : uses;
-    const usesIn = (path: string, sign: string) =>
-      linesOf(path, sign).flatMap((line) => readUses(line, name) ?? []);
-    // A line can also change without a new version, so the steps that replace the old ones count too.
-    const isGone = (use: Uses) =>
-      usesIn(use.file, "-").length === use.count &&
-      evaluateMarker(
-        removeWhen,
-        usesIn(use.file, "+").map((added) => versionInUse(added) ?? ""),
-      ) === "removable";
-    return all.length > 0 && all.every(isGone);
+    const own = uses.includes(file) ? [file] : uses;
+    const isMetIn = (path: string) => {
+      const steps = merged(path)
+        ?.split(/\r?\n/)
+        .flatMap((line) => readUses(line, name) ?? []);
+      return steps !== undefined && isMet(steps.map(versionInUse));
+    };
+    return own.length > 0 && own.every(isMetIn);
   }
   if (ecosystem !== "npm") {
     return false;
   }
 
-  const hasNewRange = ({ manifest, range }: Declaration) => {
-    const rangesIn = (sign: string) =>
-      linesOf(manifest, sign)
-        .flatMap((line) => [...line.matchAll(/"([^"\\]+)"\s*:\s*"([^"]*)"/g)])
-        .flatMap(([, key, value]) => (key === name && value !== undefined ? [value] : []));
-    const [before, after] = [rangesIn("-"), rangesIn("+")];
-    const countOf = (ranges: string[]) => ranges.filter((value) => value === range).length;
-    return (
-      countOf(before) > countOf(after) &&
-      after.some((value) => versions.includes(value.replace(/^[~^=]?v?/, "")))
-    );
+  const rangeOf = ({ manifest, section }: Declaration) => {
+    try {
+      const range: unknown = JSON.parse(merged(manifest) ?? "")[section]?.[name];
+      return typeof range === "string" ? range.replace(/^[~^=]?v?/, "") : undefined;
+    } catch {
+      return undefined; // the change does not fit, or it leaves no JSON
+    }
   };
-  // A pull request can also change only the lockfile. Equal ranges have the same version in it.
-  const hasNewLock = ({ manifest, range }: Declaration) => {
+  // A pull request can also change only the lockfile.
+  const lockedVersionOf = ({ manifest }: Declaration) => {
     const lockfile = lockfileOf(root, manifest);
-    const change = lockfileChanges(lockfile ? changed(lockfile) : []).find(
-      (entry) => entry.name === name,
-    );
-    return (
-      change !== undefined &&
-      change.removed.length > 0 &&
-      versions.some((version) => change.added.includes(version)) &&
-      declared.every(
-        (other) => other.range === range || lockfileOf(root, other.manifest) !== lockfile,
-      )
-    );
+    if (!lockfile?.endsWith("pnpm-lock.yaml")) {
+      return undefined;
+    }
+    const folder = posix.relative(posix.dirname(lockfile), posix.dirname(manifest)) || ".";
+    return importedVersion(merged(lockfile) ?? "", folder, name);
   };
   const manifests = [...new Set(declared.map(({ manifest }) => manifest))];
   const nearest = foldersOf(file)
@@ -187,7 +168,7 @@ function isUpdatedFor(
     (nearest ? [nearest] : manifests).every((path) =>
       declared
         .filter(({ manifest }) => manifest === path)
-        .some((entry) => hasNewRange(entry) || hasNewLock(entry)),
+        .some((entry) => isMet([rangeOf(entry)]) || isMet([lockedVersionOf(entry)])),
     )
   );
 }
@@ -253,11 +234,8 @@ function findActions(root: string, names: string[]) {
     });
   return names.map((name) => ({
     name,
-    uses: files
-      .map(({ file, lines }) => ({
-        file,
-        count: lines.filter((line) => readUses(line, name)).length,
-      }))
-      .filter(({ count }) => count > 0),
+    files: files
+      .filter(({ lines }) => lines.some((line) => readUses(line, name)))
+      .map(({ file }) => file),
   }));
 }
