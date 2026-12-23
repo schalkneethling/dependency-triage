@@ -244,9 +244,15 @@ export function splitNotes(markdown: string): { heading: string; text: string }[
 const isEndOf = (fence: string, line: string) =>
   line.length >= fence.length && line === fence[0]!.repeat(line.length);
 
+/**
+ * Reads the text between HTML tags. This does not make it safe: what is left can look like a tag
+ * again, as in code about HTML. Only text.ts makes text safe to show.
+ */
+const betweenTags = (html: string) => html.split(/<[^<>]*>/).join("");
+
 /** False for HTML tags alone, and for two lines that GitHub and Dependabot write themselves. */
 function saysSomething(text: string): boolean {
-  const words = text.replace(/<[^<>]*>/g, "").trim();
+  const words = betweenTags(text).trim();
   return (
     /[\p{L}\p{N}]/u.test(words) &&
     !/^\**Full Changelog\**:[^\n]*$/i.test(words) &&
@@ -411,7 +417,7 @@ function toMarkdown(html: string): string {
   );
   for (const [token, code, slash, tag] of tokens) {
     if (code !== undefined) {
-      const text = decode(code.replace(/<[^<>]*>/g, "")).trimEnd();
+      const text = decode(betweenTags(code)).trimEnd();
       const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
       const marks = "`".repeat(longest + 1);
       block();

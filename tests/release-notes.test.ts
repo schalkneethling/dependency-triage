@@ -9,6 +9,7 @@ import {
   splitNotes,
   toRelease,
 } from "../src/core/release-notes.ts";
+import { prose } from "../src/core/text.ts";
 import { recordedCase, recordedPull } from "./support/recorded.ts";
 
 const recordedReleases: { tag_name: string; name: string; body: string }[] = JSON.parse(
@@ -315,6 +316,14 @@ describe("the notes in the body of a pull request", () => {
       "b\n```\n+ x\n```",
       "c",
     ]);
+  });
+
+  test("code about HTML stays code, and is safe once it is shown", () => {
+    const html =
+      '<h2>v1.0.1</h2>\n<pre><code><span class="x">&lt;script&gt;</span>a()&lt;<b>/script&gt;</b></code></pre>';
+    const [item] = splitNotes(read(details(html)).releases[0]!.body);
+    expect(item!.text).toBe("```\n<script>a()</script>\n```");
+    expect(prose(item!.text)).toBe("`<script>a()</script>`");
   });
 
   test("a comment mark that is text hides nothing", () => {
