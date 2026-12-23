@@ -24,7 +24,8 @@ interface StoredComment {
 }
 
 /**
- * A fake GitHub API: a path that is not in `routes` answers 404. Every request is recorded. A route
+ * A fake GitHub API: a path that is not in `routes` answers 404, except the workflow runs of a
+ * commit, of which there are none unless a route gives them. Every request is recorded. A route
  * can be a function, which is called for each request. Comments that are written change what the
  * next request lists, unless a route such as "POST /issues/1/comments" gives another answer.
  */
@@ -96,6 +97,9 @@ function githubStub(routes: Record<string, unknown>) {
     const route = `${path.replace(`/repos/${REPO}`, "")}${isDiff ? " as a diff" : ""}`;
     if (method !== "GET") {
       return write(method, route, init!);
+    }
+    if (!Object.hasOwn(routes, route) && route.startsWith("/actions/runs?head_sha=")) {
+      return Response.json({ workflow_runs: [] });
     }
     if (!Object.hasOwn(routes, route)) {
       return new Response("", { status: 404 });

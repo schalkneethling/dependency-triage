@@ -50,7 +50,7 @@ jobs:
     permissions:
       contents: read # check out the default branch
       pull-requests: write # read the pull request, and write the comment
-      actions: read # read the logs of failed jobs
+      actions: read # see whether a workflow still runs, and read the logs of failed jobs
       checks: read
       statuses: read
       id-token: write # prove to Anthropic which workflow asks

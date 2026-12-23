@@ -1,3 +1,6 @@
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { checksDigest, toChecks } from "../src/core/checks.ts";
 import { recordedCase } from "./support/recorded.ts";
@@ -109,6 +112,19 @@ describe("a scheduled run", () => {
     expect(result.printed[1]).toMatch(/^Pull request #1: .*`checks-pending`/);
   });
 
+  test("waits for a workflow that is between two jobs", async () => {
+    const routes = {
+      ...list(pull(1)),
+      ...answers(pull(1)),
+      [`/actions/runs?head_sha=${shaOf(1)}&per_page=100`]: {
+        workflow_runs: [{ id: 8, status: "in_progress" }],
+      },
+    };
+    const result = await runAction({ ...schedule, routes });
+    expect(result.writes).toEqual([]);
+    expect(result.summary).toContain("`checks-pending`");
+  });
+
   test("goes on after a problem, and fails at the end", async () => {
     const routes = {
       ...list(pull(1), pull(2)),
@@ -172,6 +188,29 @@ describe("a scheduled run", () => {
     const config = JSON.stringify({ requiredChecks: ["late"] });
     const { variablesRead } = await runAction({ ...schedule, routes, config });
     expect([...variablesRead].filter((name) => /SUBQ|ANTHROPIC|ID_TOKEN/.test(name))).toEqual([]);
+  });
+
+  test("writes the job summary for each pull request before it starts the next", async () => {
+    let atSecond = "";
+    const file = join(tmpdir(), `dependency-triage-summary-${process.pid}`);
+    writeFileSync(file, "");
+    const routes = {
+      ...list(pull(1), pull(2)),
+      ...answers(pull(1)),
+      ...answers(pull(2)),
+      "POST /issues/1/comments": new Reply({ status: 403 }),
+      "/pulls/2": () => {
+        atSecond ||= readFileSync(file, "utf8");
+        return pull(2);
+      },
+    };
+    const env = { GITHUB_STEP_SUMMARY: file };
+    await runAction({ ...schedule, routes, env });
+    const all = readFileSync(file, "utf8");
+    rmSync(file);
+    expect(atSecond).toContain("Merge readiness: ready");
+    expect(all.startsWith(atSecond)).toBe(true);
+    expect(all.match(/### Pull request/g)).toHaveLength(2);
   });
 
   test("ends quietly without a pull request, and fails when the list cannot be read", async () => {

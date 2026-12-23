@@ -24,13 +24,22 @@ export type Trigger =
   // `strict` means the event must be for the head commit of an open pull request. GitHub sends
   // check_run and status events for every commit, so any other commit is not this Action's
   // business. A workflow_run names its pull request, so an older commit there is a stale event.
-  // `isStart` means the checks have only started, so there is nothing to review yet.
-  | { kind: "commit"; sha: string; numbers: number[]; strict: boolean; isStart: boolean };
+  // `isStart` means the checks have only started, so there is nothing to review yet. `finished` is
+  // the workflow run that ended.
+  | {
+      kind: "commit";
+      sha: string;
+      numbers: number[];
+      strict: boolean;
+      isStart: boolean;
+      finished?: number;
+    };
 
 interface EventPayload {
   action: string;
   repository: { id: number };
   workflow_run: {
+    id: number;
     head_sha: string;
     pull_requests: { number: number; base: { repo: { id: number } } }[];
   };
@@ -66,6 +75,7 @@ export function readTrigger(event: string, payload: EventPayload, pullRequestInp
           .map((pull) => pull.number),
         strict: false,
         isStart,
+        finished: payload.workflow_run.id,
       } satisfies Trigger;
     case "check_run":
       return {
@@ -132,6 +142,17 @@ function isFromDependabot({ repository }: GitHub, { user, head, base }: PullRequ
     user.type === "Bot" &&
     head.repo?.full_name === base.repo.full_name
   );
+}
+
+/**
+ * True when GitHub Actions still works on the commit. The checks alone do not show that: GitHub
+ * creates the check of a job only when the jobs that it `needs` have finished, and a run that just
+ * started has no check yet. `finished` is a run that is known to have ended, because the list can
+ * still show its state from a moment ago.
+ */
+export async function isStillRunning(github: GitHub, sha: string, finished?: number) {
+  const runs = await github.workflowRuns(sha);
+  return runs.some((run) => run.status !== "completed" && run.id !== finished);
 }
 
 /** Reads every check on the head commit, or null when the list cannot be read. */

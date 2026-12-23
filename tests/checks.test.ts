@@ -113,6 +113,7 @@ describe("superseded workflow runs", () => {
     workflow_id,
     event,
     check_suite_id: id * 10,
+    status: "completed",
   });
 
   test("a cancelled check is dropped when its workflow ran again on the same commit", () => {

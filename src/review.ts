@@ -7,6 +7,7 @@ import { codeSpan } from "./core/text.ts";
 import { gatherFacts, gatherLogs } from "./facts.ts";
 import {
   findPullRequest,
+  isStillRunning,
   openPullRequests,
   readChecks,
   readTrigger,
@@ -32,7 +33,7 @@ export async function review({
   fetch: typeof globalThis.fetch;
 }): Promise<number> {
   const outputs = { readiness: "", reviewed: "false", "skipped-reason": "" };
-  const summary = ["## Dependency triage"];
+  let summary = ["## Dependency triage"];
   let exitCode = 0;
   let status = "";
 
@@ -45,6 +46,16 @@ export async function review({
     exitCode = 1;
     logError(`${label}: ${message}`);
     summary.push(`${label}: ${codeSpan(message)}`);
+  };
+  const flushSummary = () => {
+    try {
+      writeSummary(env, `${summary.join("\n\n")}\n`);
+      summary = [];
+      return true;
+    } catch (error) {
+      fail("The job summary could not be written", messageOf(error));
+      return false;
+    }
   };
   /** Reads the configuration from the checkout, which is the default branch. */
   const readCheckout = () => {
@@ -97,7 +108,8 @@ export async function review({
     }
 
     const isManual = trigger.kind === "manual";
-    const result = await reviewPull(github, found.pull, { ...readCheckout(), isManual });
+    const finished = trigger.kind === "commit" ? trigger.finished : undefined;
+    const result = await reviewPull(github, found.pull, { ...readCheckout(), isManual, finished });
     if ("skip" in result) {
       return stop(result.skip);
     }
@@ -113,7 +125,6 @@ export async function review({
     const pulls = await openPullRequests(github);
     const text = `Open pull requests by Dependabot: ${pulls.length}.`;
     summary.push(text);
-    // Logged at once, because the job summary is lost when the job reaches its time limit.
     log(text);
     const checkout = readCheckout();
     for (const { number } of pulls) {
@@ -139,6 +150,8 @@ export async function review({
       } catch (error) {
         fail(`Pull request #${number} could not be reviewed`, messageOf(error));
       }
+      // Written after each one, because a job that reaches its time limit loses what is not.
+      flushSummary();
     }
   };
 
@@ -164,7 +177,12 @@ export async function review({
   const reviewPull = async (
     github: GitHub,
     pull: PullRequest,
-    { config, root, isManual }: { config: typeof defaultConfig; root: string; isManual: boolean },
+    {
+      config,
+      root,
+      isManual,
+      finished,
+    }: { config: typeof defaultConfig; root: string; isManual: boolean; finished?: number },
   ): Promise<{ skip: SkipReason } | { readiness: string; report: string; problem: string }> => {
     const { number, head } = pull;
     const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
@@ -183,6 +201,10 @@ export async function review({
     if (isAlreadyReviewed(listed, key)) {
       await cleanUp(github, listed);
       return { skip: "already-reviewed" };
+    }
+
+    if (!isManual && (await isStillRunning(github, head.sha, finished))) {
+      return { skip: "checks-pending" };
     }
 
     // The gate has passed. Code that reads a key or requests a token belongs below this line.
@@ -244,15 +266,10 @@ export async function review({
   } catch (error) {
     fail("The run failed", messageOf(error));
   }
-  try {
-    writeSummary(env, summary.join("\n\n"));
-    // The report quotes other people's text, so it is never printed to stdout, where the runner
-    // looks for commands.
-    if (status) {
-      log(status);
-    }
-  } catch (error) {
-    fail("The job summary could not be written", messageOf(error));
+  // The report quotes other people's text, so it is never printed to stdout, where the runner looks
+  // for commands.
+  if (flushSummary() && status) {
+    log(status);
   }
   setOutputs(env, outputs);
   return exitCode;
@@ -263,7 +280,7 @@ const skipText: Record<SkipReason, string> = {
   "not-reviewable": "no Dependabot pull request from this repository matches the event",
   "not-open": "the pull request is closed",
   "stale-event": "the pull request has a newer commit than the one that this run is for",
-  "checks-pending": "at least one check has not finished",
+  "checks-pending": "at least one check or workflow run has not finished",
   "head-moved": "a new commit arrived while the review ran, and it starts its own review",
   "checks-changed":
     "a check got another result while the review ran, and that result starts its own review",

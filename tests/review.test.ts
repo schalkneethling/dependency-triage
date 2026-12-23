@@ -38,7 +38,7 @@ function routes({ pull, checkRuns, statuses, comments, commits, diff, extra }: O
 const repository = { id: 1 };
 const workflowRun = (head_sha: string, pull_requests: unknown[] = [pullEntry(1457)]) => ({
   event: "workflow_run",
-  payload: { action: "completed", repository, workflow_run: { head_sha, pull_requests } },
+  payload: { action: "completed", repository, workflow_run: { id: 7, head_sha, pull_requests } },
 });
 const pullEntry = (number: number, repoId = 1) => ({ number, base: { repo: { id: repoId } } });
 const checkRunEvent = (head_sha: string) => ({
@@ -318,6 +318,7 @@ describe("whether every check has finished", () => {
       workflow_id: 5,
       event: "pull_request",
       check_suite_id: id * 10,
+      status: "completed",
     }));
 
     test.each([
@@ -333,7 +334,7 @@ describe("whether every check has finished", () => {
       ["cannot be explained", new Reply({ status: 403 }), "not ready"],
     ])("that %s", async (_case, runs, value) => {
       const result = await runAction({
-        ...workflowRun(SHA),
+        ...manual,
         routes: routes({
           checkRuns,
           statuses: { statuses: [] },
@@ -341,6 +342,43 @@ describe("whether every check has finished", () => {
         }),
       });
       expect(result.outputs.readiness).toBe(value);
+    });
+  });
+
+  describe("a workflow run that has no unfinished check", () => {
+    const runs = (...list: object[]) => ({
+      extra: { [`/actions/runs?head_sha=${SHA}&per_page=100`]: { workflow_runs: list } },
+    });
+    // Between two jobs, or right after its start.
+    const working = { id: 8, status: "in_progress" };
+
+    test.each([
+      ["workflow_run", workflowRun(SHA)],
+      ["check_run", checkRunEvent(SHA)],
+    ])("is waited for on %s", async (_event, trigger) => {
+      const result = await runAction({ ...trigger, routes: routes(runs(working)) });
+      expect(result.outputs).toEqual(skipped("checks-pending"));
+      expect(result.writes).toEqual([]);
+    });
+
+    test("does not count when it is the run that just ended", async () => {
+      const ended = { id: 7, status: "in_progress" }; // the list is a moment behind the event
+      const other = { id: 8, status: "completed" };
+      const trigger = workflowRun(SHA);
+      const result = await runAction({ ...trigger, routes: routes(runs(ended, other)) });
+      expect(result.outputs.reviewed).toBe("true");
+    });
+
+    test("does not stop a manual run", async () => {
+      const result = await runAction({ ...manual, routes: routes(runs(working)) });
+      expect(result.outputs.reviewed).toBe("true");
+    });
+
+    test("fails the run when the list cannot be read", async () => {
+      const extra = { [`/actions/runs?head_sha=${SHA}&per_page=100`]: new Reply({ status: 403 }) };
+      const result = await runAction({ ...workflowRun(SHA), routes: routes({ extra }) });
+      expect(result.exitCode).toBe(1);
+      expect(result.outputs.reviewed).toBe("false");
     });
   });
 

@@ -109,7 +109,7 @@ The job has these permissions, and needs no others:
 | ---------------------- | --------------------------------------------------------------------- |
 | `contents: read`       | Check out the default branch                                          |
 | `pull-requests: write` | Read the pull request, and write the comment                          |
-| `actions: read`        | Read the logs of failed jobs                                          |
+| `actions: read`        | See whether a workflow still runs, and read the logs of failed jobs   |
 | `checks: read`         | Read the results of checks                                            |
 | `statuses: read`       | Read the results that other services report as commit statuses        |
 | `id-token: write`      | Ask GitHub for the signed token. It gives no access to the repository |
@@ -134,7 +134,7 @@ Open the **Actions** tab, select **Dependency triage**, and run the workflow wit
 
 ## What starts a review
 
-The Action reviews a pull request once every check on its newest commit has finished. Each event only makes it look, and the Action itself reads the checks and decides.
+The Action reviews a pull request once every check and every workflow run on its newest commit has finished. Each event only makes it look, and the Action itself reads the checks and the runs and decides.
 
 | Case                                                      | What happens                                                                                                                                                                             |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -147,7 +147,7 @@ The Action reviews a pull request once every check on its newest commit has fini
 | Nothing changed since the last review                     | Nothing is written.                                                                                                                                                                      |
 | A person opened the pull request, or it comes from a fork | Nothing is reviewed.                                                                                                                                                                     |
 
-A check that does not exist yet cannot be waited for. When a check starts late, name it in [`requiredChecks`](#configuration).
+A check from outside GitHub Actions cannot be waited for before it exists. When one starts late, name it in [`requiredChecks`](#configuration).
 
 GitHub can delay or drop scheduled runs, and it turns them off in a public repository after 60 days without activity ([schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)). The manual run always works.
 
@@ -179,10 +179,10 @@ The Action reads an optional JSON file, `.github/dependency-triage.json`, from t
 }
 ```
 
-| Key               | Default | Meaning                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `requiredChecks`  | `[]`    | Names of checks that must have reported before a review runs. Use it for a check that starts late, because the Action cannot wait for a check that does not exist yet. A job that waits for another job through `needs` is such a check: GitHub creates it only when the other job has finished. A name that never reports stops every review that an event starts. |
-| `maxModelReviews` | `5`     | How many reviews of one pull request may use a model. It has no effect until [#12](https://github.com/schalkneethling/dependency-triage/issues/12) adds the first model.                                                                                                                                                                                            |
+| Key               | Default | Meaning                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requiredChecks`  | `[]`    | Names of checks that must have reported before a review runs. Use it for a check from outside GitHub Actions that starts late, because the Action cannot wait for a check that does not exist yet. It does wait for every workflow run on the commit, so a job that waits for another job through `needs` is no such check. A name that never reports stops every review that an event starts. |
+| `maxModelReviews` | `5`     | How many reviews of one pull request may use a model. It has no effect until [#12](https://github.com/schalkneethling/dependency-triage/issues/12) adds the first model.                                                                                                                                                                                                                       |
 
 When a key has the wrong type, the Action uses the default for that key, shows a configuration error in the job summary, and fails the run, whether or not it reviews the pull request. An unknown key or a missing file is only a warning in the job summary.
 

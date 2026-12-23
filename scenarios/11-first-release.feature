@@ -38,6 +38,20 @@ Feature: Set the Action up from the README alone, and review also when no event 
     When a schedule event arrives
     Then nothing is written for it
 
+  # tests/review.test.ts and tests/sweep.test.ts
+  @test
+  Scenario Outline: A workflow that is between two jobs is waited for
+    Given every check in the list has passed
+    And a workflow run on the head commit has not finished
+    When <event> arrives
+    Then nothing is written
+
+    Examples:
+      | event                                             |
+      | a schedule event                                  |
+      | a workflow_run event for another workflow         |
+      | a check_run event for a check of another app      |
+
   @test
   Scenario: The sweep reviews the newest commit
     Given a Dependabot pull request that got a new commit after the sweep listed it
