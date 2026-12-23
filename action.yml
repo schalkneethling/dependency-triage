@@ -15,11 +15,14 @@ inputs:
     required: false
 outputs:
   readiness:
-    description: "ready, not ready, or unknown. Empty when no review ran."
+    description: "ready, not ready, or unknown. Empty when no review ran, and on a schedule, which can review several pull requests."
   reviewed:
-    description: "true when a review ran, and false when it did not."
+    description: "true when at least one review ran, and false when none did."
   skipped-reason:
-    description: "Why no review ran: unsupported-event, not-reviewable, not-open, stale-event, checks-pending, head-moved, checks-changed, or already-reviewed. Empty when a review ran, or when the run failed before it could decide."
+    description: "Why no review ran: unsupported-event, not-reviewable, not-open, stale-event, checks-pending, head-moved, checks-changed, or already-reviewed. Empty when a review ran, when the run failed before it could decide, and on a schedule."
+branding:
+  icon: "git-pull-request"
+  color: "blue"
 runs:
   using: "node24"
   main: "dist/index.js"

@@ -19,16 +19,27 @@ export type SkipReason =
 
 export type Trigger =
   | { kind: "manual"; number: number }
+  // A schedule looks at every open pull request, for the ones whose last event never came.
+  | { kind: "sweep" }
   // `strict` means the event must be for the head commit of an open pull request. GitHub sends
   // check_run and status events for every commit, so any other commit is not this Action's
   // business. A workflow_run names its pull request, so an older commit there is a stale event.
-  // `isStart` means the checks have only started, so there is nothing to review yet.
-  | { kind: "commit"; sha: string; numbers: number[]; strict: boolean; isStart: boolean };
+  // `isStart` means the checks have only started, so there is nothing to review yet. `finished` is
+  // the workflow run that ended.
+  | {
+      kind: "commit";
+      sha: string;
+      numbers: number[];
+      strict: boolean;
+      isStart: boolean;
+      finished?: number;
+    };
 
 interface EventPayload {
   action: string;
   repository: { id: number };
   workflow_run: {
+    id: number;
     head_sha: string;
     pull_requests: { number: number; base: { repo: { id: number } } }[];
   };
@@ -51,6 +62,8 @@ export function readTrigger(event: string, payload: EventPayload, pullRequestInp
         throw new Error("A manual run needs the pull-request input: a pull request number.");
       }
       return { kind: "manual", number: Number(pullRequestInput) } satisfies Trigger;
+    case "schedule":
+      return { kind: "sweep" } satisfies Trigger;
     case "workflow_run":
       return {
         kind: "commit",
@@ -62,6 +75,7 @@ export function readTrigger(event: string, payload: EventPayload, pullRequestInp
           .map((pull) => pull.number),
         strict: false,
         isStart,
+        finished: payload.workflow_run.id,
       } satisfies Trigger;
     case "check_run":
       return {
@@ -87,7 +101,7 @@ export function readTrigger(event: string, payload: EventPayload, pullRequestInp
 /** Finds the pull request and says why it is not reviewed, before any check or key is read. */
 export async function findPullRequest(
   github: GitHub,
-  trigger: Trigger,
+  trigger: Exclude<Trigger, { kind: "sweep" }>,
 ): Promise<{ skip: SkipReason } | { pull: PullRequest }> {
   let candidates: PullRequest[];
   if (trigger.kind === "manual") {
@@ -103,9 +117,7 @@ export async function findPullRequest(
     candidates = candidates.filter((pull) => pull.state === "open" && isCurrent(pull));
   }
 
-  const fromDependabot = candidates.filter(
-    (pull) => pull.base.repo.full_name === github.repository && isFromDependabot(pull),
-  );
+  const fromDependabot = candidates.filter((pull) => isFromDependabot(github, pull));
   const pull = fromDependabot.find(isCurrent) ?? fromDependabot[0];
   if (!pull) {
     return { skip: "not-reviewable" };
@@ -116,13 +128,31 @@ export async function findPullRequest(
   return isCurrent(pull) ? { pull } : { skip: "stale-event" };
 }
 
-/** True when Dependabot itself opened the pull request, from a branch of the same repository. */
-function isFromDependabot({ user, head, base }: PullRequest): boolean {
+/** Lists the open pull requests that Dependabot opened, before any check or key is read. */
+export async function openPullRequests(github: GitHub): Promise<PullRequest[]> {
+  const pulls = await github.openPullRequests();
+  return pulls.filter((pull) => isFromDependabot(github, pull));
+}
+
+/** True when Dependabot itself opened the pull request, from a branch of this repository. */
+function isFromDependabot({ repository }: GitHub, { user, head, base }: PullRequest): boolean {
   return (
+    base.repo.full_name === repository &&
     user?.login === "dependabot[bot]" &&
     user.type === "Bot" &&
     head.repo?.full_name === base.repo.full_name
   );
+}
+
+/**
+ * True when GitHub Actions still works on the commit. The checks alone do not show that: GitHub
+ * creates the check of a job only when the jobs that it `needs` have finished, and a run that just
+ * started has no check yet. `finished` is a run that is known to have ended, because the list can
+ * still show its state from a moment ago.
+ */
+export async function isStillRunning(github: GitHub, sha: string, finished?: number) {
+  const runs = await github.workflowRuns(sha);
+  return runs.some((run) => run.status !== "completed" && run.id !== finished);
 }
 
 /** Reads every check on the head commit, or null when the list cannot be read. */

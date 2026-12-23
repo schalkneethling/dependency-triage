@@ -26,6 +26,7 @@
     "repo:controls:apply": "node scripts/repository-controls.mjs --apply"
   },
   "devDependencies": {
+    "@actions/expressions": "^0.3.62",
     "@stryker-mutator/core": "^10.2.0",
     "@stryker-mutator/vitest-runner": "^10.2.0",
     "@types/node": "^26.6.5",
@@ -33,7 +34,8 @@
     "knip": "^6.57.0",
     "typescript": "^7.0.2",
     "varlock": "^1.26.0",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "yaml": "^2.9.1"
   },
   "devEngines": {
     "packageManager": {

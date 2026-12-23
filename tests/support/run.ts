@@ -24,20 +24,24 @@ interface StoredComment {
 }
 
 /**
- * A fake GitHub API: a path that is not in `routes` answers 404. Every request is recorded. A route
+ * A fake GitHub API: a path that is not in `routes` answers 404, except the workflow runs of a
+ * commit, of which there are none unless a route gives them. Every request is recorded. A route
  * can be a function, which is called for each request. Comments that are written change what the
  * next request lists, unless a route such as "POST /issues/1/comments" gives another answer.
  */
 function githubStub(routes: Record<string, unknown>) {
   const requests: string[] = [];
   const writes: { request: string; body: string }[] = [];
-  const posted: StoredComment[] = [];
+  const posted: (StoredComment & { list: string })[] = [];
   const updated = new Map<number, string>();
   const deleted = new Set<number>();
   const known = new Set<number>();
   /** A page of comments, by ascending ID as GitHub sends it. Posted ones are on the last page only, so no list repeats a comment. */
-  const current = (listed: StoredComment[], isLast: boolean) => {
-    const page = [...listed, ...(isLast ? posted : [])].filter(({ id }) => !deleted.has(id));
+  const current = (listed: StoredComment[], list: string, isLast: boolean) => {
+    const added = posted.filter((comment) => isLast && comment.list === list);
+    const page = [...listed, ...added.map(({ list: _list, ...comment }) => comment)].filter(
+      ({ id }) => !deleted.has(id),
+    );
     page.sort((a, b) => a.id - b.id).forEach(({ id }) => known.add(id));
     return page.map((comment) => ({ ...comment, body: updated.get(comment.id) ?? comment.body }));
   };
@@ -59,7 +63,12 @@ function githubStub(routes: Record<string, unknown>) {
     }
     if (method === "POST") {
       const newId = 9000 + posted.length;
-      posted.push({ id: newId, body, user: { login: "github-actions[bot]", type: "Bot" } });
+      posted.push({
+        list: route,
+        id: newId,
+        body,
+        user: { login: "github-actions[bot]", type: "Bot" },
+      });
       known.add(newId);
       return Response.json({ id: newId }, { status: 201 });
     }
@@ -89,6 +98,9 @@ function githubStub(routes: Record<string, unknown>) {
     if (method !== "GET") {
       return write(method, route, init!);
     }
+    if (!Object.hasOwn(routes, route) && route.startsWith("/actions/runs?head_sha=")) {
+      return Response.json({ workflow_runs: [] });
+    }
     if (!Object.hasOwn(routes, route)) {
       return new Response("", { status: 404 });
     }
@@ -100,7 +112,11 @@ function githubStub(routes: Record<string, unknown>) {
     const { status, raw, link, headers } = answer;
     const isList = /\/issues\/\d+\/comments\?/.test(route) && Array.isArray(answer.body);
     const body = isList
-      ? current(answer.body as StoredComment[], !link?.includes('rel="next"'))
+      ? current(
+          answer.body as StoredComment[],
+          route.replace(/\?.*/, ""),
+          !link?.includes('rel="next"'),
+        )
       : answer.body;
     return new Response(raw ?? JSON.stringify(body ?? null), {
       status: status ?? 200,

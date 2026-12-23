@@ -1,0 +1,72 @@
+# Copy this file to .github/workflows/dependency-triage.yml on your default branch. Keep the name,
+# because the Anthropic federation rule trusts only the workflow file with this path.
+name: Dependency triage
+
+on:
+  # The gate of the Action makes this trigger safe: it reviews only pull requests that Dependabot
+  # opened from this repository, and this workflow never checks out or runs code of a pull request.
+  workflow_run: # zizmor: ignore[dangerous-triggers] the gate described above
+    # Name every workflow that runs on pull requests. The schedule covers one that you forget.
+    # "requested" marks the comment as outdated after a push.
+    workflows: ["Pull request", "CodeQL", "PR triage"]
+    types: [requested, completed]
+  # Checks and statuses from outside GitHub Actions.
+  check_run:
+    types: [completed]
+  status:
+  # Reviews pull requests for which no event arrived after the last check.
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      pull-request:
+        description: "The number of the Dependabot pull request to review now"
+        required: true
+
+permissions: {}
+
+jobs:
+  review:
+    name: Review the update
+    # Stops other events before a runner starts. It is not the gate: a branch in a fork can have the
+    # same name, so the Action checks who opened the pull request and from where.
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+      startsWith(github.event.workflow_run.event, 'pull_request') &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')) ||
+      (github.event_name == 'check_run' &&
+      startsWith(github.event.check_run.check_suite.head_branch, 'dependabot/')) ||
+      (github.event_name == 'status' && github.event.state != 'pending' &&
+      contains(toJSON(github.event.branches.*.name), '"dependabot/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One run at a time, because a scheduled run can work on any pull request. Without queue: max,
+    # GitHub cancels a waiting run when a newer one arrives. actionlint 1.7.12 does not know the key.
+    concurrency:
+      group: dependency-triage
+      queue: max
+    permissions:
+      contents: read # check out the default branch
+      pull-requests: write # read the pull request, and write the comment
+      actions: read # see whether a workflow still runs, and read the logs of failed jobs
+      checks: read
+      statuses: read
+      id-token: write # prove to Anthropic which workflow asks
+    steps:
+      # The default branch, never the pull request, so that a pull request cannot change its review.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      # Not released yet: replace the zeros with the commit SHA of the release.
+      - uses: schalkneethling/dependency-triage@0000000000000000000000000000000000000000 # v0.1.0
+        with:
+          pull-request: ${{ inputs.pull-request }}
+          subq-api-key: ${{ secrets.SUBQ_API_KEY }}
+          # These IDs are not secret, and they work only for this workflow file in this repository.
+          anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}

@@ -31,6 +31,7 @@ export interface WorkflowRun {
   workflow_id: number;
   event: string;
   check_suite_id: number;
+  status: string | null;
 }
 
 /** The fields read from an entry of `statuses[]` in the REST API. */

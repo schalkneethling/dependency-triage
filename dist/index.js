@@ -3433,12 +3433,14 @@ function readTrigger(event, payload, pullRequestInput) {
 				kind: "manual",
 				number: Number(pullRequestInput)
 			};
+		case "schedule": return { kind: "sweep" };
 		case "workflow_run": return {
 			kind: "commit",
 			sha: payload.workflow_run.head_sha,
 			numbers: payload.workflow_run.pull_requests.filter((pull) => pull.base.repo.id === payload.repository.id).map((pull) => pull.number),
 			strict: false,
-			isStart
+			isStart,
+			finished: payload.workflow_run.id
 		};
 		case "check_run": return {
 			kind: "commit",
@@ -3465,15 +3467,28 @@ async function findPullRequest(github, trigger) {
 	else candidates = await github.pullRequestsForCommit(trigger.sha);
 	const isCurrent = (pull) => trigger.kind === "manual" || pull.head.sha === trigger.sha;
 	if (trigger.kind === "commit" && trigger.strict) candidates = candidates.filter((pull) => pull.state === "open" && isCurrent(pull));
-	const fromDependabot = candidates.filter((pull) => pull.base.repo.full_name === github.repository && isFromDependabot(pull));
+	const fromDependabot = candidates.filter((pull) => isFromDependabot(github, pull));
 	const pull = fromDependabot.find(isCurrent) ?? fromDependabot[0];
 	if (!pull) return { skip: "not-reviewable" };
 	if (pull.state !== "open") return { skip: "not-open" };
 	return isCurrent(pull) ? { pull } : { skip: "stale-event" };
 }
-/** True when Dependabot itself opened the pull request, from a branch of the same repository. */
-function isFromDependabot({ user, head, base }) {
-	return user?.login === "dependabot[bot]" && user.type === "Bot" && head.repo?.full_name === base.repo.full_name;
+/** Lists the open pull requests that Dependabot opened, before any check or key is read. */
+async function openPullRequests(github) {
+	return (await github.openPullRequests()).filter((pull) => isFromDependabot(github, pull));
+}
+/** True when Dependabot itself opened the pull request, from a branch of this repository. */
+function isFromDependabot({ repository }, { user, head, base }) {
+	return base.repo.full_name === repository && user?.login === "dependabot[bot]" && user.type === "Bot" && head.repo?.full_name === base.repo.full_name;
+}
+/**
+* True when GitHub Actions still works on the commit. The checks alone do not show that: GitHub
+* creates the check of a job only when the jobs that it `needs` have finished, and a run that just
+* started has no check yet. `finished` is a run that is known to have ended, because the list can
+* still show its state from a moment ago.
+*/
+async function isStillRunning(github, sha, finished) {
+	return (await github.workflowRuns(sha)).some((run) => run.status !== "completed" && run.id !== finished);
 }
 /** Reads every check on the head commit, or null when the list cannot be read. */
 async function readChecks(github, sha, requiredChecks) {
@@ -3550,6 +3565,7 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 				throw error;
 			}
 		},
+		openPullRequests: () => getAll("/pulls?state=open", (page) => page),
 		pullRequestsForCommit: (sha) => getAll(`/commits/${sha}/pulls`, (page) => page),
 		checkRuns: (sha) => getAll(`/commits/${sha}/check-runs`, (page) => page.check_runs),
 		workflowRuns: (sha) => getAll(`/actions/runs?head_sha=${sha}`, (page) => page.workflow_runs),
@@ -3710,64 +3726,140 @@ async function review({ env, fetch }) {
 		reviewed: "false",
 		"skipped-reason": ""
 	};
-	const summary = ["## Dependency triage"];
+	let summary = ["## Dependency triage"];
 	let exitCode = 0;
 	let status = "";
 	const skip = (reason) => {
-		outputs["skipped-reason"] = reason;
 		const text = `Not reviewed: ${skipText[reason]} (\`${reason}\`).`;
 		summary.push(text);
-		status = text;
+		return text;
 	};
 	const fail = (label, message) => {
 		exitCode = 1;
 		logError(`${label}: ${message}`);
 		summary.push(`${label}: ${codeSpan(message)}`);
 	};
+	const flushSummary = () => {
+		try {
+			writeSummary(env, `${summary.join("\n\n")}\n`);
+			summary = [];
+			return true;
+		} catch (error) {
+			fail("The job summary could not be written", messageOf(error));
+			return false;
+		}
+	};
+	/** Reads the configuration from the checkout, which is the default branch. */
+	const readCheckout = () => {
+		const root = resolve(env.GITHUB_WORKSPACE ?? "");
+		const { config, errors, warnings } = loadConfig(resolve(root, getInput(env, "config-path")));
+		for (const error of errors) fail("Configuration error", error);
+		for (const warning of warnings) summary.push(`Configuration warning: ${codeSpan(warning)}`);
+		return {
+			config,
+			root
+		};
+	};
 	const run = async () => {
 		const trigger = readTrigger(env.GITHUB_EVENT_NAME ?? "", JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? "", "utf8")), getInput(env, "pull-request"));
-		if (!trigger) return skip("unsupported-event");
+		const stop = (reason) => {
+			outputs["skipped-reason"] = reason;
+			status = skip(reason);
+		};
+		if (!trigger) return stop("unsupported-event");
 		const github = createGitHub({
 			apiUrl: env.GITHUB_API_URL ?? "https://api.github.com",
 			repository: env.GITHUB_REPOSITORY ?? "",
 			token: getInput(env, "github-token"),
 			fetch
 		});
+		if (trigger.kind === "sweep") return sweep(github);
 		const found = await findPullRequest(github, trigger);
-		if ("skip" in found) return skip(found.skip);
-		const { pull } = found;
-		const { number, head } = pull;
+		if ("skip" in found) return stop(found.skip);
+		const { number, head } = found.pull;
 		summary.push(`Pull request #${number} at commit \`${head.sha.slice(0, 7)}\`.`);
 		if (trigger.kind === "commit" && trigger.isStart) {
 			if (await markOutdated(github, number, head.sha)) summary.push("The comment is marked as outdated.");
-			return skip("checks-pending");
+			return stop("checks-pending");
 		}
-		const root = resolve(env.GITHUB_WORKSPACE ?? "");
-		const { config, errors, warnings } = loadConfig(resolve(root, getInput(env, "config-path")));
-		for (const error of errors) fail("Configuration error", error);
-		for (const warning of warnings) summary.push(`Configuration warning: ${codeSpan(warning)}`);
+		const isManual = trigger.kind === "manual";
+		const finished = trigger.kind === "commit" ? trigger.finished : void 0;
+		const result = await reviewPull(github, found.pull, {
+			...readCheckout(),
+			isManual,
+			finished
+		});
+		if ("skip" in result) return stop(result.skip);
+		outputs.readiness = result.readiness;
+		summary.push(result.report);
+		if (await finish(github, number, result)) status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.readiness}. The report is in the pull request's comment and in the job summary.`;
+	};
+	/** Reviews every open pull request of Dependabot. A problem with one does not stop the others. */
+	const sweep = async (github) => {
+		const pulls = await openPullRequests(github);
+		const text = `Open pull requests by Dependabot: ${pulls.length}.`;
+		summary.push(text);
+		log(text);
+		const checkout = readCheckout();
+		for (const { number } of pulls) {
+			summary.push(`### Pull request #${number}`);
+			try {
+				const found = await findPullRequest(github, {
+					kind: "manual",
+					number
+				});
+				const result = "skip" in found ? found : await reviewPull(github, found.pull, {
+					...checkout,
+					isManual: false
+				});
+				if ("skip" in result) {
+					log(`Pull request #${number}: ${skip(result.skip)}`);
+					continue;
+				}
+				summary.push(result.problem ? result.report : "The report is in the pull request's comment.");
+				if (await finish(github, number, result)) log(`Reviewed pull request #${number}: ${result.readiness}.`);
+			} catch (error) {
+				fail(`Pull request #${number} could not be reviewed`, messageOf(error));
+			}
+			flushSummary();
+		}
+	};
+	/** Reports a comment that could not be written, or deletes the older ones. */
+	const finish = async (github, number, { problem }) => {
+		outputs.reviewed = "true";
+		if (problem) {
+			fail("The comment could not be written", problem);
+			return false;
+		}
+		await cleanUp(github, github.comments(number));
+		return true;
+	};
+	const cleanUp = async (github, comments) => {
+		try {
+			await deleteOlderReports(github, await comments);
+		} catch (error) {
+			fail("An older comment could not be deleted", messageOf(error));
+		}
+	};
+	/** Reviews one pull request that passed the gate, unless its state says that there is no need. */
+	const reviewPull = async (github, pull, { config, root, isManual, finished }) => {
+		const { number, head } = pull;
 		const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
 		if (checks === null) {
-			if (trigger.kind !== "manual") throw new Error(`the checks could not be read: ${messageOf(error)}`);
+			if (!isManual) throw new Error(`the checks could not be read: ${messageOf(error)}`);
 			summary.push(`The checks could not be read: ${codeSpan(messageOf(error))}`);
 		}
-		if (trigger.kind !== "manual" && checks?.some((check) => check.bucket === "pending")) return skip("checks-pending");
-		const cleanUp = async (comments) => {
-			try {
-				await deleteOlderReports(github, await comments);
-			} catch (error) {
-				fail("An older comment could not be deleted", messageOf(error));
-			}
-		};
+		if (!isManual && checks?.some((check) => check.bucket === "pending")) return { skip: "checks-pending" };
 		const key = {
 			headSha: head.sha,
 			checksDigest: checksDigest(checks)
 		};
 		const listed = await github.comments(number);
 		if (isAlreadyReviewed(listed, key)) {
-			await cleanUp(listed);
-			return skip("already-reviewed");
+			await cleanUp(github, listed);
+			return { skip: "already-reviewed" };
 		}
+		if (!isManual && await isStillRunning(github, head.sha, finished)) return { skip: "checks-pending" };
 		const [facts, logs] = await Promise.all([gatherFacts(github, pull, root), gatherLogs(github, checks ?? [])]);
 		const result = readiness(checks);
 		const report = renderComment({
@@ -3799,27 +3891,21 @@ async function review({ env, fetch }) {
 			problem = messageOf(error);
 		}
 		if (reason) {
-			if (reason === "already-reviewed") await cleanUp(github.comments(number));
-			return skip(reason);
+			if (reason === "already-reviewed") await cleanUp(github, github.comments(number));
+			return { skip: reason };
 		}
-		outputs.readiness = result.value;
-		outputs.reviewed = "true";
-		summary.push(report);
-		if (problem) return fail("The comment could not be written", problem);
-		await cleanUp(github.comments(number));
-		status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.value}. The report is in the pull request's comment and in the job summary.`;
+		return {
+			readiness: result.value,
+			report,
+			problem
+		};
 	};
 	try {
 		await run();
 	} catch (error) {
 		fail("The run failed", messageOf(error));
 	}
-	try {
-		writeSummary(env, summary.join("\n\n"));
-		if (status) log(status);
-	} catch (error) {
-		fail("The job summary could not be written", messageOf(error));
-	}
+	if (flushSummary() && status) log(status);
 	setOutputs(env, outputs);
 	return exitCode;
 }
@@ -3828,7 +3914,7 @@ const skipText = {
 	"not-reviewable": "no Dependabot pull request from this repository matches the event",
 	"not-open": "the pull request is closed",
 	"stale-event": "the pull request has a newer commit than the one that this run is for",
-	"checks-pending": "at least one check has not finished",
+	"checks-pending": "at least one check or workflow run has not finished",
 	"head-moved": "a new commit arrived while the review ran, and it starts its own review",
 	"checks-changed": "a check got another result while the review ran, and that result starts its own review",
 	"already-reviewed": "this commit was already reviewed with the same check results"
