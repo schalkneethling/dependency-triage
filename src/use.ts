@@ -17,6 +17,8 @@ export interface Use {
   /** The workflow files that use each updated action. */
   actions: { name: string; files: string[] }[];
   workarounds: (Package["markers"][number] & { isRemovable: boolean; versions: string[] })[];
+  /** Set when a part of the project was not searched, which `limits` names. */
+  isPartial?: boolean;
 }
 
 /**
@@ -87,6 +89,7 @@ export function gatherUse({
     packages,
     actions: [],
     workarounds,
+    isPartial: map.skippedFiles.length + map.skippedFolders.length > 0 || undefined,
     notes: map.packages
       .filter(({ name, declared }) => declared.length === 0 && direct.includes(name))
       .map(({ name }) => unknown(name, "no `package.json` in the checkout declares it")),

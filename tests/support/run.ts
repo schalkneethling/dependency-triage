@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { vi } from "vite-plus/test";
 import { review } from "../../src/review.ts";
+import { snapBody, type SnapRequest } from "./snap.ts";
 
 export const REPO = "schalkneethling/schalkneethling.com";
 const API = "https://api.github.com";
@@ -29,8 +30,9 @@ interface StoredComment {
  * can be a function, which is called for each request. Comments that are written change what the
  * next request lists, unless a route such as "POST /issues/1/comments" gives another answer.
  */
-function githubStub(routes: Record<string, unknown>) {
+function githubStub(routes: Record<string, unknown>, subq: (request: SnapRequest) => unknown) {
   const requests: string[] = [];
+  const asked: SnapRequest[] = [];
   const writes: { request: string; body: string }[] = [];
   const posted: (StoredComment & { list: string })[] = [];
   const updated = new Map<number, string>();
@@ -82,6 +84,14 @@ function githubStub(routes: Record<string, unknown>) {
 
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(new Request(input).url);
+    if (url.href === "https://api.subq.ai/v1/systemone") {
+      const isKnown = new Headers(init?.headers).get("authorization") === "Bearer test-subq-key";
+      const question: SnapRequest = JSON.parse(init!.body as string);
+      asked.push(question);
+      const planned = isKnown ? subq(question) : new Reply({ status: 401 });
+      const { status, body, headers } = planned instanceof Reply ? planned : { body: planned };
+      return Response.json(body ?? null, { status: status ?? 200, headers });
+    }
     const path = url.href.replace(API, "");
     const method = init?.method ?? "GET";
     requests.push(method === "GET" ? path : `${method} ${path}`);
@@ -123,7 +133,7 @@ function githubStub(routes: Record<string, unknown>) {
       headers: { ...headers, ...(link && { link }) },
     });
   };
-  return { fetch, requests, writes };
+  return { fetch, requests, writes, asked };
 }
 
 const resolve = (route: unknown): unknown => (typeof route === "function" ? route() : route);
@@ -151,6 +161,8 @@ export async function runAction({
   config,
   files = { "package.json": manifest },
   routes,
+  subq = (request) => snapBody(request),
+  providers,
 }: {
   event: string;
   payload?: unknown;
@@ -160,6 +172,9 @@ export async function runAction({
   /** The checkout. A package.json that declares devalue is there unless it is given. */
   files?: Record<string, string>;
   routes: Record<string, unknown>;
+  /** What SubQ answers: a `Reply`, or a body. Every release note is a routine bug fix by default. */
+  subq?: (request: SnapRequest) => unknown;
+  providers?: Parameters<typeof review>[0]["providers"];
 }) {
   const folder = mkdtempSync(join(tmpdir(), "dependency-triage-test-"));
   const file = (name: string, content: string) => {
@@ -186,6 +201,7 @@ export async function runAction({
     "INPUT_CONFIG-PATH": ".github/dependency-triage.json",
     "INPUT_PULL-REQUEST": "",
     "INPUT_SUBQ-API-KEY": "test-subq-key",
+    "INPUT_TRIAGE-PROVIDER": "subq",
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: "test-oidc-token",
     ...Object.fromEntries(
       Object.entries(inputs).map(([name, value]) => [`INPUT_${name.toUpperCase()}`, value]),
@@ -205,9 +221,9 @@ export async function runAction({
   const spy = vi.spyOn(console, "log").mockImplementation((text: string) => {
     printed.push(...text.split("\n"));
   });
-  const { fetch, requests, writes } = githubStub(routes);
+  const { fetch, requests, writes, asked } = githubStub(routes, subq);
   try {
-    const exitCode = await review({ env, fetch });
+    const exitCode = await review({ env, fetch, providers });
     return {
       exitCode,
       outputs: Object.fromEntries(
@@ -220,6 +236,8 @@ export async function runAction({
       printed,
       requests,
       writes,
+      /** The requests to SubQ. */
+      asked,
       variablesRead,
     };
   } finally {

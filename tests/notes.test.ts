@@ -288,6 +288,7 @@ describe("gaps", () => {
     const updates = [update("devalue", "5.9.0", "", { level: "removed" })];
     expect(await gather({}, { updates })).toEqual({
       releases: [],
+      sources: new Map(),
       versions: [],
       notes: [],
       requests: [],

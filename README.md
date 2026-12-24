@@ -2,7 +2,7 @@
 
 A GitHub Action that helps you decide whether to merge a Dependabot update. Once every check on the pull request has finished, it reviews the update and posts one comment: whether the update is ready to merge, which changes could break your own code, which new additions could improve it, and which workarounds the update lets you remove.
 
-The Action is not released yet, so nobody has followed this guide from start to end. It describes the first release, `v0.1.0`. The SubQ and Anthropic inputs arrive with [#12](https://github.com/schalkneethling/dependency-triage/issues/12) and [#14](https://github.com/schalkneethling/dependency-triage/issues/14), and until then the Action posts only the sections that plain code writes.
+The Action is not released yet, so nobody has followed this guide from start to end. It describes the first release, `v0.1.0`. The Anthropic inputs arrive with [#14](https://github.com/schalkneethling/dependency-triage/issues/14). Until then, SubQ sorts the release notes, and nothing investigates them further.
 
 ## Setup
 
@@ -21,7 +21,7 @@ Without the credentials, the Action still posts the sections that need no model:
 
 ### Step 1: Store a SubQ key
 
-SubQ deletes the text that it receives within 60 days, unless zero data retention is on, and then it stores nothing ([data retention](https://docs.subq.ai/using-the-api/data-retention/)). Turn zero data retention on before you use the Action in a private repository: an organization owner selects **Enable ZDR** on SubQ's [Settings page](https://console.subq.ai/settings), and the organization needs a payment method. [Data that leaves the repository](#data-that-leaves-the-repository) lists what is sent.
+The Action asks SubQ with each request not to store its text (`store: false`). SubQ can still keep content that it flags for a violation of its terms, or when the law requires it ([data retention](https://docs.subq.ai/using-the-api/data-retention/)). Zero data retention gives you the same for everything that your organization sends, whoever sends it: an organization owner selects **Enable ZDR** on SubQ's [Settings page](https://console.subq.ai/settings), and the organization needs a payment method. [Data that leaves the repository](#data-that-leaves-the-repository) lists what is sent.
 
 [Create a key](https://console.subq.ai/api-keys), and store it as an Actions secret. The command asks for the value, so the key does not end up in the history of your shell:
 
@@ -153,7 +153,7 @@ GitHub can delay or drop scheduled runs, and it turns them off in a public repos
 
 ## Cost
 
-You pay SubQ and Anthropic for what the reviews use.
+You pay SubQ and Anthropic for what the reviews use. SubQ costs very little: we measured about 600 input tokens for each release note, and the regular price of [Snap](https://docs.subq.ai/using-the-api/models/) is $0.04 for a million, so a review of 300 release notes costs less than one cent. The Action sends at most [`maxItems`](#configuration) release notes in one review, and uses a model in at most [`maxModelReviews`](#configuration) reviews of one pull request.
 
 GitHub Actions is free for public repositories. In a private repository, each job that starts on a runner costs minutes, rounded up to a whole one ([Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [rounding](https://docs.github.com/en/billing/reference/actions-runner-pricing)):
 
@@ -165,8 +165,8 @@ GitHub Actions is free for public repositories. In a private repository, each jo
 
 GitHub's own API receives the comment. When you connect the two services, they receive:
 
-- **SubQ:** the names and versions of the updated packages, each release note (at most 2,000 characters), the names that your code imports from a package, and the descriptions in your [workaround markers](#workaround-markers).
-- **Anthropic:** the same, the parts of files that the model asks to read, and the quoted lines of failed checks.
+- **SubQ:** the names of the updated packages, each release note (at most 2,000 characters) with the heading above it, the names that your code imports from a package, whether you configure it or run it in a package script, and the descriptions in your [workaround markers](#workaround-markers). It does not receive the names of your files.
+- **Anthropic**, from [#14](https://github.com/schalkneethling/dependency-triage/issues/14) on: the same, the parts of files that the model asks to read, and the quoted lines of failed checks.
 
 ## Configuration
 
@@ -175,18 +175,20 @@ The Action reads an optional JSON file, `.github/dependency-triage.json`, from t
 ```json
 {
   "requiredChecks": ["Check, test, and build"],
-  "maxModelReviews": 5
+  "maxModelReviews": 5,
+  "maxItems": 300
 }
 ```
 
 | Key               | Default | Meaning                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `requiredChecks`  | `[]`    | Names of checks that must have reported before a review runs. Use it for a check from outside GitHub Actions that starts late, because the Action cannot wait for a check that does not exist yet. It does wait for every workflow run on the commit, so a job that waits for another job through `needs` is no such check. A name that never reports stops every review that an event starts. |
-| `maxModelReviews` | `5`     | How many reviews of one pull request may use a model. It has no effect until [#12](https://github.com/schalkneethling/dependency-triage/issues/12) adds the first model.                                                                                                                                                                                                                       |
+| `maxModelReviews` | `5`     | How many reviews of one pull request may use a model. A review counts when a model answered at least once, also when a new commit arrives before the report is written. It is not counted when no earlier report exists that can hold the count, or when GitHub refuses the write. `0` turns the models off.                                                                                   |
+| `maxItems`        | `300`   | How many release notes one review sends to SubQ. Those of updates in tier A go first, and the report names the packages of the others.                                                                                                                                                                                                                                                         |
 
 When a key has the wrong type, the Action uses the default for that key, shows a configuration error in the job summary, and fails the run, whether or not it reviews the pull request. An unknown key or a missing file is only a warning in the job summary.
 
-The inputs and outputs are described in [action.yml](action.yml). [#12](https://github.com/schalkneethling/dependency-triage/issues/12), [#14](https://github.com/schalkneethling/dependency-triage/issues/14), and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add the model inputs and spend caps.
+The inputs and outputs are described in [action.yml](action.yml). [#14](https://github.com/schalkneethling/dependency-triage/issues/14) and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add the inputs and limits for Anthropic.
 
 ## The comment
 
@@ -206,7 +208,7 @@ The report starts with the checks, because a failed check decides whether the up
 
 The report never guesses a cause. When a log cannot be read, or belongs to another service, it says so. It reads the logs of at most 10 failed jobs, which needs the permission `actions: read`. It downloads logs only from the hosts that github.com uses for them.
 
-When every check passed or was skipped, no update is in tier A, every new version is clearly higher than the old one, and this pull request leaves nothing to verify, the report has a brief form without sections.
+When every check passed or was skipped, no update is in tier A, every new version is clearly higher than the old one, every release note is routine or none was analyzed, and this pull request leaves nothing to verify, the report has a brief form without sections.
 
 The last line is always `Merge readiness: ready`, `not ready`, or `unknown`, followed by the reason.
 
@@ -234,7 +236,21 @@ A repository can hold several packages. The Action uses the releases that name t
 
 Release notes are text that the authors of a package write, so they never decide which repository is read. For an npm package, that is the repository that the installed `package.json` names, or, when `node_modules` is not in the checkout or that file names no usable repository, the one that Dependabot's commit message names. For an action, it is the action's own repository. When the pull request links to another repository, its notes are not used, and the report says so.
 
-Nothing analyzes the notes yet. [#12](https://github.com/schalkneethling/dependency-triage/issues/12) and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add that.
+### What SubQ says about the release notes
+
+SubQ's decision model Snap answers up to five questions about each release note: which kind of change it is, whether it breaks a project that does not change, whether it fixes a security weakness, whether it changes something that your project uses, and which of your [workarounds](#workaround-markers) for the package it makes unnecessary. It writes no text. It gives probabilities, and code compares them with fixed thresholds:
+
+| Result              | When                                                                                                           | Where the report shows it                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Routine             | A bug fix or another small change that is not breaking, no security fix, and does not clearly fit a workaround | Only in the number of release notes                                                      |
+| Needs a closer look | A breaking change, a security fix, a deprecation, a new feature, or a fix for a workaround                     | Quoted in the section for it                                                             |
+| Uncertain           | An answer is between the thresholds, or the release note is longer than 2,000 characters                       | Quoted under "Could not verify", or under "Breaking changes" when it is perhaps breaking |
+
+The words in parentheses after a quoted release note, such as `(SubQ: perhaps breaking)`, are SubQ's answers. They can be wrong, and nothing checks them against your code yet. The thresholds are provisional until [#13](https://github.com/schalkneethling/dependency-triage/issues/13) calibrates them. A match with a workaround that is below its threshold is ignored, and the report does not mention it. No answer changes the line about merge readiness.
+
+For a breaking change in a package that nothing imports or configures and no package script runs, the report says that it should not impact the code of your project. It says so only when the search was complete, which needs `node_modules` in the checkout. The example has none, so there the report says only that nothing was found. The use of a package in workflows and shell scripts, and an import with a computed name, such as `import(name)`, are not found, and the report says that too.
+
+When SubQ rejects the key, does not answer, or refuses a release note, the report says how many release notes of each package were not triaged and links to the releases. It does the same with what is not answered after 10 minutes, and stops the requests that are still open. No other model takes over. The Action does not review the same commit with the same check results twice, so to try again after you have fixed the key, delete the comment and run the workflow by hand.
 
 ### Where the project uses a package
 
@@ -242,7 +258,7 @@ The Action reads the checkout, so the workflow must check out the default branch
 
 Without `node_modules`, the names of the commands that a package installs are not known. The report says so, because a script that runs a package under another name is then not found.
 
-An import whose module name is a variable or an expression, such as `import(name)`, is not found, and the report does not mention it.
+An import whose module name is a variable or an expression, such as `import(name)`, is not found.
 
 Other gaps are listed under "Could not verify", for example releases that could not be read, a package that no `package.json` declares, or commits that Dependabot did not write. Some gaps are the same for every pull request of a project, such as the missing command names. They alone do not prevent the brief form, which shows them as plain list items.
 

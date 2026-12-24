@@ -1,64 +1,71 @@
 import { type Bucket, type Check, type Readiness, readinessLine } from "./core/checks.ts";
 import { groupFamilies, hasMajorBump } from "./core/lockfile.ts";
 import { isUpgrade } from "./core/semver.ts";
-import { type Block, renderReport, type SectionName } from "./core/report.ts";
+import { type Block, renderReport } from "./core/report.ts";
 import { codeSpan, codeSpans, fence, prose, webLink } from "./core/text.ts";
 import type { Update } from "./core/updates.ts";
 import type { Facts, FailureLog } from "./facts.ts";
+import type { Triage, TriagedItem } from "./triage.ts";
 
 // Turns what the review found into the report, for the job summary and the comment that post.ts
 // writes.
-
-/**
- * Sentences for the sections about the release notes, one for each item. A model or a release note
- * wrote them, so they are untrusted. Nothing fills them until issues #12 and #15.
- */
-export type Findings = Partial<
-  Record<Extract<SectionName, "breaking" | "important" | "features" | "workarounds">, string[]>
->;
 
 export function renderComment({
   checks,
   readiness,
   facts,
   logs,
-  findings = {},
+  triage,
 }: {
   checks: Check[] | null;
   readiness: Readiness;
   facts: Facts;
   logs: FailureLog[];
-  findings?: Findings;
+  triage: Triage;
 }): string {
   const line = readinessLine(readiness);
-  if (readiness.value === "ready" && !needsACloserLook(facts, findings)) {
+  const limits = [...facts.limits, ...triage.limits];
+  if (readiness.value === "ready" && !needsACloserLook(facts, triage)) {
     return renderReport({
-      verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${NOT_ANALYZED}.`,
-      sections: { brief: briefBlocks(facts, checks ?? []) },
+      verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${triageResult(triage)}`,
+      sections: { brief: briefBlocks({ ...facts, limits }, checks ?? []) },
       readiness: line,
     });
   }
-  const found = (name: keyof Findings) => ({
-    items: (findings[name] ?? []).map((text) => `- ${prose(text)}`),
-  });
+  const isImportant = ({ security, kind }: TriagedItem) =>
+    security === "yes" || kind === "deprecation";
+  const other = triage.items.filter((item) => item.breaking === "no" && !isImportant(item));
   return renderReport({
-    verdict: verdictOf(readiness),
+    verdict: `${verdictOf(readiness)} ${triageResult(triage)}`,
     sections: {
       checks: checkBlocks(checks ?? [], logs, facts),
       updates: updateBlocks(facts),
       lockfile: [{ items: groupFamilies(facts.lockfileOnly).map(lockfileLine) }],
-      breaking: [found("breaking")],
-      important: [found("important")],
-      features: [found("features")],
-      workarounds: [...workaroundBlocks(facts), found("workarounds")],
-      notes: [{ items: [...facts.notes, ...facts.limits].map((note) => `- ${note}`) }],
+      breaking: breakingBlocks(facts, triage),
+      important: [quoted(triage.items.filter(isImportant), triage)],
+      features: [
+        quoted(
+          other.filter(({ kind }) => kind === "new_feature"),
+          triage,
+        ),
+      ],
+      workarounds: workaroundBlocks(facts, triage),
+      notes: [
+        { items: [...facts.notes, ...triage.notes, ...limits].map((note) => `- ${note}`) },
+        {
+          lead: `${triage.provider} could not settle these release notes, so read them yourself:\n`,
+          ...quoted(
+            other.filter(({ result }) => result === "uncertain"),
+            triage,
+          ),
+        },
+      ],
     },
     readiness: line,
   });
 }
 
 const PASSED = "**Every check passed or was skipped.**";
-const NOT_ANALYZED = "What the release notes say was not analyzed";
 
 function verdictOf({ value, reason }: Readiness): string {
   switch (value) {
@@ -67,14 +74,86 @@ function verdictOf({ value, reason }: Readiness): string {
     case "unknown":
       return `**It is not known yet whether this pull request can be merged: ${reason}.**`;
     case "ready":
-      return `${PASSED} ${NOT_ANALYZED}, so read them before you merge.`;
+      return PASSED;
   }
 }
 
-function needsACloserLook(
-  { updates, lockfileOnly, notes, use }: Facts,
-  findings: Findings,
-): boolean {
+/** Says how much of the release notes was triaged, and what that found. */
+function triageResult({ provider, total, items }: Triage): string {
+  if (total === 0) {
+    return "No release notes were found.";
+  }
+  if (items.length === 0) {
+    return "What the release notes say was not analyzed, so read them before you merge.";
+  }
+  const open = items.filter(({ result }) => result !== "routine").length;
+  const found =
+    open === 0
+      ? `${provider} found only routine changes in the ${counted(items.length, "release note")} that it read.`
+      : `Of the ${counted(items.length, "release note")} that ${provider} read, ${open} ${open === 1 ? "needs" : "need"} a closer look.`;
+  const rest = total - items.length;
+  return rest === 0
+    ? found
+    : `${found} Read the other ${rest === 1 ? "one" : rest} before you merge.`;
+}
+
+const quoted = (items: TriagedItem[], triage: Triage) => ({
+  items: items.map((item) => `- ${quote(item, triage)}`),
+});
+
+/** Quotes a release note, with what the provider says about it. */
+function quote(item: TriagedItem, { provider }: Triage): string {
+  const { breaking, security, kind, touchesUsage, isCut } = item;
+  const remarks = [
+    { yes: "breaking", uncertain: "perhaps breaking", no: "" }[breaking],
+    { yes: "a security fix", uncertain: "perhaps a security fix", no: "" }[security],
+    kinds[kind] ?? "",
+    touchesUsage === "yes" ? "changes something that the project uses" : "",
+    isCut ? "only its start was read" : "",
+  ].filter(Boolean);
+  const said = remarks.length > 0 ? ` (${provider}: ${remarks.join(", ")})` : "";
+  return `${codeSpan(item.package)} ${codeSpan(item.version)}: ${sentence(item.text)}${said}.`;
+}
+
+const kinds: Record<string, string> = {
+  new_feature: "a new feature",
+  deprecation: "a deprecation",
+  uncertain: "the kind of change is not clear",
+};
+
+/** Groups the breaking changes by what the use of their package says. No model is asked. */
+function breakingBlocks(facts: Facts, triage: Triage): Block[] {
+  const groups = Map.groupBy(
+    triage.items.filter(({ breaking }) => breaking === "yes"),
+    (item) => impactOf(item.package, facts),
+  );
+  const unsure = triage.items.filter(({ breaking }) => breaking === "uncertain");
+  return [
+    ...[...groups].map(([impact, group]) => ({ lead: `${impact}\n`, ...quoted(group, triage) })),
+    {
+      lead: `${triage.provider} could not tell whether these are breaking:\n`,
+      ...quoted(unsure, triage),
+    },
+  ];
+}
+
+function impactOf(name: string, { use }: Facts): string {
+  const used = use.packages.find((entry) => entry.name === name);
+  const isUnused =
+    used !== undefined &&
+    !name.startsWith("@types/") &&
+    [used.files, used.opaqueFiles, used.configFiles, used.scripts].every(
+      (places) => places.length === 0,
+    );
+  if (!isUnused) {
+    return "Whether these affect the project was not checked:";
+  }
+  return used.bins?.names && !use.isPartial
+    ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows, shell scripts, and imports with a computed name, such as \`import(name)\`, were not searched.`
+    : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
+}
+
+function needsACloserLook({ updates, lockfileOnly, notes, use }: Facts, triage: Triage): boolean {
   return (
     updates.length === 0 ||
     updates.some(
@@ -83,7 +162,8 @@ function needsACloserLook(
     lockfileOnly.some(hasMajorBump) ||
     notes.length > 0 ||
     use.workarounds.length > 0 ||
-    Object.values(findings).some((texts) => texts.length > 0)
+    triage.notes.length > 0 ||
+    triage.items.some(({ result }) => result !== "routine")
   );
 }
 
@@ -164,7 +244,7 @@ const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 
 /** Untrusted words without a period at their end, because one follows. */
 const sentence = (text: string) => prose(text.replace(/\.$/, ""));
 
-function workaroundBlocks({ use: { workarounds } }: Facts): Block[] {
+function workaroundBlocks({ use: { workarounds } }: Facts, triage: Triage): Block[] {
   const [removable, others] = [true, false].map((isRemovable) =>
     workarounds.filter((workaround) => workaround.isRemovable === isRemovable),
   );
@@ -187,6 +267,12 @@ function workaroundBlocks({ use: { workarounds } }: Facts): Block[] {
       items: others!.map(
         (workaround) =>
           `- ${place(workaround)}, ${about(workaround)}. ${workaround.removeWhen ? `Its condition: ${sentence(workaround.removeWhen)}` : "It has no condition"}.`,
+      ),
+    },
+    {
+      lead: `${triage.provider} matched these to a release note that can make them unnecessary:\n`,
+      items: triage.items.flatMap((item) =>
+        item.workaround ? [`- ${place(item.workaround)}: ${quote(item, triage)}`] : [],
       ),
     },
   ];

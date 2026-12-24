@@ -6,15 +6,18 @@ test("every key is optional", () => {
 });
 
 test("valid keys replace the defaults", () => {
-  const { config, errors } = parseConfig('{"requiredChecks":["build","e2e"],"maxModelReviews":0}');
+  const { config, errors } = parseConfig(
+    '{"requiredChecks":["build","e2e"],"maxModelReviews":0,"maxItems":7}',
+  );
   expect(errors).toEqual([]);
-  expect(config).toEqual({ requiredChecks: ["build", "e2e"], maxModelReviews: 0 });
+  expect(config).toEqual({ requiredChecks: ["build", "e2e"], maxModelReviews: 0, maxItems: 7 });
 });
 
 test.each([
   ['{"maxModelReviews":"five"}', "maxModelReviews"],
   ['{"maxModelReviews":-1}', "maxModelReviews"],
   ['{"maxModelReviews":1.5}', "maxModelReviews"],
+  ['{"maxItems":-1}', "maxItems"],
   ['{"requiredChecks":"build"}', "requiredChecks"],
   ['{"requiredChecks":["build",3]}', "requiredChecks"],
   ['{"requiredChecks":[""]}', "requiredChecks"],

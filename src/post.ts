@@ -34,14 +34,18 @@ export function countModelReviews(comments: Comment[]): number {
 }
 
 export function reportBody(
-  review: ReviewKey & { readiness: Readiness["value"]; modelReviews: number },
+  review: ReviewKey & {
+    readiness: Readiness["value"];
+    /** The models that took part. */
+    engines: string[];
+    tokens: { input: number; output: number };
+    modelReviews: number;
+  },
   report: string,
 ): string {
-  const { headSha, checksDigest, readiness, modelReviews } = review;
-  // Issues #12 and #14 add the models, which fill `engines` and `tokens`.
-  const tokens = { input: 0, output: 0 };
+  const { headSha, checksDigest, readiness, engines, tokens, modelReviews } = review;
   return withData(
-    { schema: SCHEMA, headSha, checksDigest, readiness, engines: [], tokens, modelReviews },
+    { schema: SCHEMA, headSha, checksDigest, readiness, engines, tokens, modelReviews },
     report,
   );
 }
@@ -68,6 +72,22 @@ export async function writeReport(
     // The caller looks at the pull request and its comments again before it writes another one.
     throw new Error("someone deleted the comment while it was updated");
   }
+}
+
+/**
+ * Raises the count of model reviews in the newest report, for a review that used a model and was
+ * not posted. Nothing else in the report changes. Without a report, there is no place for the count.
+ */
+export function recordModelReviews(github: GitHub, number: number, count: number): Promise<void> {
+  return withRetries(async () => {
+    const comments = await github.comments(number);
+    const report = reportsIn(comments).at(-1);
+    const body = report?.body ?? "";
+    if (report && FORM.test(body) && countModelReviews(comments) < count) {
+      const data = { ...readData(report), modelReviews: count };
+      await github.updateComment(report.id, withData(data, body.replace(FORM, "")));
+    }
+  });
 }
 
 /**

@@ -46,8 +46,10 @@ const workflowRun = (action: string, head_sha = SHA) => ({
   },
 });
 const completed = workflowRun("completed");
-const reviewWith = (extra?: Record<string, unknown>) =>
-  runAction({ ...completed, routes: routes(extra) });
+const reviewWith = (extra?: Record<string, unknown>, inputs?: Record<string, string>) =>
+  runAction({ ...completed, routes: routes(extra), inputs });
+/** Without a model, a review that is not posted writes nothing. */
+const NO_MODEL = { "subq-api-key": "" };
 
 type Result = Awaited<ReturnType<typeof runAction>>;
 const requestsOf = ({ writes }: Result) => writes.map(({ request }) => request);
@@ -88,9 +90,9 @@ describe("one comment for each pull request", () => {
       headSha: SHA,
       checksDigest: DIGEST,
       readiness: "ready",
-      engines: [],
-      tokens: { input: 0, output: 0 },
-      modelReviews: 0,
+      engines: ["subq-snap-1.3"],
+      tokens: { input: 1100, output: 0 },
+      modelReviews: 1,
     });
     expect(body.split("\n").at(-1)).toBe("Merge readiness: ready — 10 checks passed");
     expect(result.summary).toContain(body.split("\n").slice(3).join("\n"));
@@ -141,7 +143,10 @@ describe("runs at the same time", () => {
   });
 
   test("a report for the same review key that appeared meanwhile is kept", async () => {
-    const result = await reviewWith({ [LIST]: inTurn([], [report(5, { headSha: SHA })]) });
+    const result = await reviewWith(
+      { [LIST]: inTurn([], [report(5, { headSha: SHA })]) },
+      NO_MODEL,
+    );
     expect(result.writes).toEqual([]);
     expect(result.outputs).toEqual({
       readiness: "",
@@ -187,7 +192,7 @@ describe("runs at the same time", () => {
     expect(result.exitCode).toBe(0);
   });
 
-  test("a report that disappears before the update is posted again, with a count of zero", async () => {
+  test("a report that disappears before the update is posted again, and the count starts at zero", async () => {
     const result = await afterWaiting(
       reviewWith({
         [LIST]: inTurn([report(5, { modelReviews: 3 })], [report(5, { modelReviews: 3 })], []),
@@ -195,7 +200,7 @@ describe("runs at the same time", () => {
       }),
     );
     expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5", `POST ${COMMENTS}`]);
-    expect(dataOf(result.writes[1]!.body).modelReviews).toBe(0);
+    expect(dataOf(result.writes[1]!.body).modelReviews).toBe(1);
     expect(result.exitCode).toBe(0);
   });
 
@@ -212,14 +217,17 @@ describe("runs at the same time", () => {
   test("a report that disappears together with a push is not posted again", async () => {
     let sha = SHA;
     const result = await afterWaiting(
-      reviewWith({
-        "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
-        [LIST]: [report(5)],
-        "PATCH /issues/comments/5": () => {
-          sha = NEW_SHA;
-          return new Reply({ status: 404 });
+      reviewWith(
+        {
+          "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
+          [LIST]: [report(5)],
+          "PATCH /issues/comments/5": () => {
+            sha = NEW_SHA;
+            return new Reply({ status: 404 });
+          },
         },
-      }),
+        NO_MODEL,
+      ),
     );
     expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5"]);
     expect(result.outputs["skipped-reason"]).toBe("head-moved");
@@ -229,10 +237,13 @@ describe("runs at the same time", () => {
     const before = [report(5), report(6)];
     const applied = [report(5), report(6, { headSha: SHA })];
     const result = await afterWaiting(
-      reviewWith({
-        [LIST]: inTurn(before, before, applied),
-        "PATCH /issues/comments/6": new Reply({ status: 502 }),
-      }),
+      reviewWith(
+        {
+          [LIST]: inTurn(before, before, applied),
+          "PATCH /issues/comments/6": new Reply({ status: 502 }),
+        },
+        NO_MODEL,
+      ),
     );
     expect(requestsOf(result)).toEqual(["PATCH /issues/comments/6", "DELETE /issues/comments/5"]);
     expect(result.outputs["skipped-reason"]).toBe("already-reviewed");
@@ -243,10 +254,13 @@ describe("runs at the same time", () => {
     ["head-moved", { head: { ...passing.pull.head, sha: NEW_SHA } }],
     ["not-open", { state: "closed" }],
   ])("a pull request that changed meanwhile gives %s", async (reason, change) => {
-    const result = await reviewWith({
-      "/pulls/1457": inTurn(passing.pull, { ...passing.pull, ...change }),
-      [LIST]: [report(5)],
-    });
+    const result = await reviewWith(
+      {
+        "/pulls/1457": inTurn(passing.pull, { ...passing.pull, ...change }),
+        [LIST]: [report(5)],
+      },
+      NO_MODEL,
+    );
     expect(result.writes).toEqual([]);
     expect(result.outputs).toEqual({ readiness: "", reviewed: "false", "skipped-reason": reason });
     expect(result.summary).not.toContain("Merge readiness");
@@ -328,14 +342,17 @@ describe("a pull request that changes while a refused write waits", () => {
   ])("the %s is not sent again for an old commit", async (_method, comments, request) => {
     let sha = SHA;
     const result = await afterWaiting(
-      reviewWith({
-        "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
-        [LIST]: comments,
-        [request]: () => {
-          sha = NEW_SHA;
-          return refused;
+      reviewWith(
+        {
+          "/pulls/1457": () => ({ ...passing.pull, head: { ...passing.pull.head, sha } }),
+          [LIST]: comments,
+          [request]: () => {
+            sha = NEW_SHA;
+            return refused;
+          },
         },
-      }),
+        NO_MODEL,
+      ),
     );
     expect(requestsOf(result)).toEqual([request]);
     expect(result.outputs["skipped-reason"]).toBe("head-moved");
@@ -550,6 +567,8 @@ describe("the body of the comment", () => {
     headSha: OLD_SHA,
     checksDigest: DIGEST,
     readiness: "ready" as const,
+    engines: [],
+    tokens: { input: 0, output: 0 },
     modelReviews: 3,
   };
   const body = reportBody(review, "Verdict\n\nMerge readiness: not ready — `a` failed");
@@ -596,18 +615,18 @@ describe("the body of the comment", () => {
   });
 });
 
-test("the count of model reviews survives a new review", async () => {
+test("a review with a model is added to the count", async () => {
   const result = await reviewWith({
     [LIST]: [report(5, { modelReviews: 4 }), report(6, { modelReviews: 3 })],
   });
   expect(requestsOf(result)).toEqual(["PATCH /issues/comments/6", "DELETE /issues/comments/5"]);
-  expect(dataOf(result.writes[0]!.body).modelReviews).toBe(4);
+  expect(dataOf(result.writes[0]!.body).modelReviews).toBe(5);
 });
 
 test.each([-1, 1.5, "3", null, "many"])("a count of %j is read as zero", async (modelReviews) => {
   const result = await reviewWith({ [LIST]: [report(5, { modelReviews })] });
   expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5"]);
-  expect(dataOf(result.writes[0]!.body).modelReviews).toBe(0);
+  expect(dataOf(result.writes[0]!.body).modelReviews).toBe(1);
 });
 
 test("no token, key, or header is in anything the run writes", async () => {

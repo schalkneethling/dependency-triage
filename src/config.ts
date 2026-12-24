@@ -5,6 +5,13 @@ export const defaultConfig = {
   requiredChecks: [] as string[],
   /** How many reviews of one pull request may use a model. */
   maxModelReviews: 5,
+  /** How many release-note items one review sends to the triage provider. */
+  maxItems: 300,
+};
+
+const wholeNumber = {
+  valid: (value: unknown) => Number.isInteger(value) && (value as number) >= 0,
+  expected: "a whole number, 0 or higher",
 };
 
 const rules = {
@@ -13,10 +20,8 @@ const rules = {
       Array.isArray(value) && value.every((name) => typeof name === "string" && name !== ""),
     expected: "a list of check names",
   },
-  maxModelReviews: {
-    valid: (value: unknown) => Number.isInteger(value) && (value as number) >= 0,
-    expected: "a whole number, 0 or higher",
-  },
+  maxModelReviews: wholeNumber,
+  maxItems: wholeNumber,
 };
 
 /** An invalid key falls back to its default and is reported; the valid keys still apply. */

@@ -36,8 +36,9 @@ export async function gatherReleaseNotes({
   message: string;
   /** The body of the pull request, which quotes text that the packages' authors wrote. */
   body: string;
-}): Promise<{ releases: Release[]; notes: string[] }> {
+}): Promise<{ releases: Release[]; sources: Map<string, string>; notes: string[] }> {
   const found = new Map<string, Release>();
+  const sources = new Map<string, string>();
   const notes = new Set<string>();
   const add = (name: string, selected: { version: string; body: string }[]) => {
     const releases = selected.map((release) => toRelease(name, release));
@@ -75,6 +76,7 @@ export async function gatherReleaseNotes({
         );
         return [];
       }
+      sources.set(name, source);
       const { links, releases, isComplete } = notesInBody(body, update, isOnly);
       const foreign = links.find((link) => !isIn(link, source));
       if (foreign) {
@@ -127,7 +129,7 @@ export async function gatherReleaseNotes({
       }
     }
   }
-  return { releases: [...found.values()], notes: [...notes] };
+  return { releases: [...found.values()], sources, notes: [...notes] };
 }
 
 const hasTarget = (selected: { version: string }[], to: string) =>

@@ -94,6 +94,11 @@ test("places that are not searched are named", () => {
     "big.js": " ".repeat(1024 * 1024 + 1),
     ".git": "gitdir: nowhere",
   };
+  expect(use(manifest({ a: "1" }), [update("a")]).isPartial).toBeUndefined();
+  for (const skipped of ["dist/index.js", "big.js"] as const) {
+    const some = { ...manifest({ a: "1" }), [skipped]: files[skipped] };
+    expect(use(some, [update("a")]).isPartial).toBe(true);
+  }
   expect(use(files, [update("a")]).limits).toEqual([
     "Not searched for uses and workarounds: `dist`, `vendor`, `big.js`.",
     "Git could not list the files, so files that it ignores were searched too.",
