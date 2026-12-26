@@ -75,7 +75,7 @@ test("what SubQ found is in the comment", async () => {
   const { comment } = await reviewWith({ subq: saying({ breaking: 0.93 }) });
   expect(comment).toContain("Of the 11 release notes that SubQ read, 11 need a closer look.");
   expect(comment.split("### Breaking changes")[1]).toMatch(
-    /^\n\n`devalue`: nothing that imports or configures this package was found, .+\n\n- `devalue` `5\.9\.3`: .+ \(SubQ: breaking\)\.\n/,
+    /^\n\n`devalue`: nothing that imports or configures this package was found, .+\n\n- `devalue` `5\.9\.3`, under "Patch Changes": .+ \(SubQ: breaking\)\.\n/,
   );
   // The checks decide, not the model.
   expect(comment.split("\n").at(-1)).toBe("Merge readiness: ready — 10 checks passed");

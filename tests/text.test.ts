@@ -49,6 +49,7 @@ describe("prose", () => {
     ["use `Array<string>` and ``a`b``", "use `Array<string>` and `a'b`"],
     ["returns Promise<string>.", "returns `Promise<string>`."],
     ["a &lt;b&gt; tag &amp;#64;octocat", "a `<b>` tag `&#64;octocat`"],
+    ["&nbsp;&nbsp;one &nbsp;-&nbsp; two &amp;nbsp;", "one - two `&nbsp`;"],
     ["", ""],
   ])("%j becomes %j", (text, safe) => {
     expect(prose(text)).toBe(safe);

@@ -69,10 +69,11 @@ const ENTITIES$1 = {
 	gt: ">",
 	quot: "\"",
 	"#39": "'",
-	amp: "&"
+	amp: "&",
+	nbsp: " "
 };
 function plainWords(text) {
-	return withoutHtml(text.replace(IMAGE, "").replace(LINK$1, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name) => ENTITIES$1[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
+	return withoutHtml(text.replace(IMAGE, "").replace(LINK$1, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp|nbsp);/g, (_entity, name) => ENTITIES$1[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
 }
 /** Repeats, because what is left of `<<b>img src=x>` is a tag again. */
 function withoutHtml(text) {
@@ -536,7 +537,8 @@ function triageResult({ provider, total, items }) {
 	return rest === 0 ? found : `${found} Read the other ${rest === 1 ? "one" : rest} before you merge.`;
 }
 const quoted = (items, triage) => ({ items: items.map((item) => `- ${quote(item, triage)}`) });
-/** Quotes a release note, with what the provider says about it. */
+const MAX_HEADING = 200;
+/** Quotes a release note and its heading, with what the provider says about it. */
 function quote(item, { provider }) {
 	const { breaking, security, kind, touchesUsage, isCut } = item;
 	const remarks = [
@@ -555,7 +557,9 @@ function quote(item, { provider }) {
 		isCut ? "only its start was read" : ""
 	].filter(Boolean);
 	const said = remarks.length > 0 ? ` (${provider}: ${remarks.join(", ")})` : "";
-	return `${codeSpan(item.package)} ${codeSpan(item.version)}: ${sentence(item.text)}${said}.`;
+	const heading = prose(cut(item.heading, MAX_HEADING));
+	const place = heading ? `, under "${heading}"` : "";
+	return `${codeSpan(item.package)} ${codeSpan(item.version)}${place}: ${sentence(item.text)}${said}.`;
 }
 const kinds = {
 	new_feature: "a new feature",

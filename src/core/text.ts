@@ -82,7 +82,14 @@ const LINK = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
 // A comment, or a tag. After a letter, only what cannot be a type such as `Promise<string>` counts.
 const HTML =
   /<!--[\s\S]*?--!?>|(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
-const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" };
+const ENTITIES: Record<string, string> = {
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  "#39": "'",
+  amp: "&",
+  nbsp: " ",
+};
 
 function plainWords(text: string): string {
   return withoutHtml(
@@ -91,7 +98,7 @@ function plainWords(text: string): string {
       .replace(LINK, "$1")
       .replace(/<(https?:[^<>\s]+)>/gi, "$1"),
   )
-    .replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name: string) => ENTITIES[name]!)
+    .replace(/&(lt|gt|quot|#39|amp|nbsp);/g, (_entity, name: string) => ENTITIES[name]!)
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/[^ ]+/g, safeWord);
 }

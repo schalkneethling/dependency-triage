@@ -151,6 +151,13 @@ Feature: Sort release notes into routine changes and changes that need a closer 
     When the report is written
     Then it is quoted under "Breaking changes", not under "New features"
 
+  @test
+  Scenario: The heading of a quoted release note
+    Given a release note below a heading in the release
+    When the report quotes it
+    Then the heading follows the version, as plain words and code
+    And a release note without a heading has none
+
   # tests/snap.test.ts, which runs the whole Action
   @test
   Scenario: Only routine changes
