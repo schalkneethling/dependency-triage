@@ -65,9 +65,12 @@ export function prose(markdown: string, limit = MAX_PROSE): string {
   return cutSafe(inertInRawText(line), limit, isCut);
 }
 
+// The parentheses of `TARGET`, where each one can also end with the text.
+const OPEN_TARGET = /\]\((?:[^()]|\((?:[^()]|\([^()]*(?:\)|$))*(?:\)|$))*$/;
+
 /** Leaves out the address of a link or an image, or the HTML tag, that has no end anymore. */
 const withoutOpenEnd = (markdown: string) =>
-  markdown.replace(/\]\((?:[^()]|\([^()]*\))*$/, "]()").replace(/<[a-z/!][^<>]*$/i, "");
+  markdown.replace(OPEN_TARGET, "]()").replace(/<[a-z/!][^<>]*$/i, "");
 
 /** Cuts the result of `prose`, but never inside a code span, which has no backticks in it. */
 function cutSafe(text: string, limit: number, isCut: boolean): string {

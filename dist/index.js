@@ -40,8 +40,9 @@ function prose(markdown, limit = MAX_PROSE) {
 	const line = start ? codeSpan(start) + safe.slice(start.length) : safe;
 	return cutSafe(inertInRawText(line), limit, isCut);
 }
+const OPEN_TARGET = /\]\((?:[^()]|\((?:[^()]|\([^()]*(?:\)|$))*(?:\)|$))*$/;
 /** Leaves out the address of a link or an image, or the HTML tag, that has no end anymore. */
-const withoutOpenEnd = (markdown) => markdown.replace(/\]\((?:[^()]|\([^()]*\))*$/, "]()").replace(/<[a-z/!][^<>]*$/i, "");
+const withoutOpenEnd = (markdown) => markdown.replace(OPEN_TARGET, "]()").replace(/<[a-z/!][^<>]*$/i, "");
 /** Cuts the result of `prose`, but never inside a code span, which has no backticks in it. */
 function cutSafe(text, limit, isCut) {
 	if (text.length <= limit) return isCut ? `${text}…` : text;

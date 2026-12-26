@@ -154,6 +154,19 @@ describe("prose", () => {
     expect(prose(text, 9)).toBe(short);
   });
 
+  test.each([
+    "[b](https://e.example/s)",
+    "[b](https://e.example/(s)/(s(s)s)s)",
+    '[b](https://e.example/s "the title")',
+    "![b](https://e.example/(s(s)s)s)",
+    '<img src="https://e.example/s">',
+  ])("no part of the address shows, wherever the reading of %j ends", (markup) => {
+    for (let read = 1; read < markup.length; read++) {
+      const text = `${" ".repeat(4000 - read)}${markup} more`;
+      expect(prose(text), markup.slice(0, read)).not.toMatch(/[hts]/);
+    }
+  });
+
   test.each(["[", "![", "](", "`", "<", "<a ", "**a", "(", "![](", "<!--", "&lt;", "a@"])(
     "many repeats of %j are handled quickly",
     (part) => {
