@@ -21,6 +21,7 @@ Feature: Sort release notes into routine changes and changes that need a closer 
 
   @test
   Scenario Outline: The thresholds of a yes-or-no question
+    # Example values. Those of a review are in src/thresholds.json (issue #13).
     Given the thresholds low 0.2 and high 0.8
     When the probability of "breaking" is <probability>
     Then the answer is <answer>
