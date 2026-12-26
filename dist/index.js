@@ -45,7 +45,7 @@ const OPEN_TARGET = /\]\((?:[^()]|\((?:[^()]|\([^()]*(?:\)|$))*(?:\)|$))*$/;
 const withoutOpenEnd = (markdown) => markdown.replace(OPEN_TARGET, "]()").replace(/<[a-z/!][^<>]*$/i, "");
 /** Cuts the result of `prose`, but never inside a code span, which has no backticks in it. */
 function cutSafe(text, limit, isCut) {
-	if (text.length <= limit) return isCut ? `${text}…` : text;
+	if (!isCut && text.length <= limit) return text;
 	let end = 0;
 	for (const { 0: part, index } of text.matchAll(/`[^`]*`|[^`]/gu)) {
 		if (index + part.length >= limit) break;
