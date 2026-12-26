@@ -19,7 +19,7 @@ Feature: Choose the thresholds of a triage model, and prove that they work
     Given a repository whose releases cannot be read
     When "calibration/collect.ts" runs
     Then it names the repository, and writes no pool
-    And it writes the pool when the last argument is "--allow-missing"
+    And it writes the pool when it is started with "--allow-missing"
 
   @manual
   Scenario: The review of the labels
@@ -36,14 +36,25 @@ Feature: Choose the thresholds of a triage model, and prove that they work
 
   @test
   Scenario: A repository that is not public
-    Given a pull request for a package whose repository is not public
+    Given a package whose repository is private, or becomes private while its releases are read
     When the notes are collected
-    Then the releases of that repository are not read, and the repository is named
+    Then the notes of that repository are left out, and the repository is named
 
   @test
   Scenario: Releases that cannot be read
     When the releases of a repository cannot be read
     Then the repository is named with the reason
+
+  @test
+  Scenario: Notes that the Action cannot find
+    Given an update without a release for its new version
+    When the notes are collected
+    Then a message names the package, and it does not count as a failure
+
+  @test
+  Scenario: A folder without pull requests
+    When the folder with the pages is missing, is a file, or has no pull requests
+    Then the collection stops with an error
 
   # tests/calibration.test.ts
   @test

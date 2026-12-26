@@ -16,18 +16,24 @@ The Action asks a triage provider about each release note, and gets probabilitie
 
 ## Where the release notes come from
 
-The notes come from 2,166 Dependabot pull requests in the public repositories of the owner, from January 1 to December 24, 2026. A search returns at most 1,000 results, so each of these periods has a file of its own: January 1 to April 30, May 1 to June 30, July 1 to August 31, September 1 to October 31, and November 1 to December 24.
+The notes come from 2,166 Dependabot pull requests in the public repositories of the owner, from January 1 to December 24, 2026. A search returns at most 1,000 results, so each of these periods has a file of its own: January 1 to April 30, May 1 to June 30, July 1 to August 31, September 1 to October 31, and November 1 to December 24. These commands stop at the first error, so `select.ts` never reads the pool of an earlier run:
 
 ```bash
-mkdir -p pages
-gh api graphql --paginate --slurp -f query="$(cat calibration/pulls.graphql)" \
-  -f q="user:schalkneethling is:pr is:public author:app/dependabot created:2026-01-01..2026-04-30" \
-  > pages/2026-01.json
-GITHUB_TOKEN=$(gh auth token) node calibration/collect.ts pages pool.jsonl
-node calibration/select.ts pool.jsonl checkouts picked.jsonl
+(
+  set -e
+  mkdir -p pages
+  for period in 2026-01-01..2026-04-30 2026-05-01..2026-06-30 2026-07-01..2026-08-31 \
+    2026-09-01..2026-10-31 2026-11-01..2026-12-24; do
+    gh api graphql --paginate --slurp -f query="$(cat calibration/pulls.graphql)" \
+      -f q="user:schalkneethling is:pr is:public author:app/dependabot created:$period" \
+      > "pages/$period.json"
+  done
+  GITHUB_TOKEN=$(gh auth token) node calibration/collect.ts pages pool.jsonl
+  node calibration/select.ts pool.jsonl checkouts picked.jsonl
+)
 ```
 
-`collect.ts` splits the notes with the code of the Action. It reads the releases of public repositories only, because the dataset is public and your token may read more than that. When the releases of a repository cannot be read, it names the repository and writes nothing. Run it again, or accept the missing notes with `--allow-missing`.
+`collect.ts` splits the notes with the code of the Action. It reads the releases of public repositories only, because the dataset is public and your token may read more than that. When the releases of a repository cannot be read, it names the repository and writes nothing. Run it again, or accept the missing notes with `--allow-missing`. It also lists the notes that the Action itself cannot find, for example those of a repository on GitLab, or those that are older than the newest 300 releases. These do not stop it, because another run finds no more.
 
 `select.ts` needs a checkout of each project in `checkouts/<owner>/<repository>`, because the provider is told how the project uses the package.
 
@@ -88,4 +94,5 @@ The provider and the model must be those of an adapter in `src/providers`. The k
 
 - The groups are small. 59 of 61 caught fits a true share from about 89% to 99%.
 - Most breaking changes and security fixes here were found with a list of words, so a note that does not announce itself is caught less often than the report says.
+- The Action cannot find the notes of some updates, so no such note is here. For these pull requests, it says so in 442 different messages, mostly because no release belongs to the new version.
 - The labels, the choice of the notes from the pool, and the notes with an invented workaround are the work of Claude. The scripts do not repeat that part.

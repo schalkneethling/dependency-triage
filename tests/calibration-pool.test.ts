@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
-import { collectPool, type Pull } from "../calibration/pool.ts";
+import { collectPool, type Pull, readPulls } from "../calibration/pool.ts";
 import { createGitHub } from "../src/github.ts";
+import { projectFolder } from "./support/project.ts";
 
 const pull = (project: string, createdAt: string, body = "", home = "o/lib"): Pull => ({
   title: "Bump lib from 1.0.0 to 1.0.1",
@@ -81,13 +82,16 @@ test("the first pull request with a note supplies the project, also when it wait
   });
 });
 
-test("the releases of a repository that is not public are never read", async () => {
-  const { items, failures, requests } = await collect([pull("me/app", "2026-01-01T00:00:00Z")], {
-    "/repos/o/lib": () => Response.json({ private: true }),
-    "/repos/o/lib/releases": () => Response.json(releases),
+test("the notes of a repository that is not public are left out, also when it changed during the read", async () => {
+  let isPrivate = false;
+  const { items, failures } = await collect([pull("me/app", "2026-01-01T00:00:00Z")], {
+    "/repos/o/lib": () => Response.json({ private: isPrivate }),
+    "/repos/o/lib/releases": () => {
+      isPrivate = true;
+      return Response.json(releases);
+    },
   });
   expect(items).toEqual([]);
-  expect(requests).toEqual(["/repos/o/lib"]);
   expect([...failures]).toEqual([["o/lib", "it is not a public repository"]]);
 });
 
@@ -109,4 +113,42 @@ test("a repository whose releases cannot be read is named once", async () => {
     ["o/lib", "api.github.com answered 404 for /repos/o/lib/releases"],
   ]);
   expect(requests.filter((path) => path === "/repos/o/lib/releases")).toHaveLength(1);
+});
+
+test("notes that the Action cannot find are named, and are not a failure", async () => {
+  const { items, failures, gaps } = await collect(
+    [pull("me/a", "2026-01-01T00:00:00Z"), pull("me/b", "2026-01-02T00:00:00Z")],
+    {
+      "/repos/o/lib": visible,
+      "/repos/o/lib/releases": () => Response.json([{ ...releases[0], tag_name: "v0.9.0" }]),
+    },
+  );
+  expect(items).toEqual([]);
+  expect(failures.size).toBe(0);
+  expect(gaps).toEqual([
+    "No release of `lib` after `1.0.0` up to `1.0.1` was found in `https://github.com/o/lib`.",
+  ]);
+});
+
+test("the pull requests come from every page in the folder", () => {
+  const page = (project: string) =>
+    JSON.stringify([
+      { data: { search: { nodes: [pull(project, "2026-01-01T00:00:00Z")] } } },
+      { data: { search: { nodes: [pull(project, "2026-01-02T00:00:00Z")] } } },
+    ]);
+  const folder = projectFolder({ "a.json": page("me/a"), "b.json": page("me/b"), "c.txt": "x" });
+  expect(readPulls(folder).map(({ repository }) => repository.nameWithOwner)).toEqual([
+    "me/a",
+    "me/a",
+    "me/b",
+    "me/b",
+  ]);
+});
+
+test("a folder without pages, a missing folder, and a file are errors", () => {
+  const folder = projectFolder({ "sub/a.json": "[]" });
+  expect(() => readPulls(folder)).toThrow("has no pull requests");
+  expect(() => readPulls(`${folder}/missing`)).toThrow("ENOENT");
+  expect(() => readPulls(`${folder}/sub/a.json`)).toThrow("ENOTDIR");
+  expect(() => readPulls(`${folder}/sub`)).toThrow("has no pull requests");
 });

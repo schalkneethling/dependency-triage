@@ -1,28 +1,29 @@
-import { globSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { createGitHub } from "../src/github.ts";
 import { createHttpClient, HttpError } from "../src/http.ts";
-import { collectPool, type Pull } from "./pool.ts";
+import { collectPool, readPulls } from "./pool.ts";
 
 // Collects every release note in the Dependabot pull requests that calibration/README.md downloads,
 // split into items by the same code as in the Action:
 //
 //   GITHUB_TOKEN=$(gh auth token) node calibration/collect.ts <folder with the pages> <pool.jsonl>
 //
-// It writes nothing when the releases of a repository cannot be read, unless --allow-missing is
-// the last argument.
+// It writes nothing when the releases of a repository cannot be read, unless it is started with
+// --allow-missing.
 
-const [folder, output, flag] = process.argv.slice(2);
-if (!folder || !output || (flag !== undefined && flag !== "--allow-missing")) {
+const { values, positionals } = parseArgs({
+  options: { "allow-missing": { type: "boolean" } },
+  allowPositionals: true,
+});
+const [folder, output] = positionals;
+if (!folder || !output || positionals.length > 2) {
   throw new Error(
     "Usage: node calibration/collect.ts <folder with the pages> <pool.jsonl> [--allow-missing]",
   );
 }
 
-// `gh api --paginate --slurp` writes one array with all pages.
-const pulls = globSync("*.json", { cwd: folder })
-  .flatMap((file) => JSON.parse(readFileSync(join(folder, file), "utf8")))
-  .flatMap((page): Pull[] => page.data.search.nodes);
+const pulls = readPulls(folder);
 
 const apiUrl = "https://api.github.com";
 const token = process.env["GITHUB_TOKEN"] ?? "";
@@ -44,19 +45,24 @@ async function isPublic(repository: string) {
   }
 }
 
-const { items, failures } = await collectPool({
+const { items, failures, gaps } = await collectPool({
   pulls,
   github: createGitHub({ apiUrl, repository: "", token, fetch }),
   isPublic,
 });
+for (const gap of gaps) {
+  console.error(gap);
+}
 for (const [repository, reason] of failures) {
   console.error(`The releases of ${repository} were not read: ${reason}.`);
 }
-if (failures.size > 0 && flag !== "--allow-missing") {
+if (failures.size > 0 && !values["allow-missing"]) {
   throw new Error(
     "The pool lacks notes, so it was not written. Run this again, or accept that with --allow-missing.",
   );
 }
 
 writeFileSync(output, items.map((item) => `${JSON.stringify(item)}\n`).join(""));
-console.log(`${pulls.length} pull requests, ${items.length} release notes`);
+console.log(
+  `${pulls.length} pull requests, ${items.length} release notes, ${gaps.length} gaps that the Action has too`,
+);
