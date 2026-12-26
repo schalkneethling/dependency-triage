@@ -3,6 +3,7 @@ import type { Update } from "../src/core/updates.ts";
 import type { Facts } from "../src/facts.ts";
 import { subq } from "../src/providers/triage/subq.ts";
 import { ProviderError, type TriageProvider } from "../src/providers/triage/types.ts";
+import calibrated from "../src/thresholds.json" with { type: "json" };
 import { type Thresholds, triage } from "../src/triage.ts";
 import { recordedSnap, type Said, snapBody, type SnapRequest } from "./support/snap.ts";
 
@@ -95,9 +96,18 @@ async function run(
   return { ...(await running), requests, readKey };
 }
 const one = { releases: [release("devalue", ["fix: x"])] };
+/** The tests of the rules have thresholds of their own, so a calibration does not change them. */
+const thresholds: Thresholds = {
+  noul: {
+    breaking: { low: 0.2, high: 0.8 },
+    security: { low: 0.2, high: 0.8 },
+    touches_usage: { low: 0.2, high: 0.8 },
+  },
+  choice: { kind: { minConfidence: 0.6 }, fixed_workaround: { minConfidence: 0.6 } },
+};
 /** The result for one release note with these answers. */
 const decided = async (said: Said, facts: Partial<Facts> = one) =>
-  (await run(facts, (request) => snapBody(request, said))).items[0]!;
+  (await run(facts, (request) => snapBody(request, said), { thresholds })).items[0]!;
 
 const recordedNotes = {
   "v5.9.3-1": "uncertain", // security 0.376
@@ -132,6 +142,7 @@ describe("the recorded answers", () => {
     const { items, total, tokens, notes, limits, model, provider } = await run(
       recordedFacts,
       recordedBody,
+      { thresholds },
     );
     expect(Object.fromEntries(items.map(({ result }, index) => [labels[index], result]))).toEqual(
       recordedNotes,
@@ -163,14 +174,6 @@ describe("the recorded answers", () => {
   });
 
   test("give the same results through another provider", async () => {
-    const thresholds: Thresholds = {
-      noul: {
-        breaking: { low: 0.2, high: 0.8 },
-        security: { low: 0.2, high: 0.8 },
-        touches_usage: { low: 0.2, high: 0.8 },
-      },
-      choice: { kind: { minConfidence: 0.6 }, fixed_workaround: { minConfidence: 0.6 } },
-    };
     const fake: TriageProvider = {
       id: "fake",
       name: "Fake",
@@ -182,7 +185,7 @@ describe("the recorded answers", () => {
       }),
     };
     const viaFake = await run(recordedFacts, undefined, { provider: fake, thresholds });
-    const viaSubq = await run(recordedFacts, recordedBody);
+    const viaSubq = await run(recordedFacts, recordedBody, { thresholds });
     expect(viaFake.items).toEqual(viaSubq.items);
     expect(viaFake.requests).toEqual([]);
     expect(viaFake.tokens).toEqual({ input: 11, output: 22 });
@@ -235,6 +238,23 @@ describe("the thresholds", () => {
     const unsure = await decided({ fixed_workaround: ["w1", 0.59] }, facts);
     expect(unsure).toMatchObject({ result: "routine", workaround: undefined });
     expect(await decided({}, facts)).toMatchObject({ result: "routine", workaround: undefined });
+  });
+
+  test("the calibrated ones of the model are used in a review", async () => {
+    const { low, high } = calibrated.subq["subq-snap-1.3"].noul.breaking;
+    const verdicts = [low - 0.01, low, high - 0.01, high].map(async (breaking) => {
+      const { items } = await run(one, (request) => snapBody(request, { breaking }));
+      return items[0]!.breaking;
+    });
+    expect(await Promise.all(verdicts)).toEqual(["no", "uncertain", "uncertain", "yes"]);
+  });
+
+  test("the calibrated ones reject the wrong match of a workaround from spike #2", async () => {
+    const facts = { ...one, use: { packages: [], actions: [], workarounds: [marker("a")] } };
+    const { items } = await run(facts, (request) =>
+      snapBody(request, { fixed_workaround: ["w1", 0.26] }),
+    );
+    expect(items[0]).toMatchObject({ result: "routine", workaround: undefined });
   });
 
   test("a text that is too long to send whole is never routine", async () => {

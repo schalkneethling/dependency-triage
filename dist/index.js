@@ -3964,20 +3964,20 @@ function append(file, text) {
 }
 // src/triage.ts
 const calibrated = { subq: { "subq-snap-1.3": {
-	"status": "provisional: chosen from the recordings of spike #2, not calibrated until issue #13",
-	"date": "2026-12-23",
+	"date": "2026-12-26",
+	"items": 415,
 	"noul": {
 		"breaking": {
-			"low": .2,
-			"high": .8
+			"low": .4,
+			"high": .5
 		},
 		"security": {
-			"low": .2,
-			"high": .8
+			"low": .05,
+			"high": .25
 		},
 		"touches_usage": {
-			"low": .2,
-			"high": .8
+			"low": 0,
+			"high": .95
 		}
 	},
 	"choice": {
