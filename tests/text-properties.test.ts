@@ -95,15 +95,17 @@ const piece = oneof(active, words, string({ unit: "binary", maxLength: 5 }));
 const spaced = tuple(piece, constantFrom("", " ")).map((parts) => parts.join(""));
 const hostile = array(spaced, { maxLength: 30 }).map((pieces) => pieces.join(""));
 
-// A cut in the wrong place shows only when something is there to be cut. So the input often has to
-// end near a length where the code cuts: the limits of a heading and of a note, and the 4,000
-// characters that `prose` reads. This padding is left out of the result, because what comes after
-// visible padding would be cut off anyway.
+// A cut in the wrong place shows only when something is there to be cut, so the input often has to
+// cross a length where the code cuts. Hidden padding is left out of the result. It moves the input to
+// where `prose` stops reading, or to where it would be cut if it were cut before it is cleaned, and
+// what comes after it still shows. Visible padding stays, and moves the result to its limit.
 const READ = 4000;
 const near = (length: number) => integer({ min: length - 80, max: length + 5 });
-const padding = oneof(nat(READ), near(200), near(1000), near(READ)).map(
+const hidden = oneof(nat(READ), near(200), near(1000), near(READ)).map(
   (length) => "<b>".repeat(length / 3) + " ".repeat(length % 3),
 );
+const visible = oneof(near(200), near(1000)).map((length) => "word ".repeat(length / 5));
+const padding = oneof({ arbitrary: hidden, weight: 3 }, { arbitrary: visible, weight: 1 });
 const limit = oneof(integer({ min: 1, max: 30 }), constantFrom(200, 1000));
 
 /** Leaves out the code spans in the way CommonMark finds them: between two equal runs. */
@@ -169,13 +171,13 @@ describe("prose", () => {
       "/SECRET 'title'",
       "<https://e.example/SECRET>",
     );
-    const hidden = oneof(
+    const markup = oneof(
       address.map((target) => `[text](${target})`),
       address.map((target) => `![text](${target})`),
       address.map((target) => `[![text](${target})](${target})`),
       constantFrom('<img src="https://e.example/SECRET">', "<a href='/SECRET'>", "<!-- SECRET -->"),
     );
-    const text = array(oneof(hidden, words), { maxLength: 12 }).map((parts) => parts.join(""));
+    const text = array(oneof(markup, words), { maxLength: 12 }).map((parts) => parts.join(""));
     await assert(
       property(padding, text, limit, (before, after, most) => {
         expect(prose(before + after, most)).not.toMatch(/SECRET|e\.example/);
