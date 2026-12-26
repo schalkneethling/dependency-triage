@@ -202,6 +202,7 @@ export async function runAction({
     "INPUT_PULL-REQUEST": "",
     "INPUT_SUBQ-API-KEY": "test-subq-key",
     "INPUT_TRIAGE-PROVIDER": "subq",
+    "INPUT_TEXT-PROVIDER": "anthropic",
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: "test-oidc-token",
     ...Object.fromEntries(
       Object.entries(inputs).map(([name, value]) => [`INPUT_${name.toUpperCase()}`, value]),

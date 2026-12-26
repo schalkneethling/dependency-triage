@@ -24,7 +24,9 @@ import {
   reportBody,
   writeReport,
 } from "./post.ts";
-import { triageProviders } from "./providers/index.ts";
+import { investigationLimits } from "./investigate.ts";
+import { textProviders, triageProviders } from "./providers/index.ts";
+import type { TextProvider } from "./providers/text/types.ts";
 import type { TriageProvider } from "./providers/triage/types.ts";
 import { type Env, getInput, log, logError, setOutputs, writeSummary } from "./runtime.ts";
 import { triage as triageNotes } from "./triage.ts";
@@ -77,11 +79,21 @@ export async function review({
     return { config, root };
   };
 
+  /** Finds the adapter that an input names, and fails the run when there is none. */
+  const choose = <P extends { id: string }>(input: string, known: P[]): P | undefined => {
+    const chosen = known.find(({ id }) => id === getInput(env, input));
+    if (!chosen) {
+      const ids = known.map(({ id }) => id).join(", ");
+      fail("Configuration error", `${input} must be one of these: ${ids}`);
+    }
+    return chosen;
+  };
+
   const run = async () => {
-    const provider = providers.find(({ id }) => id === getInput(env, "triage-provider"));
-    if (!provider) {
-      const known = providers.map(({ id }) => id).join(", ");
-      return fail("Configuration error", `triage-provider must be one of these: ${known}`);
+    const provider = choose("triage-provider", providers);
+    const textProvider = choose("text-provider", textProviders);
+    if (!provider || !textProvider) {
+      return;
     }
     const trigger = readTrigger(
       env.GITHUB_EVENT_NAME ?? "",
@@ -103,7 +115,7 @@ export async function review({
       fetch,
     });
     if (trigger.kind === "sweep") {
-      return sweep(github, provider);
+      return sweep(github, { provider, textProvider });
     }
 
     const found = await findPullRequest(github, trigger);
@@ -121,7 +133,7 @@ export async function review({
 
     const isManual = trigger.kind === "manual";
     const finished = trigger.kind === "commit" ? trigger.finished : undefined;
-    const checkout = { ...readCheckout(), provider };
+    const checkout = { ...readCheckout(), provider, textProvider };
     const result = await reviewPull(github, found.pull, { ...checkout, isManual, finished });
     if ("skip" in result) {
       return stop(result.skip);
@@ -134,12 +146,15 @@ export async function review({
   };
 
   /** Reviews every open pull request of Dependabot. A problem with one does not stop the others. */
-  const sweep = async (github: GitHub, provider: TriageProvider) => {
+  const sweep = async (
+    github: GitHub,
+    adapters: { provider: TriageProvider; textProvider: TextProvider },
+  ) => {
     const pulls = await openPullRequests(github);
     const text = `Open pull requests by Dependabot: ${pulls.length}.`;
     summary.push(text);
     log(text);
-    const checkout = { ...readCheckout(), provider };
+    const checkout = { ...readCheckout(), ...adapters };
     for (const { number } of pulls) {
       summary.push(`### Pull request #${number}`);
       try {
@@ -194,12 +209,14 @@ export async function review({
       config,
       root,
       provider,
+      textProvider,
       isManual,
       finished,
     }: {
       config: typeof defaultConfig;
       root: string;
       provider: TriageProvider;
+      textProvider: TextProvider;
       isManual: boolean;
       finished?: number;
     },
@@ -240,6 +257,7 @@ export async function review({
       config,
       modelReviews: countModelReviews(listed),
     });
+    triage.limits.push(...investigationLimits(triage, textProvider, env));
     // A key that does not work must not use up the limit.
     const engines = triage.isUsed ? [triage.model] : [];
     const result = readiness(checks);

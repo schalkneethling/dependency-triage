@@ -211,6 +211,8 @@ function factsOf(item: LabelledItem): Facts {
                 opaqueFiles: use.isOpaque ? files : [],
                 subpaths: [],
                 configFiles: use.hasConfig ? files : [],
+                configImports: [],
+                unfollowedImports: [],
                 scripts: use.hasScripts ? files : [],
                 bins: null,
                 fingerprint: "",

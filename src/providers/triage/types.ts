@@ -2,6 +2,8 @@
 // in src/triage.ts know only this file, so another provider needs one more adapter, and thresholds
 // of its own in src/thresholds.json.
 
+import type { Tokens } from "../types.ts";
+
 /** The answer to a yes-or-no question is the probability of yes. */
 interface NoulQuestion {
   type: "noul";
@@ -32,11 +34,6 @@ export type Answers<Q extends Questions> = {
   [Name in keyof Q]: Q[Name] extends NoulQuestion ? { noul: number } : ChoiceAnswer;
 };
 
-export interface Tokens {
-  input: number;
-  output: number;
-}
-
 /**
  * Asks all questions about one state in one request. Every failure is a `ProviderError`. When
  * `signal` aborts, it stops at once, also between two tries, and the failure is `retryable`.
@@ -56,25 +53,4 @@ export interface TriageProvider {
   /** The input of action.yml that holds the key. */
   keyInput: string;
   connect(options: { key: string; fetch: typeof globalThis.fetch }): Ask;
-}
-
-/**
- * `auth`: the key does not work, so no other request will. `retryable`: the provider did not answer,
- * also not after the retries of the adapter. `invalid-item`: it refused this one state.
- * `invalid-answer`: the answer does not have the form of the questions.
- */
-type ErrorKind = "auth" | "retryable" | "invalid-item" | "invalid-answer";
-
-/** The message says what happened, such as `503`. It can hold untrusted text, but never the key. */
-export class ProviderError extends Error {
-  readonly kind: ErrorKind;
-  /** What an answer cost that was not valid. */
-  readonly tokens: Tokens;
-
-  constructor(kind: ErrorKind, message: string, tokens: Tokens = { input: 0, output: 0 }) {
-    super(message);
-    this.tokens = tokens;
-    this.name = "ProviderError";
-    this.kind = kind;
-  }
 }

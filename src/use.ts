@@ -19,6 +19,8 @@ export interface Use {
   workarounds: (Package["markers"][number] & { isRemovable: boolean; versions: string[] })[];
   /** Set when a part of the project was not searched, which `limits` names. */
   isPartial?: boolean;
+  /** The files that belong to the project and could not be read. */
+  unreadFiles?: string[];
 }
 
 /**
@@ -90,6 +92,7 @@ export function gatherUse({
     actions: [],
     workarounds,
     isPartial: map.skippedFiles.length + map.skippedFolders.length > 0 || undefined,
+    unreadFiles: map.skippedFiles.map(({ file }) => file),
     notes: map.packages
       .filter(({ name, declared }) => declared.length === 0 && direct.includes(name))
       .map(({ name }) => unknown(name, "no `package.json` in the checkout declares it")),

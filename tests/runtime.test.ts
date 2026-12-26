@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { log, logError } from "../src/runtime.ts";
+import { log, logError, maskSecret } from "../src/runtime.ts";
 
 let printed: string[];
 
@@ -39,4 +39,9 @@ test("log leaves ordinary text alone", () => {
 test("logError writes one error annotation, whatever the text holds", () => {
   logError("100% broken\r\n::set-output name=x::y");
   expect(printed).toEqual(["::error::100%25 broken%0D%0A::set-output name=x::y"]);
+});
+
+test("maskSecret writes one command, whatever the secret holds", () => {
+  maskSecret("a%\n::error::b");
+  expect(printed).toEqual(["::add-mask::a%25%0A::error::b"]);
 });

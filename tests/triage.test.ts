@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 import type { Update } from "../src/core/updates.ts";
 import type { Facts } from "../src/facts.ts";
 import { subq } from "../src/providers/triage/subq.ts";
-import { ProviderError, type TriageProvider } from "../src/providers/triage/types.ts";
+import type { TriageProvider } from "../src/providers/triage/types.ts";
+import { ProviderError } from "../src/providers/types.ts";
 import calibrated from "../src/thresholds.json" with { type: "json" };
 import { type Thresholds, triage } from "../src/triage.ts";
 import { recordedSnap, type Said, snapBody, type SnapRequest } from "./support/snap.ts";
@@ -23,6 +24,8 @@ const used = (more: Partial<Package> = {}): Package => ({
   opaqueFiles: [],
   subpaths: [],
   configFiles: [],
+  configImports: [],
+  unfollowedImports: [],
   scripts: [],
   bins: null,
   fingerprint: "",

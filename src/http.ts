@@ -1,5 +1,5 @@
-// Every request the Action makes goes through this file: one allowlist, one timeout, and one
-// retry policy. Each client can reach only the base URL it was created for.
+// Every request the Action makes goes through this file: one allowlist, and one policy for timeouts
+// and retries. Each client can reach only the base URL it was created for.
 
 const TIMEOUT_MS = 20_000;
 const MAX_RETRIES = 4;
@@ -39,9 +39,14 @@ class RefusedError extends Error {
 export function createHttpClient({
   allowed,
   fetch,
+  timeoutMs = TIMEOUT_MS,
+  maxRetries = MAX_RETRIES,
 }: {
   allowed: string;
   fetch: typeof globalThis.fetch;
+  timeoutMs?: number;
+  /** With 0, the caller can put several requests into one `withRetries`. */
+  maxRetries?: number;
 }) {
   const base = new URL(allowed);
   if (base.protocol !== "https:") {
@@ -67,8 +72,8 @@ export function createHttpClient({
   ): Promise<T> {
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      abort.abort(new Error(`${url.host} gave no answer within ${TIMEOUT_MS / 1000} seconds`));
-    }, TIMEOUT_MS);
+      abort.abort(new Error(`${url.host} gave no answer within ${timeoutMs / 1000} seconds`));
+    }, timeoutMs);
     try {
       // A redirect could lead outside the allowlist, so it is an error here. `get` and `download`
       // look at where it leads.
@@ -96,14 +101,17 @@ export function createHttpClient({
      * with one for a repository that was renamed, and asks clients to follow it:
      * https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#follow-redirects
      */
-    async get(address: string, headers: Record<string, string>) {
+    async get(address: string, headers: Record<string, string>, signal?: AbortSignal) {
       const url = check(address);
       const read = (from: URL) =>
-        send(from, { headers }, "ok", async (response) => ({
-          body: await response.text(),
-          headers: response.headers,
-        }));
-      return withRetries(async () => {
+        send(
+          from,
+          { headers },
+          "ok",
+          async (response) => ({ body: await response.text(), headers: response.headers }),
+          signal,
+        );
+      const attempt = async () => {
         try {
           return await read(url);
         } catch (error) {
@@ -116,7 +124,8 @@ export function createHttpClient({
           }
           return read(check(new URL(location, url).href));
         }
-      });
+      };
+      return withRetries(attempt, signal, { maxRetries });
     },
 
     /**
@@ -138,7 +147,7 @@ export function createHttpClient({
       };
       const attempt = () => send(url, request, "ok", (response) => response.body?.cancel());
       if (method === "DELETE") {
-        await withRetries(attempt);
+        await withRetries(attempt, undefined, { maxRetries });
         return;
       }
       try {
@@ -151,21 +160,19 @@ export function createHttpClient({
     /**
      * Sends a question to an API that takes it as a POST. It changes nothing there, so it is sent
      * again as in `get`. `readType` finds the kind of an error in the body of the answer. `signal`
-     * ends the request, and the wait before the next one.
+     * ends the request, and the wait before the next one. `headers` can be a function, which is
+     * called for each request, because a token can expire during the wait.
      */
     async ask(
       address: string,
-      headers: Record<string, string>,
+      headers: Record<string, string> | (() => Promise<Record<string, string>>),
       question: unknown,
       readType: (body: string) => string,
       signal: AbortSignal,
+      onRetry?: () => boolean,
     ): Promise<string> {
       const url = check(address);
-      const request = {
-        method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify(question),
-      };
+      const body = JSON.stringify(question);
       const read = async (response: Response) => {
         if (response.ok) {
           return response.text();
@@ -173,10 +180,22 @@ export function createHttpClient({
         // The status says enough when the body cannot be read.
         const body = await response.text().catch(() => "");
         const error = new HttpError(url, response, readType(body));
-        // Only GitHub uses 403 for a rate limit. Here it says that the key does not work.
-        throw error.status === 403 ? markFinal(error) : error;
+        // Only GitHub uses 403 for a rate limit. Here it says that the key does not work. Anthropic
+        // says with a header that another try is pointless:
+        // https://platform.claude.com/docs/en/api/errors#retries
+        const isFinal = error.status === 403 || response.headers.get("x-should-retry") === "false";
+        throw isFinal ? markFinal(error) : error;
       };
-      return withRetries(() => send(url, request, "any", read, signal), signal);
+      const attempt = async () => {
+        const own = typeof headers === "function" ? await headers() : headers;
+        const request = {
+          method: "POST",
+          headers: { ...own, "content-type": "application/json" },
+          body,
+        };
+        return send(url, request, "any", read, signal);
+      };
+      return withRetries(attempt, signal, { maxRetries, onRetry });
     },
 
     /**
@@ -191,7 +210,7 @@ export function createHttpClient({
     ) {
       const url = check(address);
       // Each try asks for a new address, because GitHub's are valid for one minute.
-      return withRetries(async () => {
+      const attempt = async () => {
         const location = await send(url, { headers }, 302, async (response) => {
           await response.body?.cancel();
           return response.headers.get("location") ?? "";
@@ -203,7 +222,8 @@ export function createHttpClient({
           throw new RefusedError(`the redirect leads to ${target?.origin ?? "no address"}`);
         }
         return send(target, { headers: {} }, "ok", readEnd);
-      });
+      };
+      return withRetries(attempt, undefined, { maxRetries });
     },
   };
 }
@@ -211,20 +231,28 @@ export function createHttpClient({
 // The errors after which nothing is sent again, also not by a `withRetries` around another one.
 const finalErrors = new WeakSet<Error>();
 
-function markFinal(error: unknown) {
+export function markFinal(error: unknown) {
   if (error instanceof Error) {
     finalErrors.add(error);
   }
   return error;
 }
 
-export async function withRetries<T>(attempt: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+/** `onRetry` is called right before each new try, and prevents it by returning false. */
+export async function withRetries<T>(
+  attempt: () => Promise<T>,
+  signal?: AbortSignal,
+  { maxRetries = MAX_RETRIES, onRetry }: { maxRetries?: number; onRetry?: () => boolean } = {},
+): Promise<T> {
+  if (maxRetries === 0) {
+    return attempt(); // The error is not final, because the caller decides about it.
+  }
   for (let retries = 0; ; retries++) {
     try {
       return await attempt();
     } catch (error) {
-      const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
-      if (wait === null || !(await sleep(wait, signal))) {
+      const wait = retries < maxRetries ? retryDelay(error, retries) : null;
+      if (wait === null || !(await sleep(wait, signal)) || onRetry?.() === false) {
         throw markFinal(error);
       }
     }

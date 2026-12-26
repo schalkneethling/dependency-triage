@@ -26,8 +26,21 @@ export function log(text: string): void {
 
 /** Shows an error on the run's page. The text is escaped, so it cannot end the command. */
 export function logError(text: string): void {
+  command("error", text);
+}
+
+/**
+ * Tells the runner to show `***` in place of a secret from now on. The runner reads this line and
+ * does not show the secret:
+ * https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#masking-a-value-in-a-log
+ */
+export function maskSecret(secret: string): void {
+  command("add-mask", secret);
+}
+
+function command(name: string, text: string): void {
   const data = text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
-  console.log(`::error::${data}`);
+  console.log(`::${name}::${data}`);
 }
 
 export function setOutputs(env: Env, outputs: Record<string, string>): void {
