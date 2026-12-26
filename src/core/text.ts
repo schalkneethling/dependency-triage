@@ -40,13 +40,16 @@ export function fence(lines: string[]): string {
 }
 
 const MAX_PROSE = 1000;
+// More than is shown, because the addresses of links and the HTML tags are left out.
+const MAX_READ = 4 * MAX_PROSE;
 
 /**
  * Turns untrusted Markdown, such as a release note or a model's sentence, into one line of plain
- * words and code spans. Images, HTML tags, and the addresses of links are removed.
+ * words and code spans. Images, HTML tags, and the addresses of links are removed. Only then is it
+ * cut, because half of a link is not a link anymore, and its address would stay.
  */
-export function prose(markdown: string): string {
-  const text = visible(markdown.slice(0, MAX_PROSE))
+export function prose(markdown: string, limit = MAX_PROSE): string {
+  const text = visible(markdown.slice(0, MAX_READ))
     .replace(/[\s\u0085]+/g, " ")
     .trim();
   const safe = splitCode(text)
@@ -57,7 +60,22 @@ export function prose(markdown: string): string {
   // A list, a heading, or a rule can only start at the first word.
   const start = /^(?:[-+=]+|\d+[.)])(?= |$)/.exec(safe)?.[0] ?? "";
   const line = start ? codeSpan(start) + safe.slice(start.length) : safe;
-  return inertInRawText(markdown.length > MAX_PROSE ? `${line}…` : line);
+  return cutSafe(inertInRawText(line), limit, markdown.length > MAX_READ);
+}
+
+/** Cuts the result of `prose`, but never inside a code span, which has no backticks in it. */
+function cutSafe(text: string, limit: number, isCut: boolean): string {
+  if (text.length <= limit) {
+    return isCut ? `${text}…` : text;
+  }
+  let end = 0;
+  for (const { 0: part, index } of text.matchAll(/`[^`]*`|[^`]/gu)) {
+    if (index + part.length >= limit) {
+      break;
+    }
+    end = index + part.length;
+  }
+  return `${text.slice(0, end).trimEnd()}…`;
 }
 
 /** Splits Markdown at its code spans. A run of backticks that nothing closes is text. */

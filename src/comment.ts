@@ -2,7 +2,7 @@ import { type Bucket, type Check, type Readiness, readinessLine } from "./core/c
 import { groupFamilies, hasMajorBump } from "./core/lockfile.ts";
 import { isUpgrade } from "./core/semver.ts";
 import { type Block, renderReport } from "./core/report.ts";
-import { codeSpan, codeSpans, cut, fence, prose, webLink } from "./core/text.ts";
+import { codeSpan, codeSpans, fence, prose, webLink } from "./core/text.ts";
 import type { Update } from "./core/updates.ts";
 import type { Facts, FailureLog } from "./facts.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
@@ -114,7 +114,7 @@ function quote(item: TriagedItem, { provider }: Triage): string {
     isCut ? "only its start was read" : "",
   ].filter(Boolean);
   const said = remarks.length > 0 ? ` (${provider}: ${remarks.join(", ")})` : "";
-  const heading = prose(cut(item.heading, MAX_HEADING));
+  const heading = prose(item.heading, MAX_HEADING);
   const place = heading ? `, under "${heading}"` : "";
   return `${codeSpan(item.package)} ${codeSpan(item.version)}${place}: ${sentence(item.text)}${said}.`;
 }

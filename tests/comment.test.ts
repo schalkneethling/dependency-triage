@@ -571,6 +571,8 @@ test.each([
   ["&nbsp;&nbsp;&nbsp;🚨 Breaking Changes", ', under "🚨 Breaking Changes"'],
   ["[Fixes](https://e.example/1) by @someone, #12", ', under "Fixes by `@\u200csomeone`, `#12`"'],
   ["x ".repeat(150), `, under "${"x ".repeat(99)}x…"`],
+  // The limit counts what is shown, not the address of a link.
+  [`[Fixes](https://e.example/${"x".repeat(300)}) for all`, ', under "Fixes for all"'],
   // Nothing is left of these.
   ["![x](https://attacker.example/?d=SECRET)", ""],
   ["", ""],
