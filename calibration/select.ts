@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Update } from "../src/core/updates.ts";
 import { gatherUse } from "../src/use.ts";
-import type { PoolItem } from "./collect.ts";
+import type { PoolItem } from "./pool.ts";
 
 // Picks the release notes to label from the pool, and adds how the project uses their packages:
 //

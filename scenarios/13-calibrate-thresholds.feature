@@ -15,10 +15,35 @@ Feature: Choose the thresholds of a triage model, and prove that they work
     And the answers are recorded without the key
 
   @manual
+  Scenario: A collection that lacks notes
+    Given a repository whose releases cannot be read
+    When "calibration/collect.ts" runs
+    Then it names the repository, and writes no pool
+    And it writes the pool when the last argument is "--allow-missing"
+
+  @manual
   Scenario: The review of the labels
     Given the labels that were written before the provider saw a note
     When the owner reviews them
     Then the thresholds are chosen only after that review
+
+  # tests/calibration-pool.test.ts
+  @test
+  Scenario: The project of a collected note
+    Given two pull requests with the same release note
+    When the notes are collected
+    Then the note belongs to the project of the first pull request, whichever request ends first
+
+  @test
+  Scenario: A repository that is not public
+    Given a pull request for a package whose repository is not public
+    When the notes are collected
+    Then the releases of that repository are not read, and the repository is named
+
+  @test
+  Scenario: Releases that cannot be read
+    When the releases of a repository cannot be read
+    Then the repository is named with the reason
 
   # tests/calibration.test.ts
   @test
@@ -53,6 +78,7 @@ Feature: Choose the thresholds of a triage model, and prove that they work
     When the held-out notes are triaged
     Then "breaking" or "security" is yes or uncertain for at least 95% of the breaking changes and security fixes
     And otherwise the report says that the target cannot be reached, and the owner decides
+    And the test fails until the owner approves an exception for the model in the test
 
   @test
   Scenario: The share of candidates

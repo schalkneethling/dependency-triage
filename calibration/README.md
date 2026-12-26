@@ -4,21 +4,22 @@ The Action asks a triage provider about each release note, and gets probabilitie
 
 ## Files
 
-| File                          | What it is                                                                                     |
-| ----------------------------- | ---------------------------------------------------------------------------------------------- |
-| `items.jsonl`                 | The labelled release notes, one on each line                                                   |
-| `answers/<provider>/`         | The recorded answers of each model for those notes, with a hash of the request for each answer |
-| `pulls.graphql`, `collect.ts` | Collect the release notes from Dependabot pull requests                                        |
-| `select.ts`                   | Picks the notes to label                                                                       |
-| `record.ts`                   | The live run: asks a provider about each note, and records the answers                         |
-| `calibrate.ts`                | Chooses the thresholds from the recorded answers, and writes the report                        |
-| `reports/<provider>/`         | The report of each model                                                                       |
+| File                                     | What it is                                                                                     |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `items.jsonl`                            | The labelled release notes, one on each line                                                   |
+| `answers/<provider>/`                    | The recorded answers of each model for those notes, with a hash of the request for each answer |
+| `pulls.graphql`, `collect.ts`, `pool.ts` | Collect the release notes from Dependabot pull requests                                        |
+| `select.ts`                              | Picks the notes to label                                                                       |
+| `record.ts`                              | The live run: asks a provider about each note, and records the answers                         |
+| `calibrate.ts`                           | Chooses the thresholds from the recorded answers, and writes the report                        |
+| `reports/<provider>/`                    | The report of each model                                                                       |
 
 ## Where the release notes come from
 
 The notes come from 2,166 Dependabot pull requests in the public repositories of the owner, from January 1 to December 24, 2026. A search returns at most 1,000 results, so each of these periods has a file of its own: January 1 to April 30, May 1 to June 30, July 1 to August 31, September 1 to October 31, and November 1 to December 24.
 
 ```bash
+mkdir -p pages
 gh api graphql --paginate --slurp -f query="$(cat calibration/pulls.graphql)" \
   -f q="user:schalkneethling is:pr is:public author:app/dependabot created:2026-01-01..2026-04-30" \
   > pages/2026-01.json
@@ -26,7 +27,9 @@ GITHUB_TOKEN=$(gh auth token) node calibration/collect.ts pages pool.jsonl
 node calibration/select.ts pool.jsonl checkouts picked.jsonl
 ```
 
-`collect.ts` splits the notes with the code of the Action. `select.ts` needs a checkout of each project in `checkouts/<owner>/<repository>`, because the provider is told how the project uses the package.
+`collect.ts` splits the notes with the code of the Action. It reads the releases of public repositories only, because the dataset is public and your token may read more than that. When the releases of a repository cannot be read, it names the repository and writes nothing. Run it again, or accept the missing notes with `--allow-missing`.
+
+`select.ts` needs a checkout of each project in `checkouts/<owner>/<repository>`, because the provider is told how the project uses the package.
 
 The order of the notes is that of a hash of their IDs, so nobody chose them. The field `source` says why a note is here:
 
@@ -61,7 +64,7 @@ These rules were written before the first live run, except the start at 0.6 for 
 - `low` is at most 0.9, so that there is room for the band. When no value of `high` or `minConfidence` is right often enough, it is 1, and the report names the question.
 - `fixed_workaround` uses every note that has a label for it. The other questions leave out the notes of the group `workaround`, because those repeat a note of another group.
 
-A held-out note that is breaking or a security fix is caught when its `breaking` or its `security` answer is yes or uncertain. The provider earns its place only when at least 95% of those are caught, and at most half of the held-out `random` notes become candidates. Otherwise, the owner decides.
+A held-out note that is breaking or a security fix is caught when its `breaking` or its `security` answer is yes or uncertain. The provider earns its place only when at least 95% of those are caught, and at most half of the held-out `random` notes become candidates. Otherwise, the owner decides, and CI fails until then: `tests/calibration.test.ts` requires both targets for every model. To accept a model that misses one, the owner approves a pull request that adds an exception for that model to the test, and the reason to this file. No model has an exception.
 
 For `subq-snap-1.3`, both targets are reached when breaking changes and security fixes count together. The security fixes alone are at 24 of 26 (92%). The owner accepted that on December 26, 2026, because the text of the two that were missed does not mention security.
 
