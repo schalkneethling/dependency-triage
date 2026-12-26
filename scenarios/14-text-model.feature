@@ -36,6 +36,21 @@ Feature: Let a text model look at the code of the project, within fixed limits
     When a test reads the module of the tools and everything that it imports
     Then none of them imports a module for the network or for programs, calls fetch, or reads process
 
+  # tests/findings.test.ts and tests/package-files.test.ts
+  @test
+  Scenario Outline: A project that is not affected needs proof
+    Given the model says that a change does not affect the project
+    And <case>
+    When the findings are checked
+    Then the finding becomes "unable-to-determine"
+
+    Examples:
+      | case                                                            |
+      | only the configuration of the project names the package         |
+      | a file loads the package without a name, as in import "package" |
+      | the tools refuse to read a file of the list                     |
+      | the finding rests on no line and no search of the tools         |
+
   # tests/dependency-map.test.ts and tests/package-files.test.ts
   @test
   Scenario: The local files of a configuration file count as files of the package

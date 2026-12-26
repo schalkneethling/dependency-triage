@@ -26,6 +26,7 @@ const used = (more: Partial<Package> = {}): Package => ({
   configFiles: [],
   configImports: [],
   unfollowedImports: [],
+  unnamedFiles: [],
   scripts: [],
   bins: null,
   fingerprint: "",
@@ -419,6 +420,7 @@ describe("the limits", () => {
     expect(last.items).toHaveLength(1);
     const reached = await run(one, undefined, { modelReviews: 5 });
     expect(reached.requests).toEqual([]);
+    expect([last.isAllowed, reached.isAllowed]).toEqual([true, false]);
     expect(reached.readKey).not.toHaveBeenCalled();
     expect(reached.notes).toEqual([
       "The release notes were not analyzed, because this pull request reached its limit of 5 reviews with a model (`maxModelReviews`).",
@@ -429,7 +431,7 @@ describe("the limits", () => {
 
   test.each([{ maxItems: 0 }, { maxModelReviews: 0 }])("%j turns triage off", async (config) => {
     const off = await run(one, undefined, { config });
-    expect([off.requests, off.notes, off.total]).toEqual([[], [], 1]);
+    expect([off.requests, off.notes, off.total, off.isAllowed]).toEqual([[], [], 1, false]);
     expect(off.limits).toEqual([
       "The release notes were not analyzed, because the configuration allows no use of a model.",
     ]);

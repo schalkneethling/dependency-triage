@@ -14,7 +14,12 @@ const finding = (more: object = {}) => ({
 /** Reads findings after tools that showed line 1 of a.js, and searched for "parse(". */
 const read = (
   findings: unknown,
-  { itemIds = ["i1"], isComplete = true, answer = JSON.stringify({ findings }) } = {},
+  {
+    itemIds = ["i1"],
+    isComplete = true,
+    unreadable = [] as string[],
+    answer = JSON.stringify({ findings }),
+  } = {},
 ) =>
   readFindings(answer, {
     name: "Claude",
@@ -24,6 +29,7 @@ const read = (
     tools: {
       hasShown: (path, line) => path === "a.js" && line === 1,
       hasSearched: (text) => text === "parse(",
+      findUnreadable: () => unreadable,
     },
   });
 const first = (more: object, options = {}) => read([finding(more)], options).findings![0]!;
@@ -64,6 +70,25 @@ describe("the impact", () => {
       expect(first({ impact }, { isComplete: false }).impact).toBe("unable-to-determine");
     },
   );
+
+  test.each(["does-not-impact", "not-applicable"])(
+    "%s is unable to determine when the model looked at nothing",
+    (impact) => {
+      const nothing = { impact, evidence: [], searched: ["never searched"] };
+      expect(first(nothing).impact).toBe("unable-to-determine");
+      expect(first({ ...nothing, evidence: [{ path: "a.js", line: 1 }] }).impact).toBe(
+        "not-affected",
+      );
+    },
+  );
+
+  test("is unable to determine when the tools refuse a file of the list", () => {
+    const calm = finding({ impact: "does-not-impact" });
+    expect(read([calm], { unreadable: ["key.js"] })).toMatchObject({
+      findings: [{ impact: "unable-to-determine" }],
+      notes: ["`devalue`: `key.js` could not be read by Claude."],
+    });
+  });
 
   test("stays when the list is not complete, but a tool showed the evidence", () => {
     expect(first({}, { isComplete: false }).impact).toBe("impacts");

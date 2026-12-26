@@ -576,6 +576,7 @@ describe("formatText", () => {
     configFiles: [],
     configImports: [],
     unfollowedImports: [],
+    unnamedFiles: [],
     scripts: [],
     bins: null,
     fingerprint: "none",

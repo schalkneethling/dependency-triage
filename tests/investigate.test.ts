@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { investigationLimits } from "../src/investigate.ts";
+import { textProviders } from "../src/providers/index.ts";
 import { ids, job, TOKEN_HOST } from "./support/claude.ts";
 import { recordedCase } from "./support/recorded.ts";
 import { Reply, runAction } from "./support/run.ts";
@@ -15,6 +17,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+const untriaged = {
+  provider: "SubQ",
+  model: "m",
+  total: 1,
+  items: [],
+  isUsed: false,
+  tokens: { input: 0, output: 0 },
+  notes: [],
+  limits: [],
+};
 
 /** Reviews the recorded pull request #1457. By default, each release note needs a closer look. */
 async function reviewWith(more: Partial<Parameters<typeof runAction>[0]> = {}) {
@@ -76,6 +89,14 @@ describe("federation that is not configured", () => {
     const { comment } = await reviewWith({ inputs: { "subq-api-key": "" } });
     expect(comment).toContain(LIMIT);
   });
+});
+
+test.each([
+  ["turned off", { isAllowed: false }, []],
+  ["allowed", { isAllowed: true }, [expect.stringContaining(LIMIT)]],
+])("the setup is mentioned only when models may work: %s", (_case, more, expected) => {
+  const triage = { ...untriaged, ...more };
+  expect(investigationLimits(triage, textProviders[0]!, {})).toEqual(expected);
 });
 
 test("a job without the permission for tokens is told so", async () => {

@@ -64,8 +64,8 @@ export function readFindings(
     package: string;
     /** The release notes that the model got. */
     itemIds: string[];
-    tools: Pick<Tools, "hasShown" | "hasSearched">;
-    /** Whether the model could read every file that has to do with the package. */
+    tools: Pick<Tools, "hasShown" | "hasSearched" | "findUnreadable">;
+    /** Whether the list names every file that has to do with the package. */
     isComplete: boolean;
   },
 ): { findings: Finding[]; notes: string[] } | { findings: null; problem: string } {
@@ -76,15 +76,21 @@ export function readFindings(
       problem: `the findings of ${name} do not have the form that was asked for`,
     };
   }
+  const unreadable = tools.findUnreadable();
   const isShown = ({ path, line }: { path: string; line: number }) => tools.hasShown(path, line);
 
   const check = (said: Said): Finding => {
     const evidence = said.evidence.filter(isShown);
+    const searched = said.searched.filter(tools.hasSearched);
     return {
       ...said,
       evidence,
-      impact: judge(said.impact, { hasEvidence: evidence.length > 0, isComplete }),
-      searched: said.searched.filter(tools.hasSearched),
+      impact: judge(said.impact, {
+        hasEvidence: evidence.length > 0,
+        hasSearched: searched.length > 0,
+        isComplete: isComplete && unreadable.length === 0,
+      }),
+      searched,
       workaround: said.workaround && isShown(said.workaround) ? said.workaround : null,
     };
   };
@@ -100,6 +106,7 @@ export function readFindings(
       (group) => group.toSorted((a, b) => ranks[b.impact] - ranks[a.impact])[0]!,
     ),
     notes: [
+      ...unreadable.map((file) => `${label}: ${codeSpan(file)} could not be read by ${name}.`),
       ...(unknown > 0
         ? [
             `${label}: ${unknown === 1 ? "one finding" : `${unknown} findings`} of ${name} ${unknown === 1 ? "was" : "were"} dropped, because no release note with that ID was sent.`,
@@ -118,14 +125,19 @@ const ranks = { "not-affected": 0, "unable-to-determine": 1, impacts: 2 };
 
 function judge(
   impact: Said["impact"],
-  { hasEvidence, isComplete }: { hasEvidence: boolean; isComplete: boolean },
+  {
+    hasEvidence,
+    hasSearched,
+    isComplete,
+  }: { hasEvidence: boolean; hasSearched: boolean; isComplete: boolean },
 ): Finding["impact"] {
   switch (impact) {
     case "impacts":
       return hasEvidence ? "impacts" : "unable-to-determine";
     case "does-not-impact":
     case "not-applicable":
-      return isComplete ? "not-affected" : "unable-to-determine";
+      // A model that looked at nothing cannot know this.
+      return isComplete && (hasEvidence || hasSearched) ? "not-affected" : "unable-to-determine";
     case "unable-to-determine":
       return impact;
   }

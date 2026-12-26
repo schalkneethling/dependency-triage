@@ -2408,6 +2408,47 @@ const FOLLOWED_EXTENSIONS = /* @__PURE__ */ new Set([
 const isFollowed = (file) => FOLLOWED_EXTENSIONS.has(extname(file)) || /^\.[\w-]+rc$/.test(basename(file));
 /** A text such as "./rules/a.js" that can be a file which a configuration loads, or one it writes. */
 const isLocalPath = (text) => /^\.{1,2}\/[^*{}\s]+$/.test(text);
+/** A text such as "test/setup.ts", which is a path only when it leads to a file of the project. */
+const isMaybePath = (text) => /^[^*{}\s:]+$/.test(text) && (text.includes("/") || FOLLOWED_EXTENSIONS.has(extname(text)));
+const IGNORE_KEYS = /* @__PURE__ */ new Set([
+	"exclude",
+	"globalIgnores",
+	"ignore",
+	"ignoreFiles",
+	"ignorePatterns",
+	"ignores"
+]);
+/** Finds the texts in a configuration that can be paths. `source` is code or JSON. */
+function findPathTexts(source, jsx) {
+	const tokens = lexScript(source, jsx);
+	const closing = findClosings(tokens);
+	const texts = [];
+	let aliasEnd = -1;
+	for (let index = 0; index < tokens.length; index++) {
+		const { kind, value } = tokens[index];
+		const open = isCode(tokens[index + 1], ":") ? index + 2 : index + 1;
+		const end = isCode(tokens[open], "(", "[", "{") ? closing.get(open) : void 0;
+		if (end !== void 0 && IGNORE_KEYS.has(value)) {
+			index = end;
+			continue;
+		}
+		if (end !== void 0 && value === "alias") aliasEnd = end;
+		if (end !== void 0 && isCode(tokens[index], "join", "resolve")) {
+			const parts = tokens.slice(open, end).filter((token) => token.kind === "string");
+			if (parts.length > 1) texts.push(`./${parts.map((part) => part.value).join("/")}`);
+		}
+		if (kind === "string" && (index > aliasEnd || extname(value))) texts.push(value);
+	}
+	return texts;
+}
+/** Maps the index of each opening bracket to the index of the one that closes it. */
+function findClosings(tokens) {
+	const closing = /* @__PURE__ */ new Map();
+	const open = [];
+	for (const [index, token] of tokens.entries()) if (isCode(token, "(", "[", "{")) open.push(index);
+	else if (isCode(token, ")", "]", "}") && open.length > 0) closing.set(open.pop(), index);
+	return closing;
+}
 /**
 * Finds what a file loads. `imports` are certain, and null stands for one that the source does not
 * name. `paths` are only texts that look like a path, as in plugins: ["./rules/a.js"].
@@ -2424,16 +2465,15 @@ function findLocalPaths(file, text, internalNames) {
 			if ((name === null || internalNames.has(name)) && !/^(?!file:)[a-z][\w+.-]*:/i.test(specifier)) imports.push(specifier);
 		}
 		if (hasComputedImport(source, jsx)) imports.push(null);
-		const strings = lexScript(source, jsx).filter(({ kind }) => kind === "string");
-		paths.push(...strings.map(({ value }) => value));
+		paths.push(...findPathTexts(source, jsx));
 	}
 	else {
-		const source = extension === ".json" || /^\s*[{[]/.test(text) ? stripComments(text, false) : text.replace(/(^|\s)#.*$/gm, "$1");
-		paths.push(...source.split(/[\s"',[\]]+/));
+		const isJson = extension === ".json" || /^\s*[{[]/.test(text);
+		paths.push(...isJson ? findPathTexts(stripComments(text, false), false) : text.replace(/(^|\s)#.*$/gm, "$1").split(/[\s"',[\]]+/));
 	}
 	return {
 		imports,
-		paths: paths.filter(isLocalPath)
+		paths: paths.map((path) => path.replace(/^<rootDir>\//, "./")).filter((path) => isLocalPath(path) || isMaybePath(path))
 	};
 }
 const MAX_CONFIG_IMPORTS = 100;
@@ -2473,10 +2513,10 @@ function followConfigFiles(root, configFiles, files, internalNames) {
 			else skip(file, path ?? "");
 		}
 		for (const path of paths) {
-			const target = resolveLocal(file, path, files);
+			const target = resolveLocal(file, path, files) ?? resolveLocal("", path, files);
 			const isOutput = path.split("/").some((part) => part === "node_modules" || SKIPPED_DIRECTORIES.has(part));
 			if (target) follow(target, path);
-			else if (CODE_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
+			else if (isLocalPath(path) && CODE_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
 		}
 	}
 	return {
@@ -2567,6 +2607,7 @@ function buildMap({ root, packages } = {}) {
 			files: fileEntries.map(({ file }) => file).sort(),
 			symbols: Object.fromEntries(symbolCounts),
 			opaqueFiles: fileEntries.filter(({ symbols }) => symbols.some((symbol) => OPAQUE_SYMBOLS.has(symbol))).map(({ file }) => file).sort(),
+			unnamedFiles: fileEntries.filter(({ symbols }) => symbols.length === 0).map(({ file }) => file).sort(),
 			subpaths: entry ? [...entry.subpaths].sort() : [],
 			configFiles,
 			...followConfigFiles(absoluteRoot, configFiles, listed, internalNames),
@@ -3992,8 +4033,9 @@ function readData(comment) {
 * Says why no text model looks at the release notes that need a closer look, as whole sentences for
 * the "Could not verify" section. Issue #15 adds the investigation itself.
 */
-function investigationLimits({ items, total }, { findProblem }, env) {
-	const problem = items.length === total && items.every(({ result }) => result === "routine") ? "" : findProblem(env);
+function investigationLimits({ items, total, isAllowed }, { findProblem }, env) {
+	const isSettled = items.length === total && items.every(({ result }) => result === "routine");
+	const problem = isAllowed && !isSettled ? findProblem(env) : "";
 	return problem ? [`No release note was compared with the code of the project, because ${problem}.`] : [];
 }
 // src/runtime.ts
@@ -4288,7 +4330,7 @@ function toMessage(message) {
 function errorType$1(body) {
 	const { type, details } = parse(body)?.error ?? {};
 	const known = details?.error_code ?? type;
-	return typeof known === "string" ? known.slice(0, 50) : "";
+	return typeof known === "string" && /^[a-z_]{1,50}$/.test(known) ? known : "";
 }
 function explain(error, model) {
 	const status = error instanceof HttpError ? error.status : 0;
@@ -4449,6 +4491,7 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 		model: provider.model,
 		total: all.length,
 		items: [],
+		isAllowed: true,
 		isUsed: false,
 		tokens: {
 			input: 0,
@@ -4460,10 +4503,12 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 	const notAnalyzed = (reason) => `The release notes were not analyzed, because ${reason}`;
 	if (all.length === 0) return result;
 	if (config.maxModelReviews === 0 || config.maxItems === 0) {
+		result.isAllowed = false;
 		result.limits.push(notAnalyzed("the configuration allows no use of a model."));
 		return result;
 	}
 	if (modelReviews >= config.maxModelReviews) {
+		result.isAllowed = false;
 		const limit = config.maxModelReviews === 1 ? "1 review" : `${config.maxModelReviews} reviews`;
 		result.notes.push(notAnalyzed(`this pull request reached its limit of ${limit} with a model (\`maxModelReviews\`).`));
 		return result;

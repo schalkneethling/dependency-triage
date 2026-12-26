@@ -24,11 +24,14 @@ const update = (name: string): Update => ({
 
 function list(name: string, files: Record<string, string>, ecosystem = "npm") {
   const root = projectFolder({ ...manifest(name), ...files });
-  return {
-    root,
-    ...filesOf(name, gatherUse({ root, ecosystem, updates: [update(name)], files: [] })),
-  };
+  const use = gatherUse({ root, ecosystem, updates: [update(name)], files: [] });
+  const { files: found, gaps } = filesOf(name, use);
+  // Most cases look at one configuration file, and `isHidden` leaves the gap for that out of `gaps`.
+  const isHidden = gaps.includes(onlyConfigured(name));
+  return { root, files: found, isHidden, gaps: gaps.filter((gap) => gap !== onlyConfigured(name)) };
 }
+const onlyConfigured = (name: string) =>
+  `Only the configuration names \`${name}\`, so the files that it works on are not known.`;
 
 test("the list has the files that the map names, and no other", () => {
   const { files, gaps } = list("eslint", {
@@ -116,9 +119,35 @@ test("a package that no known file imports or configures has a gap", () => {
   expect(gaps).toEqual(["No file that imports or configures `typescript` was found."]);
 });
 
+describe("a package that works on files which do not name it", () => {
+  test.each([
+    ["jest", { "jest.config.js": "", "a.test.js": "jest.fn();" }],
+    ["eslint", { ".eslintrc.json": "{}", "a.js": "" }],
+    ["vite", { "vite.config.ts": 'import { defineConfig } from "vite";', "a.js": "" }],
+    ["vite", { "vite.config.ts": 'import "./x.js";', "x.js": 'import { a } from "vite";' }],
+  ])("has a gap when only its configuration names it: %s with %j", (name, files) => {
+    expect(list(name, files).isHidden).toBe(true);
+  });
+
+  test("has no such gap when another file imports it", () => {
+    const files = { "vitest.config.ts": "", "a.test.ts": 'import { test } from "vitest";' };
+    expect(list("vitest", files)).toMatchObject({ isHidden: false, gaps: [] });
+  });
+
+  test.each([
+    ["a.js", 'import "x";'],
+    ["a.css", '@import "x";'],
+  ])("has a gap when %s loads it with %s", (file, code) => {
+    const files = { [file]: code, "b.js": 'import { b } from "x";' };
+    expect(list("x", files).gaps).toEqual([
+      `\`${file}\` loads \`x\` without a name, so its use in other files is not known.`,
+    ]);
+  });
+});
+
 test("a file that is too large to search is a gap", () => {
   const { gaps } = list("eslint", {
-    "a.js": 'import "eslint";',
+    "a.js": 'import { ESLint } from "eslint";',
     "big.js": `import "eslint"; // ${"x".repeat(1024 * 1024)}`,
   });
   expect(gaps).toEqual(["`big.js` could not be searched."]);
@@ -186,6 +215,48 @@ describe("the local files of a configuration file", () => {
     expect(gaps).toEqual([]);
     expect(list(name, { [config]: code.replace("./x/a", "./x/gone.js") }).gaps).toHaveLength(1);
   });
+
+  test.each([
+    ['setupFiles: ["test/setup.ts"]', ["test/setup.ts"]],
+    ['setupFiles: ["<rootDir>/test/setup.ts"]', ["test/setup.ts"]],
+    ['setupFiles: "<rootDir>/test/setup"', ["test/setup.ts"]],
+    ['setupFiles: path.resolve(__dirname, "test/setup.ts")', ["test/setup.ts"]],
+    ['setupFiles: path.join(__dirname, "test", "other.ts")', ["test/other.ts"]],
+    ['setupFiles: ["setup.ts"]', ["setup.ts"]],
+    ['alias: { "@": "./src", fs: "./test/setup.ts" }', ["test/setup.ts"]],
+    ['alias: { "@": path.resolve(__dirname, "./src") }, setupFiles: "./setup.ts"', ["setup.ts"]],
+    ['alias: [{ find: "@", replacement: "./src" }]', []],
+    ['ignores: ["./src/index.ts"], x: "./setup.ts"', ["setup.ts"]],
+    ['"exclude": ["src/index.ts", ["setup.ts"]]', []],
+    ['x: globalIgnores(["./src/index.ts"])', []],
+    ['ignore: "./setup.ts"', ["setup.ts"]],
+    ['root: "src"', []],
+    ['output: "./dist/a.js", x: "./node_modules/x/a.js"', []],
+    ['name: "test/nothing", x: ["a", "b.ts"].join("/"), y: ")"', []],
+  ])("are found with %s", (option, expected) => {
+    const code = `export default { ${option} };`;
+    const others = {
+      "test/setup.ts": "",
+      "test/other.ts": "",
+      "setup.ts": "",
+      "src/index.ts": 'import "@/gone";',
+    };
+    const { files, gaps } = list("vitest", { "vitest.config.ts": code, ...others });
+    expect(files).toEqual(["package.json", ...expected, "vitest.config.ts"]);
+    expect(gaps).toEqual([]);
+  });
+
+  test("are found from the root for a configuration in a folder", () => {
+    const files = { "config/jest.config.js": 'x = "<rootDir>/test/a.js";', "test/a.js": "" };
+    expect(list("jest", files).files).toContain("test/a.js");
+  });
+
+  test.each(['"<rootDir>/gone.js"', 'path.join(__dirname, "test", "gone.js")'])(
+    "leave a gap when no file has the path %s",
+    (code) => {
+      expect(list("jest", { "jest.config.js": `x = ${code};` }).gaps).toHaveLength(1);
+    },
+  );
 
   test("are found in a folder above the configuration file", () => {
     const { files } = list("stylelint", {
@@ -292,6 +363,7 @@ describe("the local files of a configuration file", () => {
       configFiles: ["eslint.config.js"],
       configImports: ["rule.js"],
       unfollowedImports: [],
+      unnamedFiles: [],
     });
   });
 });

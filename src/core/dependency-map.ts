@@ -1281,6 +1281,56 @@ const isFollowed = (file: string) =>
 /** A text such as "./rules/a.js" that can be a file which a configuration loads, or one it writes. */
 const isLocalPath = (text: string) => /^\.{1,2}\/[^*{}\s]+$/.test(text);
 
+/** A text such as "test/setup.ts", which is a path only when it leads to a file of the project. */
+const isMaybePath = (text: string) =>
+  /^[^*{}\s:]+$/.test(text) && (text.includes("/") || FOLLOWED_EXTENSIONS.has(extname(text)));
+
+const IGNORE_KEYS = new Set([
+  "exclude",
+  "globalIgnores",
+  "ignore",
+  "ignoreFiles",
+  "ignorePatterns",
+  "ignores",
+]);
+
+/** Finds the texts in a configuration that can be paths. `source` is code or JSON. */
+function findPathTexts(source: string, jsx: boolean) {
+  const tokens = lexScript(source, jsx);
+  const closing = findClosings(tokens);
+  const texts: string[] = [];
+  let aliasEnd = -1;
+  for (let index = 0; index < tokens.length; index++) {
+    const { kind, value } = tokens[index]!;
+    const open = isCode(tokens[index + 1], ":") ? index + 2 : index + 1;
+    const end = isCode(tokens[open], "(", "[", "{") ? closing.get(open) : undefined;
+    if (end !== undefined && IGNORE_KEYS.has(value)) {
+      index = end; // the tool does not load what it ignores
+      continue;
+    }
+    if (end !== undefined && value === "alias") aliasEnd = end;
+    if (end !== undefined && isCode(tokens[index], "join", "resolve")) {
+      // path.join(folder, "test", "setup.ts")
+      const parts = tokens.slice(open, end).filter((token) => token.kind === "string");
+      if (parts.length > 1) texts.push(`./${parts.map((part) => part.value).join("/")}`);
+    }
+    // An alias for a folder, such as "./src", loads nothing.
+    if (kind === "string" && (index > aliasEnd || extname(value))) texts.push(value);
+  }
+  return texts;
+}
+
+/** Maps the index of each opening bracket to the index of the one that closes it. */
+function findClosings(tokens: Token[]) {
+  const closing = new Map<number, number>();
+  const open: number[] = [];
+  for (const [index, token] of tokens.entries()) {
+    if (isCode(token, "(", "[", "{")) open.push(index);
+    else if (isCode(token, ")", "]", "}") && open.length > 0) closing.set(open.pop()!, index);
+  }
+  return closing;
+}
+
 /**
  * Finds what a file loads. `imports` are certain, and null stands for one that the source does not
  * name. `paths` are only texts that look like a path, as in plugins: ["./rules/a.js"].
@@ -1300,15 +1350,22 @@ function findLocalPaths(file: string, text: string, internalNames: Set<unknown>)
         if (isLocal && !/^(?!file:)[a-z][\w+.-]*:/i.test(specifier)) imports.push(specifier);
       }
       if (hasComputedImport(source, jsx)) imports.push(null);
-      const strings = lexScript(source, jsx).filter(({ kind }) => kind === "string");
-      paths.push(...strings.map(({ value }) => value));
+      paths.push(...findPathTexts(source, jsx));
     }
   } else {
     const isJson = extension === ".json" || /^\s*[{[]/.test(text);
-    const source = isJson ? stripComments(text, false) : text.replace(/(^|\s)#.*$/gm, "$1");
-    paths.push(...source.split(/[\s"',[\]]+/));
+    paths.push(
+      ...(isJson
+        ? findPathTexts(stripComments(text, false), false)
+        : text.replace(/(^|\s)#.*$/gm, "$1").split(/[\s"',[\]]+/)),
+    );
   }
-  return { imports, paths: paths.filter(isLocalPath) };
+  return {
+    imports,
+    paths: paths
+      .map((path) => path.replace(/^<rootDir>\//, "./")) // Jest
+      .filter((path) => isLocalPath(path) || isMaybePath(path)),
+  };
 }
 
 // A configuration that loads more files than this is not followed to its end.
@@ -1355,13 +1412,16 @@ function followConfigFiles(
       else skip(file, path ?? "");
     }
     for (const path of paths) {
-      const target = resolveLocal(file, path, files);
+      // Many tools start at the root of the project, not at the folder of the file.
+      const target = resolveLocal(file, path, files) ?? resolveLocal("", path, files);
       // Without a file, the path of a script is a gap. Another one is probably an output folder.
       const isOutput = path
         .split("/")
         .some((part) => part === "node_modules" || SKIPPED_DIRECTORIES.has(part));
       if (target) follow(target, path);
-      else if (CODE_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
+      else if (isLocalPath(path) && CODE_EXTENSIONS.has(extname(path)) && !isOutput) {
+        skip(file, path);
+      }
     }
   }
   return {
@@ -1486,6 +1546,11 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       symbols: Object.fromEntries(symbolCounts),
       opaqueFiles: fileEntries
         .filter(({ symbols }) => symbols.some((symbol) => OPAQUE_SYMBOLS.has(symbol)))
+        .map(({ file }) => file)
+        .sort(),
+      // Such as import "x" and @import "x", after which any file can use what the package adds.
+      unnamedFiles: fileEntries
+        .filter(({ symbols }) => symbols.length === 0)
         .map(({ file }) => file)
         .sort(),
       subpaths: entry ? [...entry.subpaths].sort() : [],

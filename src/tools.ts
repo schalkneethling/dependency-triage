@@ -1,5 +1,5 @@
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { Release } from "./core/release-notes.ts";
 import { fields, type Fitting, matches, type Schema } from "./core/schema.ts";
 
@@ -80,7 +80,7 @@ export function createTools({
   const listed = new Set(files);
   const texts = new Map<string, string[]>();
   const shown = new Map<string, Set<number>>();
-  const searched = new Set<string>();
+  const searched = new Map<string, Set<string>>();
 
   /** Reads the lines of a listed file. Each file is read once, so all results fit together. */
   function linesOf(path: string): string[] {
@@ -139,6 +139,7 @@ export function createTools({
           unread.push(`not searched: ${messageOf(error)}`);
           continue;
         }
+        searched.set(text, (searched.get(text) ?? new Set()).add(path));
         for (const [index, line] of lines.entries()) {
           const at = fold(line).indexOf(wanted);
           if (at === -1) {
@@ -151,7 +152,6 @@ export function createTools({
           matches.push(`${path}:${show(path, index + 1, cut(line, at))}`);
         }
       }
-      searched.add(text);
       return [
         ...(matches.length > 0 ? matches : ["no matches"]),
         ...(isCut ? [`there are more matches than these ${MAX_MATCHES}`] : []),
@@ -181,7 +181,23 @@ export function createTools({
     definitions: toolDefinitions,
     /** Whether a tool showed this line to the model. */
     hasShown: (path: string, line: number) => shown.get(path)?.has(line) ?? false,
-    hasSearched: (text: string) => searched.has(text),
+    /**
+     * Whether the model searched every file of the list for this text, in one call or in more. The
+     * manifest does not count, because it holds no code.
+     */
+    hasSearched: (text: string) =>
+      searched.has(text) &&
+      files.every((file) => basename(file) === "package.json" || searched.get(text)!.has(file)),
+    /** The files of the list that the tools refuse to read, such as one with a private key. */
+    findUnreadable: () =>
+      files.filter((path) => {
+        try {
+          linesOf(path);
+          return false;
+        } catch {
+          return true;
+        }
+      }),
     /** Runs a tool. It never throws, because the model needs a result for each call. */
     run(name: string, input: unknown): { text: string; isError: boolean } {
       const definition = toolDefinitions.find((tool) => tool.name === name);

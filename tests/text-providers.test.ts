@@ -326,7 +326,9 @@ describe("a request to Claude", () => {
 });
 
 test.each([
-  ["x".repeat(60), `400, ${"x".repeat(50)}`],
+  ["x".repeat(50), `400, ${"x".repeat(50)}`],
+  ["x".repeat(51), "400"],
+  ["Bearer sk-ant-oat01-test-1", "400"],
   [7, "400"],
 ])("the type %j of an error is shown as %s", async (type, shown) => {
   const { error } = await take({
@@ -674,11 +676,9 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
 );
 
 test("no failure shows a token", async () => {
-  const leaky = (status: number) => () =>
-    Response.json(
-      { error: { type: "x", message: "test-jwt-1 sk-ant-oat01-test-1 test-request-token" } },
-      { status },
-    );
+  const secrets = "test-jwt-1 sk-ant-oat01-test-1 test-request-token";
+  const error = { type: secrets, message: secrets, details: { error_code: secrets } };
+  const leaky = (status: number) => () => Response.json({ error }, { status });
   for (const status of [400, 401, 403, 404, 422, 500]) {
     for (const options of [
       { jwt: [leaky(status)] },

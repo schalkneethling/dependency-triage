@@ -32,15 +32,29 @@ export function filesOf(name: string, use: Use): { files: string[]; gaps: string
   const isSecret = (file: string) =>
     CAN_HOLD_SECRET.some((name) => name.test(posix.basename(file)));
   const unfollowed = entries.flatMap(({ unfollowedImports }) => unfollowedImports);
-  // The map does not know every name of a configuration file, such as tsconfig.json.
-  const hasUse =
-    entries.some(
-      (entry) => entry.files.length + entry.opaqueFiles.length + entry.configFiles.length > 0,
-    ) || use.actions.some((action) => action.name === name);
+  const label = codeSpan(name);
+  const configured = new Set(
+    entries.flatMap(({ configFiles, configImports }) => [...configFiles, ...configImports]),
+  );
+  const importers = entries.flatMap(({ files }) => files);
+  const isAction = use.actions.some((action) => action.name === name);
+  // A test runner, a linter, or a bundler works on files that never name it.
+  const hidden = importers.some((file) => !configured.has(file))
+    ? []
+    : configured.size > 0
+      ? [`Only the configuration names ${label}, so the files that it works on are not known.`]
+      : // The map does not know every name of a configuration file, such as tsconfig.json.
+        [`No file that imports or configures ${label} was found.`];
   return {
     files: [...all].filter((file) => !isSecret(file)).sort(),
     gaps: [
-      ...(hasUse ? [] : [`No file that imports or configures ${codeSpan(name)} was found.`]),
+      ...(isAction ? [] : hidden),
+      ...entries
+        .flatMap(({ unnamedFiles }) => unnamedFiles)
+        .map(
+          (file) =>
+            `${codeSpan(file)} loads ${label} without a name, so its use in other files is not known.`,
+        ),
       ...(use.unreadFiles ?? []).map((file) => `${codeSpan(file)} could not be searched.`),
       ...unfollowed.map(({ file, path }) =>
         path

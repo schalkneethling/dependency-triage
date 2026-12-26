@@ -40,6 +40,8 @@ export interface Triage {
   /** How many release notes there are, also those that were not triaged. */
   total: number;
   items: TriagedItem[];
+  /** Whether the configuration and the limit of the pull request let a model work. */
+  isAllowed: boolean;
   /** Whether the provider answered at least once, also when the answer was not valid. */
   isUsed: boolean;
   tokens: Tokens;
@@ -77,6 +79,7 @@ export async function triage({
     model: provider.model,
     total: all.length,
     items: [],
+    isAllowed: true,
     isUsed: false,
     tokens: { input: 0, output: 0 },
     notes: [],
@@ -87,10 +90,12 @@ export async function triage({
     return result;
   }
   if (config.maxModelReviews === 0 || config.maxItems === 0) {
+    result.isAllowed = false;
     result.limits.push(notAnalyzed("the configuration allows no use of a model."));
     return result;
   }
   if (modelReviews >= config.maxModelReviews) {
+    result.isAllowed = false;
     const limit = config.maxModelReviews === 1 ? "1 review" : `${config.maxModelReviews} reviews`;
     result.notes.push(
       notAnalyzed(

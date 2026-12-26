@@ -100,7 +100,8 @@ function toMessage(message: Message) {
 function errorType(body: string): string {
   const { type, details } = parse(body)?.error ?? {};
   const known: unknown = details?.error_code ?? type;
-  return typeof known === "string" ? known.slice(0, 50) : "";
+  // Any other text could hold something secret, and this text reaches the comment.
+  return typeof known === "string" && /^[a-z_]{1,50}$/.test(known) ? known : "";
 }
 
 function explain(error: unknown, model: string): ProviderError {

@@ -7,12 +7,12 @@ import type { Triage } from "./triage.ts";
  * the "Could not verify" section. Issue #15 adds the investigation itself.
  */
 export function investigationLimits(
-  { items, total }: Triage,
+  { items, total, isAllowed }: Triage,
   { findProblem }: TextProvider,
   env: Env,
 ): string[] {
   const isSettled = items.length === total && items.every(({ result }) => result === "routine");
-  const problem = isSettled ? "" : findProblem(env);
+  const problem = isAllowed && !isSettled ? findProblem(env) : "";
   return problem
     ? [`No release note was compared with the code of the project, because ${problem}.`]
     : [];

@@ -349,3 +349,31 @@ describe("the module of the tools", () => {
     }
   });
 });
+
+test("a text counts as searched only when every file with code was searched", () => {
+  const files = { "a.js": "x", "b.js": "y", "package.json": "{}" };
+  const tools = createTools({
+    root: projectFolder(files),
+    files: Object.keys(files),
+    releases: [],
+  });
+  const search = (paths: string[]) =>
+    tools.run("search_code", { text: "x", paths, ignore_case: false });
+  search(["a.js"]);
+  expect(tools.hasSearched("x")).toBe(false);
+  search(["b.js"]);
+  expect(tools.hasSearched("x")).toBe(true);
+  expect(tools.findUnreadable()).toEqual([]);
+});
+
+test("a file with a private key is not searched, and the tools name it", () => {
+  const files = { "a.js": "x", "key.js": "-----BEGIN PRIVATE KEY-----" };
+  const tools = createTools({
+    root: projectFolder(files),
+    files: Object.keys(files),
+    releases: [],
+  });
+  tools.run("search_code", { text: "x", paths: [], ignore_case: false });
+  expect(tools.hasSearched("x")).toBe(false);
+  expect(tools.findUnreadable()).toEqual(["key.js"]);
+});

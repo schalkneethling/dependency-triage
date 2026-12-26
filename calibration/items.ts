@@ -213,6 +213,7 @@ function factsOf(item: LabelledItem): Facts {
                 configFiles: use.hasConfig ? files : [],
                 configImports: [],
                 unfollowedImports: [],
+                unnamedFiles: [],
                 scripts: use.hasScripts ? files : [],
                 bins: null,
                 fingerprint: "",
