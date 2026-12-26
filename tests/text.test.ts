@@ -121,8 +121,15 @@ describe("prose", () => {
     expect(prose(text)).toBe(safe);
   });
 
+  test("a text that is not read to its end stays within the limit", () => {
+    const unread = " ".repeat(5000);
+    expect(prose("word" + unread, 5)).toBe("word…");
+    expect(prose("words" + unread, 5)).toBe("word…");
+    expect(prose("`abc`" + unread, 5)).toBe("…");
+  });
+
   test("a long text is cut", () => {
-    expect(prose("word ".repeat(1000)).length).toBeLessThanOrEqual(1001);
+    expect(prose("word ".repeat(1000)).length).toBeLessThanOrEqual(1000);
     expect(prose("word ".repeat(1000))).toMatch(/word…$/);
   });
 

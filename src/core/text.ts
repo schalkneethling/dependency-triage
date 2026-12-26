@@ -74,8 +74,8 @@ const withoutOpenEnd = (markdown: string) =>
 
 /** Cuts the result of `prose`, but never inside a code span, which has no backticks in it. */
 function cutSafe(text: string, limit: number, isCut: boolean): string {
-  if (text.length <= limit) {
-    return isCut ? `${text}…` : text;
+  if (!isCut && text.length <= limit) {
+    return text;
   }
   let end = 0;
   for (const { 0: part, index } of text.matchAll(/`[^`]*`|[^`]/gu)) {
