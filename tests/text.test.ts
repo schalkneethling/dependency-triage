@@ -49,6 +49,7 @@ describe("prose", () => {
     ["use `Array<string>` and ``a`b``", "use `Array<string>` and `a'b`"],
     ["returns Promise<string>.", "returns `Promise<string>`."],
     ["a &lt;b&gt; tag &amp;#64;octocat", "a `<b>` tag `&#64;octocat`"],
+    ["&nbsp;&nbsp;one&nbsp;-&nbsp;two &amp;nbsp;", "one - two `&nbsp`;"],
     ["", ""],
   ])("%j becomes %j", (text, safe) => {
     expect(prose(text)).toBe(safe);
@@ -123,6 +124,47 @@ describe("prose", () => {
   test("a long text is cut", () => {
     expect(prose("word ".repeat(1000)).length).toBeLessThanOrEqual(1001);
     expect(prose("word ".repeat(1000))).toMatch(/word…$/);
+  });
+
+  test.each([
+    ["a link that crosses the limit", "one [two](https://e.example/1) three", "one two thr…"],
+    ["an image that crosses the limit", "one ![x](https://e.example/1) two", "one two"],
+    ["a code span that crosses the limit", "one `two three four` five", "one…"],
+    ["a code span that ends at the limit", "one `two45` three", "one `two45`…"],
+    ["a text as long as the limit", "one two four", "one two four"],
+    ["a text without spaces", "日本語日本語日本語日本語日本語", "日本語日本語日本語日本…"],
+    ["an emoji at the limit", "one two th😀 four", "one two th…"],
+  ])("%s", (_case, text, short) => {
+    expect(prose(text, 12)).toBe(short);
+  });
+
+  const long = "x".repeat(5000);
+  test.each([
+    ["spaces", `a${" ".repeat(5000)}b`, "a…"],
+    ["a link", `a [b](https://e.example/${long}) c`, "a b…"],
+    ["a link with parentheses", `a [b](https://e.example/(1)/${long}) c`, "a b…"],
+    ["an image", `a ![b](https://e.example/${long}) c`, "a…"],
+    ["an HTML tag", `a <img src="https://e.example/${long}"> c`, "a…"],
+    [
+      "a closed link before other text",
+      `a [b](https://e.example) ${"c ".repeat(5000)}`,
+      "a b c c…",
+    ],
+  ])("text that is too long to read is cut: %s", (_case, text, short) => {
+    expect(prose(text, 9)).toBe(short);
+  });
+
+  test.each([
+    "[b](https://e.example/s)",
+    "[b](https://e.example/(s)/(s(s)s)s)",
+    '[b](https://e.example/s "the title")',
+    "![b](https://e.example/(s(s)s)s)",
+    '<img src="https://e.example/s">',
+  ])("no part of the address shows, wherever the reading of %j ends", (markup) => {
+    for (let read = 1; read < markup.length; read++) {
+      const text = `${" ".repeat(4000 - read)}${markup} more`;
+      expect(prose(text), markup.slice(0, read)).not.toMatch(/[hts]/);
+    }
   });
 
   test.each(["[", "![", "](", "`", "<", "<a ", "**a", "(", "![](", "<!--", "&lt;", "a@"])(

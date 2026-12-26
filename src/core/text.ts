@@ -40,13 +40,18 @@ export function fence(lines: string[]): string {
 }
 
 const MAX_PROSE = 1000;
+// More than is shown, because the addresses of links and the HTML tags are left out.
+const MAX_READ = 4 * MAX_PROSE;
 
 /**
  * Turns untrusted Markdown, such as a release note or a model's sentence, into one line of plain
- * words and code spans. Images, HTML tags, and the addresses of links are removed.
+ * words and code spans. Images, HTML tags, and the addresses of links are removed. Only then is it
+ * cut, because half of a link is not a link anymore, and its address would stay.
  */
-export function prose(markdown: string): string {
-  const text = visible(markdown.slice(0, MAX_PROSE))
+export function prose(markdown: string, limit = MAX_PROSE): string {
+  const isCut = markdown.length > MAX_READ;
+  const read = markdown.slice(0, MAX_READ);
+  const text = visible(isCut ? withoutOpenEnd(read) : read)
     .replace(/[\s\u0085]+/g, " ")
     .trim();
   const safe = splitCode(text)
@@ -57,7 +62,29 @@ export function prose(markdown: string): string {
   // A list, a heading, or a rule can only start at the first word.
   const start = /^(?:[-+=]+|\d+[.)])(?= |$)/.exec(safe)?.[0] ?? "";
   const line = start ? codeSpan(start) + safe.slice(start.length) : safe;
-  return inertInRawText(markdown.length > MAX_PROSE ? `${line}…` : line);
+  return cutSafe(inertInRawText(line), limit, isCut);
+}
+
+// The parentheses of `TARGET`, where each one can also end with the text.
+const OPEN_TARGET = /\]\((?:[^()]|\((?:[^()]|\([^()]*(?:\)|$))*(?:\)|$))*$/;
+
+/** Leaves out the address of a link or an image, or the HTML tag, that has no end anymore. */
+const withoutOpenEnd = (markdown: string) =>
+  markdown.replace(OPEN_TARGET, "]()").replace(/<[a-z/!][^<>]*$/i, "");
+
+/** Cuts the result of `prose`, but never inside a code span, which has no backticks in it. */
+function cutSafe(text: string, limit: number, isCut: boolean): string {
+  if (text.length <= limit) {
+    return isCut ? `${text}…` : text;
+  }
+  let end = 0;
+  for (const { 0: part, index } of text.matchAll(/`[^`]*`|[^`]/gu)) {
+    if (index + part.length >= limit) {
+      break;
+    }
+    end = index + part.length;
+  }
+  return `${text.slice(0, end).trimEnd()}…`;
 }
 
 /** Splits Markdown at its code spans. A run of backticks that nothing closes is text. */
@@ -82,7 +109,14 @@ const LINK = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
 // A comment, or a tag. After a letter, only what cannot be a type such as `Promise<string>` counts.
 const HTML =
   /<!--[\s\S]*?--!?>|(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
-const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" };
+const ENTITIES: Record<string, string> = {
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  "#39": "'",
+  amp: "&",
+  nbsp: " ",
+};
 
 function plainWords(text: string): string {
   return withoutHtml(
@@ -91,7 +125,7 @@ function plainWords(text: string): string {
       .replace(LINK, "$1")
       .replace(/<(https?:[^<>\s]+)>/gi, "$1"),
   )
-    .replace(/&(lt|gt|quot|#39|amp);/g, (_entity, name: string) => ENTITIES[name]!)
+    .replace(/&(lt|gt|quot|#39|amp|nbsp);/g, (_entity, name: string) => ENTITIES[name]!)
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/[^ ]+/g, safeWord);
 }
