@@ -49,7 +49,9 @@ const MAX_READ = 4 * MAX_PROSE;
  * cut, because half of a link is not a link anymore, and its address would stay.
  */
 export function prose(markdown: string, limit = MAX_PROSE): string {
-  const text = visible(markdown.slice(0, MAX_READ))
+  const isCut = markdown.length > MAX_READ;
+  const read = markdown.slice(0, MAX_READ);
+  const text = visible(isCut ? withoutOpenEnd(read) : read)
     .replace(/[\s\u0085]+/g, " ")
     .trim();
   const safe = splitCode(text)
@@ -60,8 +62,12 @@ export function prose(markdown: string, limit = MAX_PROSE): string {
   // A list, a heading, or a rule can only start at the first word.
   const start = /^(?:[-+=]+|\d+[.)])(?= |$)/.exec(safe)?.[0] ?? "";
   const line = start ? codeSpan(start) + safe.slice(start.length) : safe;
-  return cutSafe(inertInRawText(line), limit, markdown.length > MAX_READ);
+  return cutSafe(inertInRawText(line), limit, isCut);
 }
+
+/** Leaves out the address of a link or an image, or the HTML tag, that has no end anymore. */
+const withoutOpenEnd = (markdown: string) =>
+  markdown.replace(/\]\((?:[^()]|\([^()]*\))*$/, "]()").replace(/<[a-z/!][^<>]*$/i, "");
 
 /** Cuts the result of `prose`, but never inside a code span, which has no backticks in it. */
 function cutSafe(text: string, limit: number, isCut: boolean): string {

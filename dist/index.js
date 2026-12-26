@@ -33,11 +33,15 @@ const MAX_READ = 4 * MAX_PROSE;
 * cut, because half of a link is not a link anymore, and its address would stay.
 */
 function prose(markdown, limit = MAX_PROSE) {
-	const safe = splitCode(visible(markdown.slice(0, MAX_READ)).replace(/[\s\u0085]+/g, " ").trim()).map((part) => part.isCode ? codeSpan(part.text) : plainWords(part.text)).join("").replace(/ {2,}/g, " ").trim();
+	const isCut = markdown.length > MAX_READ;
+	const read = markdown.slice(0, MAX_READ);
+	const safe = splitCode(visible(isCut ? withoutOpenEnd(read) : read).replace(/[\s\u0085]+/g, " ").trim()).map((part) => part.isCode ? codeSpan(part.text) : plainWords(part.text)).join("").replace(/ {2,}/g, " ").trim();
 	const start = /^(?:[-+=]+|\d+[.)])(?= |$)/.exec(safe)?.[0] ?? "";
 	const line = start ? codeSpan(start) + safe.slice(start.length) : safe;
-	return cutSafe(inertInRawText(line), limit, markdown.length > MAX_READ);
+	return cutSafe(inertInRawText(line), limit, isCut);
 }
+/** Leaves out the address of a link or an image, or the HTML tag, that has no end anymore. */
+const withoutOpenEnd = (markdown) => markdown.replace(/\]\((?:[^()]|\([^()]*\))*$/, "]()").replace(/<[a-z/!][^<>]*$/i, "");
 /** Cuts the result of `prose`, but never inside a code span, which has no backticks in it. */
 function cutSafe(text, limit, isCut) {
 	if (text.length <= limit) return isCut ? `${text}…` : text;

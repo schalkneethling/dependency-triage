@@ -138,8 +138,20 @@ describe("prose", () => {
     expect(prose(text, 12)).toBe(short);
   });
 
-  test("text that is too long to read is cut, also when little of it is shown", () => {
-    expect(prose(`a${" ".repeat(5000)}b`)).toBe("a…");
+  const long = "x".repeat(5000);
+  test.each([
+    ["spaces", `a${" ".repeat(5000)}b`, "a…"],
+    ["a link", `a [b](https://e.example/${long}) c`, "a b…"],
+    ["a link with parentheses", `a [b](https://e.example/(1)/${long}) c`, "a b…"],
+    ["an image", `a ![b](https://e.example/${long}) c`, "a…"],
+    ["an HTML tag", `a <img src="https://e.example/${long}"> c`, "a…"],
+    [
+      "a closed link before other text",
+      `a [b](https://e.example) ${"c ".repeat(5000)}`,
+      "a b c c…",
+    ],
+  ])("text that is too long to read is cut: %s", (_case, text, short) => {
+    expect(prose(text, 9)).toBe(short);
   });
 
   test.each(["[", "![", "](", "`", "<", "<a ", "**a", "(", "![](", "<!--", "&lt;", "a@"])(
