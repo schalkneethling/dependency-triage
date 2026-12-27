@@ -985,6 +985,13 @@ describe("parseModuleReferences symbols", () => {
   });
 });
 
+it("reports every import when a module takes too long to read", () => {
+  const source = `import { a } from "b";\n${"{".repeat(8192)}${"}=c".repeat(8192)}`;
+  assert.deepEqual(parseModuleReferences(source), [
+    { specifier: "b", symbols: ["a"], isExported: true },
+  ]);
+});
+
 // Stryker runs an instrumented copy that is too slow for a time limit.
 describe.skipIf(process.env.STRYKER_MUTATOR_WORKER)("garbage input", () => {
   // Each of these took time that grows with the square of the length, so minutes for 1 MiB.
@@ -1017,6 +1024,10 @@ describe.skipIf(process.env.STRYKER_MUTATOR_WORKER)("garbage input", () => {
     ["blank lines in a doc comment", `/**${"\n".repeat(16_384)}x*/`],
     ["spaces in a marker", `// ${"WORKAROUND(a): b"}${" ".repeat(65_536)}c`],
     ["nested destructuring", `${"const{".repeat(8192)}${"}=require('a')".repeat(8192)}`],
+    ["nested lists", `export default ${"{a:".repeat(8192)}b${"}".repeat(8192)}`],
+    ["nested assignments", "{a=[".repeat(16_384)],
+    ["nested declarations", "const[a=".repeat(8192)],
+    ["long patterns", `export const {${"a,".repeat(16_384)}} = {${"b,".repeat(16_384)}}`],
     ["unclosed style blocks", "<style ".repeat(8192)],
   ]) {
     it(`reads ${name} in seconds`, () => {

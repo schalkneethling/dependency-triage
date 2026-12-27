@@ -520,7 +520,7 @@ describe("the limits", () => {
     expect(notes).toEqual(
       ["b", "c"].map(
         (name) =>
-          `\`${name}\`: 1 release note was not compared with the code of the project, because the review reached its limit of tokens for text models.`,
+          `\`${name}\`: 1 release note was not compared with the code of the project, because the review does not have enough tokens left for it.`,
       ),
     );
   });
@@ -528,6 +528,16 @@ describe("the limits", () => {
   test("the input tokens count too", async () => {
     const { requests } = await run({ items: [note("a")], config: { maxInputTokens: 1_000 } });
     expect(requests).toEqual([]);
+  });
+
+  test("a package that needs too many tokens leaves the others", async () => {
+    const long = { ...note("a"), text: "x".repeat(4_000) };
+    const { requests, notes } = await run({
+      items: [long, note("b")],
+      config: { maxInputTokens: 10_000 },
+    });
+    expect(requests.map(packageOf)).toEqual(["b"]);
+    expect(notes).toEqual([expect.stringContaining("`a`: 1 release note was not compared")]);
   });
 
   test("the time ends all conversations", async () => {
@@ -565,6 +575,30 @@ describe("a problem", () => {
     expect(requests).toHaveLength(count);
     expect(notes).toHaveLength(3);
     expect(models).toEqual([]);
+  });
+
+  test("with one model leaves the packages of the other", async () => {
+    const items = [
+      note("a", { breaking: "uncertain" }),
+      note("b"),
+      note("c", { breaking: "uncertain" }),
+      note("d"),
+    ];
+    const { requests, notes } = await run({
+      items,
+      script: (request) => {
+        if (request.role === "escalated") {
+          throw new ProviderError("model", "404", { reason: "there is no such model" });
+        }
+        return answer(request);
+      },
+    });
+    expect(requests.map(packageOf)).toEqual(["a", "b", "d"]);
+    expect(notes).toEqual(
+      ["a", "c"].map((name) =>
+        expect.stringMatching(new RegExp(`^\`${name}\`: .* because there is no such model\\.$`)),
+      ),
+    );
   });
 
   test("with the form of an answer is named", async () => {
@@ -760,6 +794,7 @@ describe("the question", () => {
       (await run({ items, script, files })).findings.get(items[0]!)!.impact;
     expect(await impactIn({})).toBe("not-affected");
     expect(await impactIn({ "all.js": 'export * from "a";' })).toBe("unable-to-determine");
+    expect(await impactIn({ "vendor/x.js": "" })).toBe("unable-to-determine");
   });
 });
 
@@ -801,12 +836,19 @@ describe("the cause of a failed check", () => {
     expect(dataIn(text)).toEqual({
       updates: ["a 1.0.0 to 1.0.1"],
       failures: [
-        { check: "test", lines: [expect.stringContaining("one </data>")] },
-        { check: "test", lines: [expect.stringContaining("two")] },
+        { checks: ["test"], lines: [expect.stringContaining("one </data>")] },
+        { checks: ["test"], lines: [expect.stringContaining("two")] },
       ],
     });
     expect(cause).toBe("The build of 1.0.1 failed. A file is missing, e.g. x.js.");
     expect(notes).toEqual([]);
+  });
+
+  test("is asked for once when several checks failed in the same way", async () => {
+    const other = { ...failedLog(), check: { name: "lint", bucket: "fail" } } as FailureLog;
+    const { requests } = await run({ logs: [failedLog(), other] });
+    const { text } = requests[0]!.messages[0] as { text: string };
+    expect(dataIn(text)).toMatchObject({ failures: [{ checks: ["test", "lint"] }] });
   });
 
   test("is asked for when there are no release notes", async () => {
@@ -873,7 +915,14 @@ describe("nothing is asked", () => {
     [
       "when the setup has a problem and there are only logs",
       { logs: [failedLog()], problem: "it is off" },
-      [],
+      ["No model explained why the checks failed, because it is off."],
+    ],
+    [
+      "when the setup has a problem, and there are logs and release notes",
+      { items, logs: [failedLog()], problem: "it is off" },
+      [
+        "No release note was compared with the code of the project, and no model explained why the checks failed, because it is off.",
+      ],
     ],
     ["when the release notes were not triaged", { triage: { total: 1 } }, []],
     ["when every release note is routine", { items: [note("a", { result: "routine" })] }, []],

@@ -4,7 +4,7 @@ import { isUpgrade } from "./core/semver.ts";
 import { type Block, renderReport } from "./core/report.ts";
 import { codeSpan, codeSpans, fence, prose, webLink } from "./core/text.ts";
 import type { Update } from "./core/updates.ts";
-import type { Facts, FailureLog } from "./facts.ts";
+import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
 import type { Finding } from "./findings.ts";
 import type { Investigation } from "./investigate.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
@@ -531,20 +531,17 @@ function namedChecks(checks: Check[], label: string, bucket: Bucket): Block {
 
 /** Quotes the log of each failed check. Logs that differ only in dates and times are quoted once. */
 function quotedLogs(logs: FailureLog[], facts: Facts): Block {
-  const read = logs.filter((log) => log.excerpt !== undefined);
-  const groups = [...Map.groupBy(read, ({ excerpt }) => excerpt.identity).values()].map(
-    (group) => ({
-      failed: `${listOf(group.map(({ check }) => webLink(check.name, check.url)))} failed.`,
-      source:
-        group.length > 1
-          ? "the first log, and the others have the same error lines, apart from dates and times"
-          : "its log",
-      warning: group.some(({ isCut }) => isCut)
-        ? " Only the end was read, because the log is very long."
-        : "",
-      lines: group[0]!.excerpt.lines,
-    }),
-  );
+  const groups = groupLogs(logs).map((group) => ({
+    failed: `${listOf(group.map(({ check }) => webLink(check.name, check.url)))} failed.`,
+    source:
+      group.length > 1
+        ? "the first log, and the others have the same error lines, apart from dates and times"
+        : "its log",
+    warning: group.some(({ isCut }) => isCut)
+      ? " Only the end was read, because the log is very long."
+      : "",
+    lines: group[0]!.excerpt.lines,
+  }));
   return {
     items: groups.map(({ failed, warning, source, lines }) =>
       [

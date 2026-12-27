@@ -82,6 +82,95 @@ describe("a file that exports the package again", () => {
     'import devalue from "devalue";\nexport const parse = devalue?.parse, x = 1;',
     'import { parse } from "devalue";\nexport default { a: [1], b: f(1), c, d: parse };',
     'import { parse } from "devalue";\nexport default { a: f({ b: [1] }), parse };',
+    // Several values in one declaration
+    'import { parse } from "devalue";\nexport const x = 1, read = parse;',
+    'import { parse } from "devalue";\nexport const x: Map<a, b> = f({ a }), read: Parse = parse;',
+    'import { parse } from "devalue";\nexport let x, read = parse;',
+    'import { parse } from "devalue";\nexport const x = [1] as const, read = parse;',
+    'import { parse } from "devalue";\nexport const x = await import("y"), read = parse;',
+    'import { parse } from "devalue";\nexport const x = (a) => a.b, read = parse;',
+    'import { parse } from "devalue";\nexport const x = function (a) { return 1; }, read = parse;',
+    'import { parse } from "devalue";\nexport const x = new Map<string, b>(), read = parse;',
+    'import { parse } from "devalue";\nexport const x = {} as Record<a, b[]>, read = parse;',
+    'import { parse } from "devalue";\nexport const x = function <T, U>(a: T) {}, read = parse;',
+    // Other ways to write a name or a member
+    'import { parse } from "devalue";\nexport const read = parse!;',
+    'import devalue from "devalue";\nexport const read = devalue.a!.parse;',
+    'import devalue from "devalue";\nexport const read = devalue["parse"];',
+    'export const all = await import("devalue");',
+    'export const all = import("devalue");',
+    'const { parse } = await import("devalue");\nexport { parse };',
+    'export import all = require("devalue");',
+    'import * as all from "devalue";\nexport import parse = all.parse;',
+    // A member of a function or a class
+    'import { parse } from "devalue";\nexport function f() {}\nf.parse = parse;',
+    'import { parse } from "devalue";\nexport default function f() {}\nf.parse = parse;',
+    'import { parse } from "devalue";\nexport async function* f() {}\nf.parse = parse;',
+    'import { parse } from "devalue";\nexport abstract class A {}\nA.parse = parse;',
+    `import { parse } from "devalue";\nexport { ${"a, ".repeat(600)}parse };`,
+    // A value that comes after the declaration
+    'import { parse } from "devalue";\nlet read;\nread = parse;\nexport { read };',
+    'import { parse } from "devalue";\nexport let read;\nread = parse;',
+    'import { parse } from "devalue";\nexport { read };\nlet read;\nif (a) read = parse;',
+    'import { parse } from "devalue";\nlet read;\nread ??= parse;\nexport default read;',
+    'import { parse } from "devalue";\nlet a, b;\na = b = parse;\nexport { a };',
+    'import all from "devalue";\nlet read;\n({ parse: read } = all);\nexport { read };',
+    'import { parse } from "devalue";\nconst api = {};\napi.read = parse;\nexport default api;',
+    'import { parse } from "devalue";\nconst api = {};\napi["read"] = parse;\nexport { api };',
+    'const { parse } = require("devalue");\nexports["read"] = parse;',
+    'const { parse } = require("devalue");\nmodule.exports = exports = { parse };',
+    // Lists inside a list
+    'import { parse } from "devalue";\nexport const api = { codec: { parse } };',
+    'import { parse } from "devalue";\nexport default { a: [1, { b: [parse] }] };',
+    'import { parse } from "devalue";\nconst codec = { parse };\nexport const api = { v1: { codec } };',
+    'import { Button } from "devalue";\nexport default { name: "A", components: { Button } };',
+    'import { parse } from "devalue";\nexport const x = a < b, read = parse;',
+    'import { parse } from "devalue";\nexport default [parse];',
+    'import { parse } from "devalue";\nexport const x = [1], read = parse;',
+    'import { parse } from "devalue";\nexport const x = (1), read = parse;',
+    'import { parse } from "devalue";\nexport const x = { a: 1 }, read = parse;',
+    'import { parse } from "devalue";\nexport const x = import.meta.env, read = parse;',
+    'import { parse } from "devalue";\nexport const x = a.return, read = parse;',
+    'import { parse } from "devalue";\nexport const x = a?.let, read = parse;',
+    'import { parse } from "devalue";\nexport const x = (a < b), read = parse;',
+    'import { parse } from "devalue";\nexport const x = [a < b], y = c > d, read = parse;',
+    'import { parse } from "devalue";\nexport const x = { a: b < c }, read = parse, y = d > e;',
+    'import { parse } from "devalue";\nexport const x = f<{ a: 1, b: 2 }, (a: 1, b: 2) => 1>(), read = parse;',
+    'import { parse } from "devalue";\nexport const x = new Map<a, Map<b, c>>(), read = parse;',
+    'import { parse } from "devalue";\nexport let x!: Map<a, b>, y: { a: 1, b: 2 }, z: [a, b], read = parse;',
+    'import { parse } from "devalue";\nexport let x: (a: 1, b: 2) => 1, read = parse;',
+    'import { parse } from "devalue";\nexport const x = (a) => (a, 1), read = parse;',
+    'import { parse } from "devalue";\nexport const x = (a) => { return 1, 2; }, read = parse;',
+    'import { parse } from "devalue";\nexport default { x: [(a) => a], parse };',
+    'import { parse } from "devalue";\nexport default { x: { y: (a) => a }, parse };',
+    'import { parse } from "devalue";\nexport default { x: f((a) => a), parse };',
+    'import { parse } from "devalue";\nlet a, read;\n[a, read] = parse;\nexport { read };',
+    'import { parse } from "devalue";\nlet read;\nread ||= parse;\nexport { read };',
+    'import { parse } from "devalue";\nlet read;\nread &&= parse;\nexport { read };',
+    'import { parse } from "devalue";\nconst api = {};\napi?.a.b["c"].d = parse;\nexport { api };',
+    'import { parse } from "devalue";\nexport const read = own && parse;',
+    'import { parse } from "devalue";\nexport const read = parse ?? own;',
+    'import { parse } from "devalue";\nexport const read = parse && own;',
+    // Types
+    'import { parse } from "devalue";\nexport const x = { run(): { a: 1 } { return 1; }, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): a | { b: 1 } => 1, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): a & { b: 1 } => 1, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): A<{ b: 1 }, c> => 1, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): [a, b] => 1, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): ((a: 1) => { b: 1 }) => 1, parse };',
+    'import { parse } from "devalue";\nexport abstract class A { run(): b; }\nA.parse = parse;',
+    'import devalue from "devalue";\nexport type Own = { a: devalue.Options };',
+    'import { parse } from "devalue";\nexport const api = { run(a): Map<b, c> { return a; }, parse };',
+    'import { parse } from "devalue";\nexport const api = { run: (a): b => a, parse };',
+    // A choice between values
+    'import { parse } from "devalue";\nexport const read = fast ? own(1) : parse;',
+    'import { parse } from "devalue";\nexport const read = fast ? (own) : parse;',
+    'import { parse } from "devalue";\nexport const read = a ? b ? 1 : f(2) : parse;',
+    'import { parse } from "devalue";\nexport const read = own ?? parse;',
+    'import { parse } from "devalue";\nexport const read = parse || own;',
+    'import { parse } from "devalue";\nexport const read = fast ? parse : own;',
+    'import { parse } from "devalue";\nexport const read = (parse);',
+    'import type { Options } from "devalue";\nexport type Own = Options | null;',
   ])("hides its use in other files: %s", (source) => {
     const { gaps } = list("devalue", { "all.js": source });
     expect(gaps).toEqual([
@@ -106,7 +195,47 @@ describe("a file that exports the package again", () => {
     'import { parse } from "devalue";\nlet x;\nx = 1;\nexport { x };',
     'import { parse } from "devalue";\nconst exports = parse;',
     'import { parse } from "devalue";\napp.settings = parse;',
-    'import { Button } from "devalue";\nexport default { name: "A", components: { Button }, data() {} };',
+    'import { parse } from "devalue";\nexport default { parse: 1, a: { parse: 2 } };',
+    'import type { Options } from "devalue";\nexport const x = (a: Options, b: 1) => 1;',
+    'import type { Options } from "devalue";\nexport const x = (a: 1): Options | null => null;',
+    'import type { Options } from "devalue";\nexport const x = <T>(a: Options): Options | T => a;',
+    'import type { Options } from "devalue";\nexport const x = { run(a: Options): Options | null { return a; } };',
+    'import type { Options } from "devalue";\nexport const x = { run: (a?: Options): { b: Options } => a };',
+    'import { parse } from "devalue";\nexport const x = parse ? 1 : 2;',
+    'import { parse } from "devalue";\nexport const x = { a: 1, parse: 2 };',
+    'import { parse } from "devalue";\nexport const x = [parse("[1]"), f(parse)];',
+    'import { parse } from "devalue";\nexport const x = a ? { parse: 1 } : 2;',
+    'import { parse } from "devalue";\nexport const x = a ?? { parse: 1 };',
+    'import { parse } from "devalue";\nexport const x = parse[a + 1];',
+    'import { parse } from "devalue";\nexport const { x } = a;\nconst { y } = parse;',
+    'import { parse } from "devalue";\nlet x;\nif (x == parse) x = 1;\nexport { x };',
+    'import { parse } from "devalue";\nlet exports = parse;',
+    'import { parse } from "devalue";\nvar exports = parse;',
+    'import { parse } from "devalue";\nlet module = parse;',
+    'import { parse } from "devalue";\nexport const x = a ? 1 : 2, y = { run(b: parse): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport const x = a ?? 1, y = { run(b: parse): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport { x as parse };',
+    'import { parse } from "devalue";\nexport const x = (a?: 1): parse | null => null;',
+    'import { parse } from "devalue";\nexport const x = { [parse]: 1 };',
+    'import { parse } from "devalue";\nexport const x = (a) => (a ? 1 : parse);',
+    'import { parse } from "devalue";\nexport const x = (a) => a ? 1 : parse;',
+    'import { parse } from "devalue";\nexport const x = { run: (a) => a ?? parse };',
+    'import { parse } from "devalue";\nexport const x = 1\nlet y, read = parse',
+    'import { parse } from "devalue";\nexport const x = (a) => a\nlet y, read = parse',
+    'import { parse } from "devalue";\nexport const x = { a: b ? 1 : 2, run(c): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport const x = { a: b ?? 2, run(c): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport const x = { run(a?: 1): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport const x = parse?.("[1]");',
+    'import { parse } from "devalue";\nexport const x = parse != null;',
+    'import { parse } from "devalue";\nexport const x = await parse("[1]");',
+    'export const load = () => import("devalue");',
+    'import { parse } from "devalue";\nexport function f() { return parse("[1]"); }',
+    'import { parse } from "devalue";\nexport const x = parse === 1;',
+    'import { parse } from "devalue";\nexport default { run() { const a = { parse }; return a.b; } };',
+    'import { parse } from "devalue";\nexport default { run: (x) => [x, parse], y: 1 };',
+    'import { parse } from "devalue";\nexport const x = (a) => a\nconst y = 1, read = parse',
+    'import { parse } from "devalue";\nexport const x = 1\nlet y = 1, read = parse',
+    'import { parse } from "devalue";\nlet x;\nx += parse;\nexport { x };',
     'import { parse } from "devalue";\nexport default { run: wrap(1, parse) };',
     'import { parse } from "devalue";\nmodule.exports.parse;',
     'import { parse } from "devalue";\nexport default {}; const x = [parse];',
@@ -116,6 +245,39 @@ describe("a file that exports the package again", () => {
     'import { parse } from "devalue";\nexport { x };\nconst y = { parse };',
   ])("is not one that only uses it: %s", (source) => {
     expect(list("devalue", { "a.js": source }).gaps).toEqual([]);
+  });
+
+  test("each package that one name holds has the gap", () => {
+    for (const members of ["parse, merge", "merge, parse"]) {
+      const source = `import { parse } from "devalue";\nimport { merge } from "other";\nconst api = { ${members} };\nexport { api };`;
+      const root = projectFolder({ ...manifest("devalue", "other"), "a.js": source });
+      const updates = ["devalue", "other"].map(update);
+      const use = gatherUse({ root, ecosystem: "npm", updates, files: [] });
+      for (const { name } of updates) {
+        expect(filesOf(name, use).gaps).toEqual([expect.stringContaining("exports a part of")]);
+      }
+    }
+  });
+
+  test("a component file does not pass on the components that it uses", () => {
+    const gapsOf = (code: string) =>
+      list("devalue", {
+        "A.vue": `<script>\nimport { Button } from "devalue";\n${code}\n</script>`,
+      }).gaps;
+    expect(gapsOf('export default { name: "A", components: { Button }, data() {} };')).toEqual([]);
+    expect(gapsOf("export const parts = { all: { Button } };")).toHaveLength(1);
+    expect(gapsOf("export default { Button };")).toHaveLength(1);
+    expect(gapsOf("export default { a: [1], Button };")).toHaveLength(1);
+  });
+
+  test("a folder that was not searched is named", () => {
+    const { gaps } = list("devalue", {
+      "a.js": 'import { parse } from "devalue";',
+      "vendor/b.js": "",
+      "packages/a/dist/b.js": "",
+    });
+    // The source that dist was built from is searched.
+    expect(gaps).toEqual(["The folder `vendor` was not searched."]);
   });
 });
 

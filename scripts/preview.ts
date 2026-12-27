@@ -11,7 +11,7 @@ import type { Env } from "../src/runtime.ts";
 //   GITHUB_TOKEN="$(gh auth token)" pnpm preview <owner/repo> <number> <checkout>
 //
 // The checkout is a clone of that repository on its default branch. SubQ is asked, which costs what
-// a review costs. Claude is not, because its sign-in works only in a job of GitHub Actions.
+// a review costs. Claude is not, also where its sign-in would work, as in a job of GitHub Actions.
 
 const USAGE = "Usage: pnpm preview <owner/repo> <pull request number> <checkout>";
 
@@ -52,7 +52,10 @@ export async function preview({
     config,
     root,
     provider: triageProviders[0]!,
-    textProvider: textProviders[0]!,
+    textProvider: {
+      ...textProviders[0]!,
+      findProblem: () => "the preview does not ask Claude",
+    },
     env: { ...env, "INPUT_SUBQ-API-KEY": env.SUBQ_API_KEY },
     fetch,
   });

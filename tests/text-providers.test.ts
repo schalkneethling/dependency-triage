@@ -118,7 +118,7 @@ describe.each([
     ["auth", 401, 1],
     ["auth", 402, 1],
     ["auth", 403, 1],
-    ["auth", 404, 1],
+    ["model", 404, 1],
     ["invalid-item", 400, 1],
     ["invalid-item", 413, 1],
     ["retryable", 429, 4],

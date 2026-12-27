@@ -11,6 +11,10 @@ const CAN_HOLD_SECRET = [
   /^(?:secrets?|credentials?)\.\w+$/i,
 ];
 
+// A tool wrote what is in these, so the source that the map reads has the same uses. The other
+// folders that the map skips, such as vendor and build, can hold code that somebody wrote.
+const IS_OUTPUT = /(?:^|\/)(?:dist|coverage|out|target|\.[^/]+)$/;
+
 /**
  * Lists the files that a model may read for one package: those that the dependency map names. `gaps`
  * are whole sentences about files that belong to the list and are not in it. With a gap, nobody can
@@ -61,6 +65,9 @@ export function filesOf(name: string, use: Use): { files: string[]; gaps: string
             `${codeSpan(file)} exports a part of ${label} again, so its use in the files that import that is not known.`,
         ),
       ...(use.unreadFiles ?? []).map((file) => `${codeSpan(file)} could not be searched.`),
+      ...(use.unreadFolders ?? [])
+        .filter((folder) => !IS_OUTPUT.test(folder))
+        .map((folder) => `The folder ${codeSpan(folder)} was not searched.`),
       ...unfollowed.map(({ file, path }) =>
         path
           ? `${codeSpan(file)} loads ${codeSpan(path)}, which was not followed.`

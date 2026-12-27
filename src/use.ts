@@ -21,6 +21,8 @@ export interface Use {
   isPartial?: boolean;
   /** The files that belong to the project and could not be read. */
   unreadFiles?: string[];
+  /** The folders that can hold code of the project and were not searched, such as vendor. */
+  unreadFolders?: string[];
 }
 
 /**
@@ -94,6 +96,7 @@ export function gatherUse({
     workarounds,
     isPartial: map.skippedFiles.length + map.skippedFolders.length > 0 || undefined,
     unreadFiles: map.skippedFiles.map(({ file }) => file),
+    unreadFolders: map.skippedFolders,
     notes: map.packages
       .filter(({ name, declared }) => declared.length === 0 && direct.includes(name))
       .map(({ name }) => unknown(name, "no `package.json` in the checkout declares it")),

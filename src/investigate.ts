@@ -1,7 +1,7 @@
 import type { defaultConfig } from "./config.ts";
 import { fields, fits } from "./core/schema.ts";
 import { codeSpan } from "./core/text.ts";
-import type { Facts, FailureLog } from "./facts.ts";
+import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
 import { type Finding, findingsSchema, parse, readFindings } from "./findings.ts";
 import { createBudget, runLoop } from "./loop.ts";
 import { filesOf } from "./package-files.ts";
@@ -64,20 +64,22 @@ export async function investigate({
   // The items come in the order of the tiers, so the packages do too.
   const candidates = triage.items.filter((item) => item.result !== "routine");
   const packages = [...Map.groupBy(candidates, (item) => item.package)];
-  const failures = logs.flatMap(({ check, excerpt }) =>
-    excerpt ? [{ check: check.name, lines: excerpt.lines }] : [],
-  );
+  // Only what the report quotes.
+  const failures = groupLogs(logs).map((group) => ({
+    checks: group.map(({ check }) => check.name),
+    lines: group[0]!.excerpt.lines,
+  }));
   const isSettled = candidates.length === 0 && triage.items.length === triage.total;
   if (!triage.isAllowed || (isSettled && failures.length === 0)) {
     return result;
   }
   const problem = provider.findProblem(env);
   if (problem) {
-    if (!isSettled) {
-      result.notes.push(
-        `No release note was compared with the code of the project, because ${problem}.`,
-      );
-    }
+    const missing = [
+      ...(isSettled ? [] : ["no release note was compared with the code of the project"]),
+      ...(failures.length > 0 ? ["no model explained why the checks failed"] : []),
+    ].join(", and ");
+    result.notes.push(`N${missing.slice(1)}, because ${problem}.`);
     return result;
   }
   if (packages.length === 0 && failures.length === 0) {
@@ -89,8 +91,8 @@ export async function investigate({
   const budget = createBudget({ input: config.maxInputTokens, output: config.maxOutputTokens });
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), MAX_MINUTES * 60_000);
-  /** Why no other conversation will work. */
-  let stopped = "";
+  /** Why no other conversation with a model will work. */
+  const stopped = new Map<string, string>();
   const ask = async (
     role: Role,
     options: Pick<
@@ -111,8 +113,11 @@ export async function investigate({
     if (input + output > 0 && !result.models.includes(models[role])) {
       result.models.push(models[role]);
     }
-    if (outcome.answer === null && outcome.isFinal) {
-      stopped = outcome.problem;
+    if (outcome.answer === null && outcome.ends !== "none") {
+      const ended = outcome.ends === "all" ? Object.values(models) : [models[role]];
+      for (const model of ended) {
+        stopped.set(model, outcome.problem);
+      }
     }
     return outcome;
   };
@@ -157,8 +162,11 @@ export async function investigate({
     const hard = chosen.filter(([label, items]) => needsStrongerModel(label, items, facts));
     const escalated = new Set(hard.slice(0, config.maxEscalations).map(([label]) => label));
     for (const [label, all] of chosen) {
-      if (stopped) {
-        notInvestigated(label, all.length, stopped);
+      const isEscalated = escalated.has(label);
+      const role = isEscalated ? "escalated" : "standard";
+      const reason = stopped.get(models[role]);
+      if (reason) {
+        notInvestigated(label, all.length, reason);
         continue;
       }
       const items = all.toSorted((a, b) => urgency(a) - urgency(b)).slice(0, config.maxCandidates);
@@ -170,7 +178,6 @@ export async function investigate({
       if (items.length === 0) {
         continue;
       }
-      const isEscalated = escalated.has(label);
       if (!isEscalated && hard.some(([other]) => other === label)) {
         result.notes.push(
           `${codeSpan(label)}: ${codeSpan(models.standard)} compared it, and not the stronger ${codeSpan(models.escalated)}, because a review uses that for at most ${config.maxEscalations} packages (\`maxEscalations\`).`,
@@ -181,7 +188,7 @@ export async function investigate({
       const releases = facts.releases.filter((release) => release.package === label);
       const tools = createTools({ root, files, releases });
       const ids = new Map(items.map((item, index) => [`n${index + 1}`, item]));
-      const outcome = await ask(isEscalated ? "escalated" : "standard", {
+      const outcome = await ask(role, {
         system: INVESTIGATE,
         question: questionAbout(label, ids, { files, gaps }, facts),
         answer: findingsSchema,

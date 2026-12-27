@@ -8,11 +8,12 @@ export interface Tokens {
 }
 
 /**
- * `auth`: the credentials or the settings do not work, so no other request will. `retryable`: the
+ * `auth`: the credentials or the settings do not work, so no other request will. `model`: the
+ * provider does not have this model, so only a request to another one can work. `retryable`: the
  * provider did not answer, also not after the retries of the adapter. `invalid-item`: it refused
  * this one request. `invalid-answer`: the answer does not have the documented form.
  */
-export type ErrorKind = "auth" | "retryable" | "invalid-item" | "invalid-answer";
+export type ErrorKind = "auth" | "model" | "retryable" | "invalid-item" | "invalid-answer";
 
 /** The message says what happened, such as `503`. It can hold untrusted text, but never the key. */
 export class ProviderError extends Error {
@@ -54,6 +55,8 @@ export function reasonOf({ kind, message, reason }: ProviderError, name: string)
   switch (kind) {
     case "auth":
       return `${name} rejected the key (${detail})`;
+    case "model":
+      return `${name} does not have the model (${detail})`;
     case "retryable":
       return `${name} did not answer (${detail})`;
     case "invalid-item":

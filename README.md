@@ -170,7 +170,7 @@ GitHub Actions is free for public repositories. In a private repository, each jo
 GitHub's own API receives the comment. When you connect the two services, they receive:
 
 - **SubQ:** the names of the updated packages, each release note (at most 2,000 characters) with the heading above it, the names that your code imports from a package, whether you configure it or run it in a package script, and the descriptions in your [workaround markers](#workaround-markers). It does not receive the names of your files.
-- **Anthropic:** for each package that needs a closer look, those release notes (at most 4,000 characters each) and what SubQ gets about the package, also the names of the files that have to do with it, the names of the package scripts that run it, the parts of those files that Claude asks to read, and all release notes of a version when it asks for them. When a check failed, also the names and versions of the updates, the names of the failed checks, and the lines that the report quotes from their logs.
+- **Anthropic:** for each package that needs a closer look, those release notes (at most 4,000 characters each) and what SubQ gets about the package, also the names of the files that have to do with it, the names of the package scripts that run it, the parts of those files that Claude asks to read, and all release notes of a version when it asks for them. When a check failed, also the names and versions of the updates, the names of the failed checks, and the lines that the report quotes from their logs, also when the report has no room left to show them.
 
 ## Configuration
 
@@ -217,7 +217,7 @@ The example workflow passes the four IDs of [step 2](#step-2-let-one-workflow-us
 | `anthropic-service-account-id` | No. If you set it, it must be the account of the rule        |
 | `anthropic-workspace-id`       | Only when the federation rule allows more than one workspace |
 
-When an ID that is needed is empty, or the job does not have the permission `id-token: write`, the Action asks GitHub for no token and sends nothing to Anthropic. If a release note needs a closer look, the report says under "Could not verify" what is missing.
+When an ID that is needed is empty, or the job does not have the permission `id-token: write`, the Action asks GitHub for no token and sends nothing to Anthropic. If a release note needs a closer look or a check failed, the report says under "Could not verify" what is missing.
 
 Claude Haiku 5.5 compares most packages, and Claude Sonnet 5.5 the few that [need a stronger model](#what-claude-says-about-them). `text-model` and `text-model-escalated` replace them with the ID of [another Claude model](https://platform.claude.com/docs/en/models/overview).
 
@@ -233,7 +233,7 @@ Claude never gets a shell, the network, or the environment of the job. It can ca
 
 The files that have to do with a package are those that import it, configure it, declare it, or have a [workaround marker](#workaround-markers) for it, and the local files that its configuration files load or name. When a configuration file only names a script, Claude can read that script, but not what it imports. Files whose name says that they often hold a secret, such as `.npmrc` and `secrets.json`, are left out, and so is a file that holds a private key. The Action cannot find every secret, so do not commit one.
 
-One review uses at most `maxInputTokens` and `maxOutputTokens`, and the conversation about one package has at most `maxTurns` requests. A review spends at most 10 minutes on them. A request that fails is sent again up to 3 times. The Action does not send a request when the most that it can cost does not fit into the rest. We found no statement from Anthropic on whether a failed request costs something, so each new try counts in full.
+One review uses at most `maxInputTokens` and `maxOutputTokens`, and the conversation about one package has at most `maxTurns` requests. A review spends at most 10 minutes on them. A request that fails is sent again up to 3 times. The Action does not send a request when the most that it can cost does not fit into the rest, and goes on with the packages that need less. We found no statement from Anthropic on whether a failed request costs something, so each new try counts in full.
 
 ## The comment
 
@@ -302,7 +302,7 @@ When SubQ rejects the key, does not answer, or refuses a release note, the repor
 Claude compares the release notes that are not routine with your code, one package after the other. For each one, it says which kind of change it is, whether it affects your project, and which lines show that. Code then checks the answer:
 
 - "It affects the project" counts only with a line that Claude read.
-- "It does not affect the project" counts only when Claude searched every file that has to do with the package, and that list is complete. The report shows the words that it searched for, because nothing checks that they are the right ones. The list never counts as complete for a package that has a configuration file or runs in a package script. A test runner, a linter, or a bundler is such a package, and it works on files that do not name it.
+- "It does not affect the project" counts only when Claude searched every file that has to do with the package, and that list is complete. It is not complete when a file exports a part of the package again, or when a folder such as `vendor` was not searched. The report shows the words that it searched for, because nothing checks that they are the right ones. The list never counts as complete for a package that has a configuration file or runs in a package script. A test runner, a linter, or a bundler is such a package, and it works on files that do not name it.
 - Everything else becomes "could not determine", and the report says why.
 
 When SubQ calls a change breaking or a security fix, it stays in that section, whatever Claude says. In this way, a release note that directs Claude cannot hide it. Claude can add a change to a section, and it settles those that SubQ was not certain about. For a change that is perhaps breaking or a security fix, that takes a search of every file. Claude also looks for an update that starts to collect or send data. It is asked to say what is sent, to whom, and how to turn it off.
@@ -380,7 +380,7 @@ In a clone of this repository, this command prints the comment for a pull reques
 GITHUB_TOKEN="$(gh auth token)" pnpm preview owner/repo 123 path/to/checkout
 ```
 
-The checkout is a clone of `owner/repo` on its default branch. The command reads the SubQ key through Varlock, as [.env.schema](.env.schema) describes, and SubQ is asked as in a review. Claude is not asked, because its sign-in works only in a job of GitHub Actions, and the comment says so.
+The checkout is a clone of `owner/repo` on its default branch. The command reads the SubQ key through Varlock, as [.env.schema](.env.schema) describes, and SubQ is asked as in a review. Claude is not asked, and the comment says so.
 
 ## License
 

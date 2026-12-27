@@ -835,35 +835,59 @@ function parseRequiredSymbols(
 
 /**
  * Expects comment-stripped source. `isExported` says that the module exports what it imports, so
- * another file can use the package without its name.
+ * another file can use the package without its name. In a component file, such as a .vue file, the
+ * lists inside the default export belong to the component, and no other file reads them.
  */
-export function parseModuleReferences(source: string, jsx = true) {
+export function parseModuleReferences(source: string, jsx = true, isComponent = false) {
   const references: { specifier: string; symbols: string[]; isExported?: true }[] = [];
   type Reference = (typeof references)[number];
-  // The reference that a name stands for, or a call of require at an index.
-  const bound = new Map<string | number, Reference>();
-  const values: { start: number; names?: string[] }[] = [];
-  const exportedNames: string[] = [];
+  // The reference that a name stands for, or a call of require or import at an index.
+  const bound = new Map<Key, Reference>();
+  // What each name can stand for. A name in two scopes counts as one, which can only add a gap.
+  const aliases = new Map<string, Key[][]>();
+  const exported: Key[] = [];
   const tokens = lexScript(source, jsx);
   const open: number[] = [];
   const openings = new Map<number, number>();
+  const closings = new Map<number, number>();
+  tokens.forEach((token, index) => {
+    if (isCode(token, "{", "[", "(")) open.push(index);
+    if (isCode(token, "}", "]", ")")) {
+      const start = open.pop();
+      if (start === undefined) return;
+      openings.set(index, start);
+      closings.set(start, index);
+    }
+  });
+
+  const reader = createValueReader(tokens, openings, closings);
+  const assign = ({ names, isExported }: Target, passedOn: number[]) => {
+    const keys = passedOn.map((at) =>
+      isCode(tokens[at], "require", "import") ? at : tokens[at].value,
+    );
+    if (isExported) for (const key of keys) exported.push(key);
+    if (keys.length === 0) return;
+    for (const name of names) {
+      const known = aliases.get(name) ?? [];
+      aliases.set(name, known);
+      known.push(keys);
+    }
+  };
 
   tokens.forEach((token, index) => {
-    if (isCode(token, "{")) open.push(index);
-    if (isCode(token, "}")) openings.set(index, open.pop() ?? -1);
-    if (isCode(tokens[index - 1], ".", "?.")) {
-      // module.exports = a, and exports.a = b
-      const isExport = isCode(token, "exports") || isCode(tokens[index - 2], "exports");
-      if (isExport && isCode(tokens[index + 1], "=")) values.push({ start: index + 2 });
+    if (isCode(token, "=")) {
+      const target = reader.readTarget(index);
+      if (target) assign(target, reader.readValue(index + 1).passedOn);
       return;
     }
+    if (isCode(tokens[index - 1], ".", "?.")) return;
     if (isCode(token, "const", "let", "var")) {
-      const names = findDeclaredNames(tokens, index);
-      if (!names) return;
-      values.push({
-        start: names.valueStart,
-        ...(!isCode(tokens[index - 1], "export") && { names: names.names }),
-      });
+      const isExported = isCode(tokens[index - 1], "export");
+      for (const { names, passedOn } of reader.readDeclarations(index + 1)) {
+        assign({ names, isExported: false }, passedOn);
+        if (isExported) for (const name of names) exported.push(name);
+      }
+      return;
     }
     if (!isCode(token, "import", "export", "require")) return;
 
@@ -880,7 +904,12 @@ export function parseModuleReferences(source: string, jsx = true) {
       }
     } else if (token.value === "import" && argument) {
       if (isCode(tokens[index + 3], ")", ",", "as")) {
-        references.push({ specifier: tokens[index + 2].value, symbols: ["(dynamic)"] });
+        const reference: Reference = {
+          specifier: tokens[index + 2].value,
+          symbols: ["(dynamic)"],
+        };
+        references.push(reference);
+        bound.set(index, reference);
       }
     } else if (token.value === "import" && next?.kind === "string") {
       references.push({ specifier: next.value, symbols: [] });
@@ -893,30 +922,38 @@ export function parseModuleReferences(source: string, jsx = true) {
         references.push(reference);
         for (const name of findLocalNames(tokens, index + 1)) bound.set(name, reference);
       } else if (token.value === "export") {
-        if (isCode(next, "default", "=")) values.push({ start: index + 2 });
-        for (const name of findListedNames(tokens, index)) exportedNames.push(name);
+        if (isCode(next, "default")) {
+          const { passedOn } = reader.readValue(index + 2, !isComponent);
+          assign({ names: [], isExported: true }, passedOn);
+        }
+        for (const name of reader.readExportedNames(index + 1)) exported.push(name);
       }
     }
   });
 
   // An import can stand below the code that uses it, so this needs the whole module.
-  for (const { start, names } of values) {
-    for (const at of findPassedOn(tokens, start)) {
-      const reference = bound.get(at) ?? bound.get(tokens[at].value);
-      if (!reference) continue;
-      if (names) for (const name of names) bound.set(name, reference);
-      else reference.isExported = true;
+  const seen = new Set<Key | Key[]>();
+  for (let key = exported.pop(); key !== undefined; key = exported.pop()) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const reference = bound.get(key);
+    if (reference) reference.isExported = true;
+    for (const others of (typeof key === "string" && aliases.get(key)) || []) {
+      // All names of one pattern share a list.
+      if (seen.has(others)) continue;
+      seen.add(others);
+      for (const other of others) exported.push(other);
     }
   }
-  for (const name of exportedNames) {
-    const reference = bound.get(name);
-    if (reference) reference.isExported = true;
-  }
+  // What was not read could export any of them.
+  if (reader.isExhausted()) for (const reference of references) reference.isExported = true;
   return references;
 }
 
-// No one writes a list this long, and a hostile file could have each of its lists read again.
-const MAX_LIST = 1000;
+/** A name, or the index of a call of require or import. */
+type Key = string | number;
+/** What an assignment writes to. */
+type Target = { names: string[]; isExported: boolean };
 
 /** The names that an import declares, given the index after import: b in { a as b }. */
 function findLocalNames(tokens: Token[], start: number) {
@@ -930,58 +967,235 @@ function findLocalNames(tokens: Token[], start: number) {
   return names;
 }
 
-/** Reads the local names in export { a, b as c }, given the index of export. */
-function findListedNames(tokens: Token[], index: number) {
-  const names: string[] = [];
-  const start = index + (isCode(tokens[index + 1], "type") ? 2 : 1);
-  if (!isCode(tokens[start], "{")) return names;
-  for (let at = start + 1; at < start + MAX_LIST && tokens[at]; at++) {
-    if (isCode(tokens[at], "}", "{", ";")) break;
-    // Not c in b as c, which is a name for other files.
-    if (tokens[at].kind === "word" && !isCode(tokens[at - 1], "as")) names.push(tokens[at].value);
-  }
-  return names;
-}
+// After one of these comes a value that the whole expression can have, or that a list can hold.
+const TOKENS_BEFORE_PASSED_ON = ["{", "[", "(", ",", ":", "?", "|", "&", "..."];
+// These can stand between export and a name that the module declares.
+const WORDS_BEFORE_NAME = "default declare async abstract function * class type import".split(" ");
+// These start another statement, also when no semicolon ends the one before it.
+const STATEMENT_WORDS = ["const", "let", "var", "export", "import", "return"];
 
-/** The names and the start of the value in const a = b and const { a, b: c } = d. */
-function findDeclaredNames(tokens: Token[], index: number) {
-  const names: string[] = [];
-  const isPattern = isCode(tokens[index + 1], "{", "[");
-  for (let at = index + 1; at < index + 100 && tokens[at]; at++) {
-    if (isCode(tokens[at], ";")) return null;
-    if (isCode(tokens[at], "=")) return { names, valueStart: at + 1 };
-    if (tokens[at].kind === "word" && (isPattern || at === index + 1)) names.push(tokens[at].value);
-  }
-  return null;
+/**
+ * Reads what assignments and declarations pass on as it is: a and a.b, but not a(), a + 1, what a
+ * function or a class does with a, or a type that is made from A, such as Partial<A>. It counts its steps, because the lists of a hostile file could each
+ * be read many times.
+ */
+function createValueReader(
+  tokens: Token[],
+  openings: Map<number, number>,
+  closings: Map<number, number>,
+) {
+  let steps = 8 * tokens.length + 1000;
+  const hasStep = () => steps-- > 0;
+  const closeOf = (at: number) => closings.get(at) ?? tokens.length;
+  const startsStatement = (at: number) =>
+    isCode(tokens[at], ...STATEMENT_WORDS) &&
+    // Not as const, a.return, import("a"), or import.meta
+    !isCode(tokens[at - 1], "as", ".", "?.") &&
+    !(isCode(tokens[at], "import") && isCode(tokens[at + 1], "(", "."));
+
+  /** The words in a pattern: a, b, and c in { a, b: c }. */
+  const wordsIn = (start: number, end: number) => {
+    const names: string[] = [];
+    for (let at = start + 1; at < end && hasStep(); at++) {
+      if (tokens[at].kind === "word") names.push(tokens[at].value);
+    }
+    return names;
+  };
+
+  const pastList = (at: number) => (isCode(tokens[at], "{", "[", "(") ? closeOf(at) : at) + 1;
+
+  /**
+   * Returns the index of the > that closes a list of types, as in new Map<a, b>(), or -1 when the <
+   * at this index compares two values.
+   */
+  const closeOfTypes = (start: number) => {
+    if (!isCode(tokens[start], "<")) return -1;
+    let angles = 0;
+    let at = start;
+    while (tokens[at] && hasStep()) {
+      if (isCode(tokens[at], ";", "}", "]", ")") || startsStatement(at)) return -1;
+      if (isCode(tokens[at], "<")) angles++;
+      if (isCode(tokens[at], ">") && --angles === 0) return at;
+      at = pastList(at);
+    }
+    return -1;
+  };
+
+  /** Returns the index after a token, a list in brackets, or a list of types. */
+  const pastItem = (at: number) => {
+    const types = closeOfTypes(at);
+    return types === -1 ? pastList(at) : types + 1;
+  };
+
+  /** Returns the index after the return type of a function: that of its => or of its body. */
+  const endOfType = (start: number) => {
+    let at = start;
+    while (tokens[at] && hasStep()) {
+      if (isCode(tokens[at], "=>", "=", ";", "}", "]", ")")) break;
+      const isType = isCode(tokens[at - 1], ":", "|", "&", "=>");
+      if (isCode(tokens[at], "{") && !isType) break;
+      at = pastItem(at);
+    }
+    return at;
+  };
+
+  /**
+   * Returns the index of each name, or of require, that the expression passes on, and the index of
+   * the token that ends it. When it is not deep, the lists inside its list are not read.
+   */
+  const readValue = (start: number, isDeep = true) => {
+    const passedOn: number[] = [];
+    let depth = 0;
+    let at = start;
+    // The conditions, as in a ? b : c, whose colon has not been read yet.
+    let conditions = 0;
+    let isValue = false;
+    for (; tokens[at] && hasStep(); at++) {
+      const token = tokens[at];
+      const previous = tokens[at - 1];
+      isValue =
+        at === start ||
+        isCode(previous, ...TOKENS_BEFORE_PASSED_ON) ||
+        (isValue && isCode(previous, "await"));
+      // Its commas do not end the value.
+      const types = closeOfTypes(at);
+      if (types !== -1) {
+        at = types;
+        continue;
+      }
+      if (isCode(token, "{", "[", "(")) {
+        const close = closeOf(at);
+        const next = tokens[close + 1];
+        const hasColon = isCode(next, ":") && conditions === 0;
+        if (hasColon && isCode(token, "(")) at = endOfType(close + 2) - 1;
+        // Not the a in { [a]: b }.
+        else if (isValue && !hasColon && !isCode(next, "=>") && (isDeep || depth === 0)) depth++;
+        // The body or the parameters of a function, the arguments of a call, or a[0].
+        else at = close;
+      } else if (isCode(token, "}", "]", ")")) {
+        if (depth === 0) break;
+        depth--;
+      } else if (depth === 0 && isCode(token, ";", ",", "=")) {
+        break;
+      } else if (depth === 0 && startsStatement(at)) {
+        break;
+      } else if (isCode(token, "=>")) {
+        // The body ends where the next member starts.
+        at++;
+        while (tokens[at] && hasStep()) {
+          if (isCode(tokens[at], ";", ",", "}", "]", ")") || startsStatement(at)) break;
+          at = pastItem(at);
+        }
+        at--;
+      } else if (isCode(token, "?") && !isCode(tokens[at + 1], "?", ":")) {
+        if (!isCode(tokens[at - 1], "?")) conditions++;
+      } else if (isCode(token, ":") && conditions > 0) {
+        conditions--;
+      } else if (isValue && isPassedOn(tokens, at)) {
+        passedOn.push(at);
+      }
+    }
+    return { passedOn, end: at };
+  };
+
+  return {
+    readValue,
+    isExhausted: () => steps < 0,
+
+    /**
+     * Reads the local names that a module exports, given the index after export: a and b in
+     * export { a, b as c }, and a in export default function a, export type a, and export import a.
+     */
+    readExportedNames(start: number) {
+      let at = isCode(tokens[start], "type") ? start + 1 : start;
+      if (isCode(tokens[at], "{")) {
+        const names: string[] = [];
+        for (const end = closeOf(at); at < end && hasStep(); at++) {
+          // Not c in b as c, which is a name for other files.
+          if (tokens[at].kind === "word" && !isCode(tokens[at - 1], "as")) {
+            names.push(tokens[at].value);
+          }
+        }
+        return names;
+      }
+      at = start;
+      while (isCode(tokens[at], ...WORDS_BEFORE_NAME)) at++;
+      // export default a is a value, and not the declaration of a name.
+      const isDeclared = at > start && !isCode(tokens[at - 1], "default");
+      return isDeclared && tokens[at]?.kind === "word" ? [tokens[at].value] : [];
+    },
+
+    /** Reads every a = b in const a = b, { c, d: e }: Type = f, given the index after const. */
+    readDeclarations(start: number) {
+      const declarations: { names: string[]; passedOn: number[] }[] = [];
+      let at = start;
+      do {
+        const isPattern = isCode(tokens[at], "{", "[");
+        if (!isPattern && tokens[at]?.kind !== "word") break;
+        const end = isPattern ? closeOf(at) : at;
+        const names = isPattern ? wordsIn(at, end) : [tokens[at].value];
+        at = end + 1;
+        while (isCode(tokens[end + 1], ":", "!") && tokens[at] && hasStep()) {
+          if (isCode(tokens[at], ",", "=", ";", "}", ")") || startsStatement(at)) break;
+          at = pastItem(at);
+        }
+        let passedOn: number[] = [];
+        if (isCode(tokens[at], "=")) ({ passedOn, end: at } = readValue(at + 1));
+        declarations.push({ names, passedOn });
+      } while (isCode(tokens[at++], ",") && hasStep());
+      return declarations;
+    },
+
+    /**
+     * Reads what stands before the = at this index: a, a.b, a["b"], { a, b: c }, or export, and
+     * exports.a, which other files can read. Returns null when that is not known.
+     */
+    readTarget(index: number): Target | null {
+      let at = index - 1;
+      while (isCode(tokens[at], "?", "|", "&")) at--; // a ??= b
+      const isPattern =
+        isCode(tokens[at], "}") ||
+        (isCode(tokens[at], "]") && tokens[(openings.get(at) ?? 0) - 1]?.kind !== "word");
+      if (isPattern) {
+        const start = openings.get(at);
+        return start === undefined ? null : { names: wordsIn(start, at), isExported: false };
+      }
+      while (hasStep()) {
+        if (isCode(tokens[at], "]")) at = (openings.get(at) ?? 0) - 1;
+        else if (isCode(tokens[at - 1], ".", "?.")) at -= 2;
+        else break;
+      }
+      if (tokens[at]?.kind !== "word") return null;
+      const { value } = tokens[at];
+      const isDeclared = isCode(tokens[at - 1], "const", "let", "var");
+      const isExports = value === "exports" || (value === "module" && at < index - 1);
+      return { names: [value], isExported: value === "export" || (isExports && !isDeclared) };
+    },
+  };
 }
 
 /**
- * Finds what an expression passes on as it is: a and a.b, but not a() or a + 1. For { a, b: c } and
- * [a], these are the members, but not those of a list inside it, such as the components of a Vue
- * component. Returns the index of each name, or of require.
+ * Whether the value at this index is only a name, a member of it, or a call of require or import,
+ * and not a key or a condition: a in { b: a } and in a ?? b, but not in { a: b } or a ? b : c.
  */
-function findPassedOn(tokens: Token[], start: number): number[] {
-  if (!isCode(tokens[start], "{", "[")) return isPassedOn(tokens, start) ? [start] : [];
-  const found: number[] = [];
-  let depth = 0;
-  for (let at = start; at < start + MAX_LIST && tokens[at]; at++) {
-    if (isCode(tokens[at], "{", "[", "(")) depth++;
-    if (isCode(tokens[at], "}", "]", ")")) depth--;
-    if (depth === 0) break;
-    const isMember = depth === 1 && isCode(tokens[at], "{", "[", ",", ":", "...");
-    if (isMember && isPassedOn(tokens, at + 1)) found.push(at + 1);
-  }
-  return found;
-}
-
-/** Whether the value at this index is only a name, a member of it, or a call of require. */
 function isPassedOn(tokens: Token[], start: number) {
   if (tokens[start]?.kind !== "word") return false;
   let end = start + 1;
-  if (isCode(tokens[start], "require") && isCode(tokens[end], "(")) end += 3;
-  while (isCode(tokens[end], ".", "?.")) end += 2;
+  if (isCode(tokens[start], "require", "import") && isCode(tokens[end], "(")) end += 3;
+  for (;;) {
+    if (isCode(tokens[end], ".", "?.") && tokens[end + 1]?.kind === "word") end += 2;
+    // a!.b, but not a != b
+    else if (isCode(tokens[end], "!") && !isCode(tokens[end + 1], "=")) end++;
+    else if (isCode(tokens[end], "[") && isCode(tokens[end + 2], "]")) end += 3;
+    else break;
+  }
   const next = tokens[end];
-  return !next || next.kind === "word" || isCode(next, ";", ",", "}", "]", ")");
+  if (!next || next.kind === "word") return true;
+  const following = tokens[end + 1];
+  if (isCode(next, "?")) return isCode(following, "?");
+  if (isCode(next, "=")) return !isCode(following, "=");
+  if (isCode(next, ":")) return !isCode(tokens[start - 1], "{", ",");
+  return isCode(next, ";", ",", "}", "]", ")", "|", "&");
 }
 
 /** Whether the call at this index is the value of `const require`, which can have a type. */
@@ -1666,7 +1880,8 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
     if (isCode) {
       references = findScripts(text, extension).flatMap((script) => {
         const jsx = canHoldJsx(extension, script.attributes);
-        return parseModuleReferences(stripComments(script.text, jsx), jsx);
+        const isComponent = SFC_EXTENSIONS.has(extension);
+        return parseModuleReferences(stripComments(script.text, jsx), jsx, isComponent);
       });
     } else if (isStyle) {
       references = parseStyleReferences(text, extension !== ".css");

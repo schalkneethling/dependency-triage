@@ -47,7 +47,7 @@ test("prints the comment, and writes nothing to GitHub", async () => {
   const report = await preview({ args: [REPO, "1457", checkout()], env, fetch });
   expect(report).toContain("(SubQ: breaking)");
   expect(report).toContain(
-    "No release note was compared with the code of the project, because Anthropic federation is not configured.",
+    "No release note was compared with the code of the project, because the preview does not ask Claude.",
   );
   expect(report.split("\n").at(-1)).toBe("Merge readiness: ready — 10 checks passed");
   const toGitHub = requests.filter(({ url }) => url.startsWith("https://api.github.com/"));
@@ -61,6 +61,23 @@ test("prints the comment, and writes nothing to GitHub", async () => {
     new Set(["https://api.subq.ai/v1/systemone"]),
   );
   expect(others[0]!.authorization).toBe("Bearer test-subq-key");
+});
+
+test("does not ask Claude where its sign-in would work", async () => {
+  const { fetch, requests } = fakeApi();
+  const ids = Object.fromEntries(
+    ["federation-rule-id", "organization-id", "service-account-id", "workspace-id"].map((name) => [
+      `INPUT_ANTHROPIC-${name.toUpperCase()}`,
+      "test-id",
+    ]),
+  );
+  const job = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.example/?a=b",
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: "test",
+  };
+  await preview({ args: [REPO, "1457", checkout()], env: { ...env, ...ids, ...job }, fetch });
+  const hosts = new Set(requests.map(({ url }) => new URL(url).host));
+  expect(hosts).toEqual(new Set(["api.github.com", "api.subq.ai"]));
 });
 
 test("follows the configuration of the checkout", async () => {

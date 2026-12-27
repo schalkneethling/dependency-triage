@@ -142,6 +142,16 @@ describe("without an answer", () => {
     expect(result.requests).toHaveLength(1);
   });
 
+  test.each([
+    ["auth", "all"],
+    ["retryable", "all"],
+    ["model", "model"],
+    ["invalid-item", "none"],
+    ["invalid-answer", "none"],
+  ] as const)("an error of the kind %s ends these other conversations: %s", async (kind, ends) => {
+    expect(await run([new ProviderError(kind, "x")])).toMatchObject({ answer: null, ends });
+  });
+
   test("the loop ends after 10 turns", async () => {
     const { answer, requests, problem } = (await run([calling("a")])) as any;
     expect(answer).toBeNull();
@@ -150,7 +160,7 @@ describe("without an answer", () => {
     expect((await run([calling("a")], { maxTurns: 2 })).requests).toHaveLength(2);
     expect(await run([calling("a")], { maxTurns: 1 })).toMatchObject({
       problem: "Fake did not finish within 1 turn",
-      isFinal: false,
+      ends: "none",
     });
   });
 
@@ -167,14 +177,14 @@ describe("without an answer", () => {
 });
 
 describe("the budget", () => {
-  const limit = "the review reached its limit of tokens for text models";
+  const limit = "the review does not have enough tokens left for it";
 
   test("of 400,000 input tokens with 399,000 used allows no further request", async () => {
     const budget = createBudget(limits);
     expect(budget.take({ input: 399_000, output: 0 })).toBe(true);
     const result = await run([turn()], { budget });
     expect(result.requests).toHaveLength(0);
-    expect(result).toMatchObject({ answer: null, problem: limit, isFinal: true });
+    expect(result).toMatchObject({ answer: null, problem: limit, ends: "none" });
     expect(budget.used).toEqual({ input: 399_000, output: 0 });
   });
 
@@ -222,7 +232,10 @@ describe("the budget", () => {
     );
     expect(requests).toHaveLength(1);
     expect(allowed).toEqual([true, false]);
-    expect(result).toMatchObject({ problem: `${limit}, after a request that failed` });
+    expect(result).toMatchObject({
+      problem: `${limit}, after a request that failed`,
+      ends: "none",
+    });
     expect(budget.used.input).toBeGreaterThan(4_000);
   });
 

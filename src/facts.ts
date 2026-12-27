@@ -112,6 +112,14 @@ export type FailureLog =
   | { check: Check; excerpt?: undefined; problem: string };
 
 /** Reads the logs of the failed checks. A log that cannot be read does not stop the review. */
+/** The logs that were read. Those that differ only in dates and times are in one group. */
+export const groupLogs = (logs: FailureLog[]) => [
+  ...Map.groupBy(
+    logs.filter((log) => log.excerpt !== undefined),
+    ({ excerpt }) => excerpt.identity,
+  ).values(),
+];
+
 export async function gatherLogs(github: GitHub, checks: Check[]): Promise<FailureLog[]> {
   const failed = checks.filter(({ bucket }) => bucket === "fail");
   const read = new Set(failed.filter(({ jobId }) => jobId !== undefined).slice(0, MAX_LOGS));

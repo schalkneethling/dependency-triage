@@ -137,6 +137,7 @@ Feature: Say which changes affect the project, and show the lines that prove it
       | case                                                                    |
       | a configuration file or a package script for a test runner or a bundler |
       | a file that exports a part of the package again, for others to import   |
+      | a tracked folder that is not searched, such as vendor                   |
 
   # tests/preview.test.ts
   @test
