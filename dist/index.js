@@ -1678,7 +1678,7 @@ function parseRequiredSymbols(tokens, requireIndex, openings) {
 /**
 * Expects comment-stripped source. `isExported` says that the module exports what it imports, so
 * another file can use the package without its name. In a component file, such as a .vue file, the
-* lists inside the default export belong to the component, and no other file reads them.
+* options of the default export that only the component uses do not count.
 */
 function parseModuleReferences(source, jsx = true, isComponent = false) {
 	const references = [];
@@ -1766,7 +1766,7 @@ function parseModuleReferences(source, jsx = true, isComponent = false) {
 				for (const name of findLocalNames(tokens, index + 1)) bound.set(name, reference);
 			} else if (token.value === "export") {
 				if (isCode(next, "default")) {
-					const { passedOn } = reader.readValue(index + 2, !isComponent);
+					const { passedOn } = reader.readValue(index + 2, isComponent ? COMPONENT_OPTIONS : []);
 					assign({
 						names: [],
 						isExported: true
@@ -1811,6 +1811,7 @@ const TOKENS_BEFORE_PASSED_ON = [
 	"&",
 	"..."
 ];
+const COMPONENT_OPTIONS = "components directives filters mixins methods computed watch".split(" ");
 const WORDS_BEFORE_NAME = "default declare async abstract function * class type import".split(" ");
 const STATEMENT_WORDS = [
 	"const",
@@ -1871,9 +1872,9 @@ function createValueReader(tokens, openings, closings) {
 	};
 	/**
 	* Returns the index of each name, or of require, that the expression passes on, and the index of
-	* the token that ends it. When it is not deep, the lists inside its list are not read.
+	* the token that ends it. The lists of the ignored members are not read.
 	*/
-	const readValue = (start, isDeep = true) => {
+	const readValue = (start, ignored = []) => {
 		const passedOn = [];
 		let depth = 0;
 		let at = start;
@@ -1892,8 +1893,9 @@ function createValueReader(tokens, openings, closings) {
 				const close = closeOf(at);
 				const next = tokens[close + 1];
 				const hasColon = isCode(next, ":") && conditions === 0;
+				const isIgnored = depth === 1 && isCode(previous, ":") && isCode(tokens[at - 2], ...ignored);
 				if (hasColon && isCode(token, "(")) at = endOfType(close + 2) - 1;
-				else if (isValue && !hasColon && !isCode(next, "=>") && (isDeep || depth === 0)) depth++;
+				else if (isValue && !hasColon && !isCode(next, "=>") && !isIgnored) depth++;
 				else at = close;
 			} else if (isCode(token, "}", "]", ")")) {
 				if (depth === 0) break;

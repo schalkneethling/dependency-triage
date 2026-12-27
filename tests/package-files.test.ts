@@ -265,6 +265,11 @@ describe("a file that exports the package again", () => {
         "A.vue": `<script>\nimport { Button } from "devalue";\n${code}\n</script>`,
       }).gaps;
     expect(gapsOf('export default { name: "A", components: { Button }, data() {} };')).toEqual([]);
+    expect(gapsOf("export default { mixins: [Button], directives: { Button } };")).toEqual([]);
+    // Another file can use these, as in A.parts.Button.
+    expect(gapsOf("export default { parts: { Button } };")).toHaveLength(1);
+    expect(gapsOf("export default { parts: { components: { Button } } };")).toHaveLength(1);
+    expect(gapsOf("export const components = { all: { Button } };")).toHaveLength(1);
     expect(gapsOf("export const parts = { all: { Button } };")).toHaveLength(1);
     expect(gapsOf("export default { Button };")).toHaveLength(1);
     expect(gapsOf("export default { a: [1], Button };")).toHaveLength(1);

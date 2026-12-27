@@ -836,7 +836,7 @@ function parseRequiredSymbols(
 /**
  * Expects comment-stripped source. `isExported` says that the module exports what it imports, so
  * another file can use the package without its name. In a component file, such as a .vue file, the
- * lists inside the default export belong to the component, and no other file reads them.
+ * options of the default export that only the component uses do not count.
  */
 export function parseModuleReferences(source: string, jsx = true, isComponent = false) {
   const references: { specifier: string; symbols: string[]; isExported?: true }[] = [];
@@ -923,7 +923,7 @@ export function parseModuleReferences(source: string, jsx = true, isComponent = 
         for (const name of findLocalNames(tokens, index + 1)) bound.set(name, reference);
       } else if (token.value === "export") {
         if (isCode(next, "default")) {
-          const { passedOn } = reader.readValue(index + 2, !isComponent);
+          const { passedOn } = reader.readValue(index + 2, isComponent ? COMPONENT_OPTIONS : []);
           assign({ names: [], isExported: true }, passedOn);
         }
         for (const name of reader.readExportedNames(index + 1)) exported.push(name);
@@ -969,6 +969,8 @@ function findLocalNames(tokens: Token[], start: number) {
 
 // After one of these comes a value that the whole expression can have, or that a list can hold.
 const TOKENS_BEFORE_PASSED_ON = ["{", "[", "(", ",", ":", "?", "|", "&", "..."];
+// What a Vue component uses itself, by the names in ComponentOptions of @vue/runtime-core.
+const COMPONENT_OPTIONS = "components directives filters mixins methods computed watch".split(" ");
 // These can stand between export and a name that the module declares.
 const WORDS_BEFORE_NAME = "default declare async abstract function * class type import".split(" ");
 // These start another statement, also when no semicolon ends the one before it.
@@ -1041,9 +1043,9 @@ function createValueReader(
 
   /**
    * Returns the index of each name, or of require, that the expression passes on, and the index of
-   * the token that ends it. When it is not deep, the lists inside its list are not read.
+   * the token that ends it. The lists of the ignored members are not read.
    */
-  const readValue = (start: number, isDeep = true) => {
+  const readValue = (start: number, ignored: string[] = []) => {
     const passedOn: number[] = [];
     let depth = 0;
     let at = start;
@@ -1067,9 +1069,11 @@ function createValueReader(
         const close = closeOf(at);
         const next = tokens[close + 1];
         const hasColon = isCode(next, ":") && conditions === 0;
+        const isIgnored =
+          depth === 1 && isCode(previous, ":") && isCode(tokens[at - 2], ...ignored);
         if (hasColon && isCode(token, "(")) at = endOfType(close + 2) - 1;
         // Not the a in { [a]: b }.
-        else if (isValue && !hasColon && !isCode(next, "=>") && (isDeep || depth === 0)) depth++;
+        else if (isValue && !hasColon && !isCode(next, "=>") && !isIgnored) depth++;
         // The body or the parameters of a function, the arguments of a call, or a[0].
         else at = close;
       } else if (isCode(token, "}", "]", ")")) {
