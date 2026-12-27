@@ -31,7 +31,8 @@ export const job = {
   ACTIONS_ID_TOKEN_REQUEST_TOKEN: "test-request-token",
 };
 
-type Answer = () => Response | Promise<Response>;
+// oxlint-disable-next-line typescript/no-explicit-any
+type Answer = (body?: any) => Response | Promise<Response>;
 
 /**
  * Answers each request to a service with its next answer, and repeats the last one. Each token has
@@ -73,7 +74,7 @@ export function claudeStub({
       );
     }
     if (href === "https://api.anthropic.com/v1/messages") {
-      return next(messages, sent("/v1/messages").length)!();
+      return next(messages, sent("/v1/messages").length)!(body);
     }
     throw new Error(`the stub does not know ${host}${pathname}`);
   };
@@ -101,3 +102,26 @@ export const failure = (
   headers: Record<string, string> = {},
   type = "some_error",
 ) => Response.json({ type: "error", error: { type, message: "text" } }, { status, headers });
+
+/** What a question to Claude holds in its data block. */
+// oxlint-disable-next-line typescript/no-explicit-any
+export const dataIn = (question: string): any =>
+  JSON.parse(/^<data>\n([\s\S]*)\n<\/data>$/.exec(question)![1]!);
+
+/**
+ * An answer with one finding for each release note of the question. Written by hand, in the form
+ * that spike #3 recorded.
+ */
+export const findingsFor = (question: string, more: object = {}) =>
+  JSON.stringify({
+    findings: dataIn(question).releaseNotes.map(({ id }: { id: string }) => ({
+      itemId: id,
+      kind: "feature",
+      impact: "not-applicable",
+      evidence: [],
+      searched: [],
+      explanation: "It adds an option.",
+      workaround: null,
+      ...more,
+    })),
+  });

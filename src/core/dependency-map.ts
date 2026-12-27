@@ -833,9 +833,17 @@ function parseRequiredSymbols(
   return symbols.length > 0 ? symbols : opaque;
 }
 
-/** Expects comment-stripped source. */
+/**
+ * Expects comment-stripped source. `isExported` says that the module exports what it imports, so
+ * another file can use the package without its name.
+ */
 export function parseModuleReferences(source: string, jsx = true) {
-  const references: { specifier: string; symbols: string[] }[] = [];
+  const references: { specifier: string; symbols: string[]; isExported?: true }[] = [];
+  type Reference = (typeof references)[number];
+  // The reference that a name stands for, or a call of require at an index.
+  const bound = new Map<string | number, Reference>();
+  const values: { start: number; names?: string[] }[] = [];
+  const exportedNames: string[] = [];
   const tokens = lexScript(source, jsx);
   const open: number[] = [];
   const openings = new Map<number, number>();
@@ -843,15 +851,32 @@ export function parseModuleReferences(source: string, jsx = true) {
   tokens.forEach((token, index) => {
     if (isCode(token, "{")) open.push(index);
     if (isCode(token, "}")) openings.set(index, open.pop() ?? -1);
+    if (isCode(tokens[index - 1], ".", "?.")) {
+      // module.exports = a, and exports.a = b
+      const isExport = isCode(token, "exports") || isCode(tokens[index - 2], "exports");
+      if (isExport && isCode(tokens[index + 1], "=")) values.push({ start: index + 2 });
+      return;
+    }
+    if (isCode(token, "const", "let", "var")) {
+      const names = findDeclaredNames(tokens, index);
+      if (!names) return;
+      values.push({
+        start: names.valueStart,
+        ...(!isCode(tokens[index - 1], "export") && { names: names.names }),
+      });
+    }
     if (!isCode(token, "import", "export", "require")) return;
-    if (isCode(tokens[index - 1], ".", "?.")) return;
 
     const next = tokens[index + 1];
     const argument = isCode(next, "(") && tokens[index + 2]?.kind === "string";
     if (token.value === "require") {
       if (argument && isCode(tokens[index + 3], ")", ",")) {
         const symbols = parseRequiredSymbols(tokens, index, openings);
-        references.push({ specifier: tokens[index + 2].value, symbols });
+        const reference: Reference = { specifier: tokens[index + 2].value, symbols };
+        references.push(reference);
+        bound.set(index, reference);
+        // import a = require("b")
+        if (isCode(tokens[index - 3], "import")) bound.set(tokens[index - 2].value, reference);
       }
     } else if (token.value === "import" && argument) {
       if (isCode(tokens[index + 3], ")", ",", "as")) {
@@ -861,11 +886,102 @@ export function parseModuleReferences(source: string, jsx = true) {
       references.push({ specifier: next.value, symbols: [] });
     } else {
       const clause = parseImportClause(tokens, index + 1);
-      if (clause) references.push(clause);
+      if (clause && token.value === "export") {
+        references.push({ ...clause, isExported: true });
+      } else if (clause) {
+        const reference: Reference = clause;
+        references.push(reference);
+        for (const name of findLocalNames(tokens, index + 1)) bound.set(name, reference);
+      } else if (token.value === "export") {
+        if (isCode(next, "default", "=")) values.push({ start: index + 2 });
+        for (const name of findListedNames(tokens, index)) exportedNames.push(name);
+      }
     }
   });
 
+  // An import can stand below the code that uses it, so this needs the whole module.
+  for (const { start, names } of values) {
+    for (const at of findPassedOn(tokens, start)) {
+      const reference = bound.get(at) ?? bound.get(tokens[at].value);
+      if (!reference) continue;
+      if (names) for (const name of names) bound.set(name, reference);
+      else reference.isExported = true;
+    }
+  }
+  for (const name of exportedNames) {
+    const reference = bound.get(name);
+    if (reference) reference.isExported = true;
+  }
   return references;
+}
+
+// No one writes a list this long, and a hostile file could have each of its lists read again.
+const MAX_LIST = 1000;
+
+/** The names that an import declares, given the index after import: b in { a as b }. */
+function findLocalNames(tokens: Token[], start: number) {
+  const names: string[] = [];
+  for (let at = start; tokens[at].kind !== "string" || !isCode(tokens[at - 1], "from"); at++) {
+    const isLast =
+      isCode(tokens[at + 1], ",", "}") ||
+      (isCode(tokens[at + 1], "from") && tokens[at + 2]?.kind === "string");
+    if (tokens[at].kind === "word" && isLast) names.push(tokens[at].value);
+  }
+  return names;
+}
+
+/** Reads the local names in export { a, b as c }, given the index of export. */
+function findListedNames(tokens: Token[], index: number) {
+  const names: string[] = [];
+  const start = index + (isCode(tokens[index + 1], "type") ? 2 : 1);
+  if (!isCode(tokens[start], "{")) return names;
+  for (let at = start + 1; at < start + MAX_LIST && tokens[at]; at++) {
+    if (isCode(tokens[at], "}", "{", ";")) break;
+    // Not c in b as c, which is a name for other files.
+    if (tokens[at].kind === "word" && !isCode(tokens[at - 1], "as")) names.push(tokens[at].value);
+  }
+  return names;
+}
+
+/** The names and the start of the value in const a = b and const { a, b: c } = d. */
+function findDeclaredNames(tokens: Token[], index: number) {
+  const names: string[] = [];
+  const isPattern = isCode(tokens[index + 1], "{", "[");
+  for (let at = index + 1; at < index + 100 && tokens[at]; at++) {
+    if (isCode(tokens[at], ";")) return null;
+    if (isCode(tokens[at], "=")) return { names, valueStart: at + 1 };
+    if (tokens[at].kind === "word" && (isPattern || at === index + 1)) names.push(tokens[at].value);
+  }
+  return null;
+}
+
+/**
+ * Finds what an expression passes on as it is: a and a.b, but not a() or a + 1. For { a, b: c } and
+ * [a], these are the members, but not those of a list inside it, such as the components of a Vue
+ * component. Returns the index of each name, or of require.
+ */
+function findPassedOn(tokens: Token[], start: number): number[] {
+  if (!isCode(tokens[start], "{", "[")) return isPassedOn(tokens, start) ? [start] : [];
+  const found: number[] = [];
+  let depth = 0;
+  for (let at = start; at < start + MAX_LIST && tokens[at]; at++) {
+    if (isCode(tokens[at], "{", "[", "(")) depth++;
+    if (isCode(tokens[at], "}", "]", ")")) depth--;
+    if (depth === 0) break;
+    const isMember = depth === 1 && isCode(tokens[at], "{", "[", ",", ":", "...");
+    if (isMember && isPassedOn(tokens, at + 1)) found.push(at + 1);
+  }
+  return found;
+}
+
+/** Whether the value at this index is only a name, a member of it, or a call of require. */
+function isPassedOn(tokens: Token[], start: number) {
+  if (tokens[start]?.kind !== "word") return false;
+  let end = start + 1;
+  if (isCode(tokens[start], "require") && isCode(tokens[end], "(")) end += 3;
+  while (isCode(tokens[end], ".", "?.")) end += 2;
+  const next = tokens[end];
+  return !next || next.kind === "word" || isCode(next, ";", ",", "}", "]", ")");
 }
 
 /** Whether the call at this index is the value of `const require`, which can have a type. */
@@ -1395,10 +1511,14 @@ function findLocalPaths(file: string, text: string, internalNames: Set<unknown>)
 // A configuration that loads more files than this is not followed to its end.
 const MAX_CONFIG_IMPORTS = 100;
 
+const isScript = (file: string) =>
+  CODE_EXTENSIONS.has(extname(file)) || SFC_EXTENSIONS.has(extname(file));
+
 /**
  * Follows the local files that configuration files load, because a custom lint rule or a local
- * plugin often imports nothing from the package that runs it. What cannot be followed is listed,
- * with an empty path when the source does not name it.
+ * plugin often imports nothing from the package that runs it. A script that a configuration only
+ * names is listed, but not followed, because it can be the entry file of the whole app. What is not
+ * followed is listed, with an empty path when the source does not name it.
  */
 function followConfigFiles(
   root: string,
@@ -1408,34 +1528,34 @@ function followConfigFiles(
   packageNames: Set<string>,
 ) {
   const followed = new Set(configFiles);
-  const data = new Set<string>();
+  const ends = new Set<string>(); // the files that are listed, but not followed
   const unfollowed = new Map<string, { file: string; path: string }>();
   const skip = (file: string, path: string) => unfollowed.set(`${file}\n${path}`, { file, path });
   // A Set visits what is added to it during the loop.
   for (const file of followed) {
-    if (data.has(file)) continue;
+    if (ends.has(file)) continue;
     const text = readText(root, file, []);
     if (text === null) {
       skip(file, "");
       continue;
     }
     const { imports, paths } = findLocalPaths(file, text, internalNames);
-    const follow = (target: string, path: string) => {
+    const follow = (target: string, path: string, isNamed: boolean) => {
       if (!isFollowed(target)) return;
       if (!followed.has(target) && followed.size >= MAX_CONFIG_IMPORTS) {
         skip(file, path);
         return;
       }
-      // JSON that code loads, such as package.json, is not a configuration that loads more.
-      const isData = extname(target) === ".json" && CODE_EXTENSIONS.has(extname(file));
-      if (isData && !followed.has(target)) data.add(target);
-      // What was data for one file can be a configuration for another. Added again, it is visited.
-      if (!isData && data.delete(target)) followed.delete(target);
+      // JSON and YAML have no imports, so there a name is how a configuration loads another one.
+      const isEnd = isScript(target) ? isNamed : isScript(file);
+      if (isEnd && !followed.has(target)) ends.add(target);
+      // An end for one file can be a configuration for another. Added again, it is visited.
+      if (!isEnd && ends.delete(target)) followed.delete(target);
       followed.add(target);
     };
     for (const path of imports) {
       const target = path?.startsWith(".") ? resolveLocal(file, path, files) : undefined;
-      if (target) follow(target, path!);
+      if (target) follow(target, path!, false);
       else skip(file, path ?? "");
     }
     for (const path of paths) {
@@ -1448,14 +1568,46 @@ function followConfigFiles(
         .some((part) => part === "node_modules" || SKIPPED_DIRECTORIES.has(part));
       const isLocal =
         isLocalPath(path) || (path.includes("/") && !packageNames.has(toPackageName(path) ?? ""));
-      if (target) follow(target, path);
+      if (target) follow(target, path, true);
       else if (isLocal && FOLLOWED_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
     }
+  }
+  for (const file of ends) {
+    // JSON that code loads, such as package.json, is data, and not a configuration that loads more.
+    const text = extname(file) === ".json" ? "" : readText(root, file, []);
+    const { imports, paths } = findLocalPaths(file, text ?? "", internalNames);
+    const isListed = (path: string | null) =>
+      path !== null && followed.has(resolveLocal(file, path, files) ?? "");
+    const loadsMore = isScript(file)
+      ? imports.some((path) => !isListed(path))
+      : paths.some((path) => resolveLocal(file, path, files) && !isListed(path));
+    if (text === null || loadsMore) skip(file, "");
   }
   return {
     configImports: [...followed].filter((file) => !configFiles.includes(file)).sort(),
     unfollowedImports: [...unfollowed.values()],
   };
+}
+
+// Vite+ includes Vitest, and calls its configuration vite.config.
+const VITEST_PACKAGES = new Set(["vitest", "vite-plus"]);
+
+/** Finds the configuration files of a package, which can be in any folder. */
+function findConfigFiles(name: string, files: string[]) {
+  const baseName = escapeRegExp(name.replace(/^@[^/]+\//, ""));
+  const find = (names: string) =>
+    files.filter((file) => new RegExp(`^(?:${names})\\.[cm]?[jt]s$`).test(basename(file)));
+  const own = files.filter((file) =>
+    new RegExp(`^\\.${baseName}rc(?:\\..+)?$`).test(basename(file)),
+  );
+  if (!VITEST_PACKAGES.has(name)) return [...own, ...find(`${baseName}\\.config`)].sort();
+  // Vitest reads vite.config only when the folder has no vitest.config.
+  const vitest = find("vitest\\.(?:config|workspace|projects)");
+  const folders = new Set(
+    vitest.filter((file) => basename(file).startsWith("vitest.config.")).map(posix.dirname),
+  );
+  const vite = find("vite\\.config").filter((file) => !folders.has(posix.dirname(file)));
+  return [...own, ...vitest, ...vite].sort();
 }
 
 export function buildMap({ root, packages }: { root?: string; packages?: string[] | null } = {}) {
@@ -1488,7 +1640,12 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
 
   const usage = new Map<
     string,
-    { files: Map<string, Set<string>>; unnamedFiles: Set<string>; subpaths: Set<string> }
+    {
+      files: Map<string, Set<string>>;
+      unnamedFiles: Set<string>;
+      reexportFiles: Set<string>;
+      subpaths: Set<string>;
+    }
   >();
   const allMarkers: (ReturnType<typeof parseMarkers>[number] & { file: string })[] = [];
 
@@ -1515,13 +1672,14 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       references = parseStyleReferences(text, extension !== ".css");
     }
 
-    for (const { specifier, symbols } of references) {
+    for (const { specifier, symbols, isExported } of references) {
       const name = toPackageName(specifier);
       if (!name || !relevant.has(name)) continue;
 
       const entry = usage.get(name) ?? {
         files: new Map(),
         unnamedFiles: new Set(),
+        reexportFiles: new Set(),
         subpaths: new Set(),
       };
       usage.set(name, entry);
@@ -1529,6 +1687,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       entry.files.set(file, fileSymbols);
       for (const symbol of symbols) fileSymbols.add(symbol);
       if (symbols.length === 0) entry.unnamedFiles.add(file);
+      if (isExported) entry.reexportFiles.add(file);
       if (specifier !== name) entry.subpaths.add(specifier);
     }
   }
@@ -1555,10 +1714,14 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
     }
 
     const baseName = name.replace(/^@[^/]+\//, "");
-    const configPattern = new RegExp(
-      `^(?:${escapeRegExp(baseName)}\\.config\\.[cm]?[jt]s|\\.${escapeRegExp(baseName)}rc(?:\\..+)?)$`,
+    const configFiles = findConfigFiles(name, files);
+    const followed = followConfigFiles(
+      absoluteRoot,
+      configFiles,
+      listed,
+      internalNames,
+      packageNames,
     );
-    const configFiles = files.filter((file) => configPattern.test(basename(file))).sort();
 
     // @types packages are never run, and their base name ("node") collides with real commands.
     const bins = name.startsWith("@types/") ? null : readBins(absoluteRoot, name);
@@ -1567,12 +1730,8 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
     for (const { json } of manifests) {
       for (const [scriptName, command] of stringEntries(json.scripts)) {
         const tokens = command.split(/[\s;&|()]+/);
-        if (
-          commandNames.some((command_) => tokens.includes(command_)) &&
-          !scripts.includes(scriptName)
-        ) {
-          scripts.push(scriptName);
-        }
+        if (!commandNames.some((command_) => tokens.includes(command_))) continue;
+        if (!scripts.includes(scriptName)) scripts.push(scriptName);
       }
     }
 
@@ -1587,9 +1746,11 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
         .sort(),
       // Such as import "x" and @import "x", after which any file can use what the package adds.
       unnamedFiles: entry ? [...entry.unnamedFiles].sort() : [],
+      // Such as export * from "x", after which other files use the package without its name.
+      reexportFiles: entry ? [...entry.reexportFiles].sort() : [],
       subpaths: entry ? [...entry.subpaths].sort() : [],
       configFiles,
-      ...followConfigFiles(absoluteRoot, configFiles, listed, internalNames, packageNames),
+      ...followed,
       scripts,
       bins,
       fingerprint: computeFingerprint(fileEntries),

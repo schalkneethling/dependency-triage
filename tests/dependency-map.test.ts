@@ -117,9 +117,9 @@ describe("parseModuleReferences", () => {
       "export { a } from 'one';\nexport * from 'two';\nexport * as three from 'three';",
     );
     assertContainsAll(refs, [
-      { specifier: "one", symbols: ["a"] },
-      { specifier: "two", symbols: ["*"] },
-      { specifier: "three", symbols: ["*"] },
+      { specifier: "one", symbols: ["a"], isExported: true },
+      { specifier: "two", symbols: ["*"], isExported: true },
+      { specifier: "three", symbols: ["*"], isExported: true },
     ]);
   });
 
@@ -577,6 +577,7 @@ describe("formatText", () => {
     configImports: [],
     unfollowedImports: [],
     unnamedFiles: [],
+    reexportFiles: [],
     scripts: [],
     bins: null,
     fingerprint: "none",
@@ -943,7 +944,6 @@ describe("parseModuleReferences symbols", () => {
     [`import b, * as c from "a";`, ["*"]],
     [`import typeof b from "a";`, ["default"]],
     [`import {} from "a";`, []],
-    [`export type { b } from "a";`, ["b"]],
     [`const { b = 1, c: { d }, "e-f": g } = require("a");`, ["b", "c", "e-f"]],
     [`let { b = [c, d], e = f(g, h) } = require("a");`, ["b", "e"]],
     [`var { b } = require("a");`, ["b"]],
@@ -957,6 +957,12 @@ describe("parseModuleReferences symbols", () => {
       assert.deepEqual(parseModuleReferences(source), [{ specifier: "a", symbols }]);
     });
   }
+
+  it("reads a type that a module exports again", () => {
+    assert.deepEqual(parseModuleReferences(`export type { b } from "a";`), [
+      { specifier: "a", symbols: ["b"], isExported: true },
+    ]);
+  });
 
   it("does not join a local export to the import after it", () => {
     assert.deepEqual(parseModuleReferences(`export { a }\nimport b from "c";`), [

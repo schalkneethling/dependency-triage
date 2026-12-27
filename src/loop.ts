@@ -6,7 +6,6 @@ import type { Tools } from "./tools.ts";
 // The conversation with a text model: it asks for tools, the Action runs them, and this repeats
 // until the model answers. It knows no provider.
 
-const MAX_TURNS = 10;
 const MAX_CALLS_PER_TURN = 10;
 const MAX_OUTPUT_PER_TURN = 6_000;
 // What a provider adds to a request and does not show: a prompt for the tools, and one for the
@@ -18,7 +17,7 @@ const TOKENS_PER_RESULT = 200;
  * The tokens that all conversations of one run can use. Before a request is sent, the most that it
  * can cost is taken from the budget. The rest goes back when the real cost is known.
  */
-export function createBudget({ input, output }: Tokens = { input: 400_000, output: 30_000 }) {
+export function createBudget({ input, output }: Tokens) {
   const used = { input: 0, output: 0 };
   const add = (tokens: Tokens) => {
     used.input += tokens.input;
@@ -43,7 +42,7 @@ export function createBudget({ input, output }: Tokens = { input: 400_000, outpu
 
 /**
  * Runs one conversation. Without an answer, `problem` says why, as the end of a sentence that starts
- * with "because".
+ * with "because", and `isFinal` says that the next conversation would fail in the same way.
  */
 export async function runLoop({
   provider,
@@ -54,7 +53,7 @@ export async function runLoop({
   tools,
   budget,
   signal,
-  maxTurns = MAX_TURNS,
+  maxTurns,
 }: {
   provider: { name: string; takeTurn: TakeTurn };
   role: Role;
@@ -65,15 +64,17 @@ export async function runLoop({
   tools: Pick<Tools, "run"> & { definitions: readonly Tool[] };
   budget: ReturnType<typeof createBudget>;
   signal: AbortSignal;
-  maxTurns?: number;
-}): Promise<{ tokens: Tokens } & ({ answer: string } | { answer: null; problem: string })> {
+  maxTurns: number;
+}): Promise<
+  { tokens: Tokens } & ({ answer: string } | { answer: null; problem: string; isFinal: boolean })
+> {
   const { name, takeTurn } = provider;
   const tokens = { input: 0, output: 0 };
   const count = (cost: Tokens) => {
     tokens.input += cost.input;
     tokens.output += cost.output;
   };
-  const stop = (problem: string) => ({ answer: null, problem, tokens });
+  const stop = (problem: string, isFinal = false) => ({ answer: null, problem, isFinal, tokens });
   const overBudget = "the review reached its limit of tokens for text models";
 
   const messages: Message[] = [{ from: "action", text: question }];
@@ -84,7 +85,7 @@ export async function runLoop({
   for (let turns = 0; turns < maxTurns; turns++) {
     const most = { input, output: MAX_OUTPUT_PER_TURN };
     if (!budget.take(most)) {
-      return stop(overBudget);
+      return stop(overBudget, true);
     }
     let isOverBudget = false;
     let turn: Awaited<ReturnType<TakeTurn>>;
@@ -118,6 +119,7 @@ export async function runLoop({
           : signal.aborted
             ? "the review reached its time limit"
             : reasonOf(error, name),
+        isOverBudget || error.kind === "auth" || error.kind === "retryable",
       );
     }
     budget.settle(most, turn.tokens);
@@ -147,7 +149,7 @@ export async function runLoop({
       }
     }
   }
-  return stop(`${name} did not finish within ${maxTurns} turns`);
+  return stop(`${name} did not finish within ${maxTurns} ${maxTurns === 1 ? "turn" : "turns"}`);
 }
 
 const sizeOf = (text: string) => Buffer.byteLength(text);

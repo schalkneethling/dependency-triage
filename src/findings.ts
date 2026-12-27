@@ -5,7 +5,7 @@ import type { Tools } from "./tools.ts";
 // What a text model says about each release note, and the checks on it. The model can be wrong, and
 // a release note can try to direct it, so a finding counts only as far as the tools support it.
 
-/** Spike #3 recorded that both models accept this schema. */
+/** Spike #3 recorded that both models accept this schema, without `data-collection`. */
 export const findingsSchema = fields({
   findings: {
     type: "array",
@@ -13,7 +13,15 @@ export const findingsSchema = fields({
       itemId: { type: "string" },
       kind: {
         type: "string",
-        enum: ["breaking", "security", "deprecation", "feature", "fix", "routine"],
+        enum: [
+          "breaking",
+          "security",
+          "deprecation",
+          "data-collection",
+          "feature",
+          "fix",
+          "routine",
+        ],
       },
       impact: {
         type: "string",
@@ -44,6 +52,8 @@ type Said = Fitting<typeof findingsSchema>["findings"][number];
 export interface Finding extends Omit<Said, "impact"> {
   /** The models use `does-not-impact` and `not-applicable` for the same thing. */
   impact: "impacts" | "unable-to-determine" | "not-affected";
+  /** What the model said, before the checks here. */
+  said: Said["impact"];
 }
 
 /**
@@ -82,14 +92,16 @@ export function readFindings(
   const check = (said: Said): Finding => {
     const evidence = said.evidence.filter(isShown);
     const searched = said.searched.filter(tools.hasSearched);
+    const impact = judge(said.impact, {
+      hasEvidence: evidence.length > 0,
+      hasSearched: searched.length > 0,
+      isComplete: isComplete && unreadable.length === 0,
+    });
     return {
       ...said,
       evidence,
-      impact: judge(said.impact, {
-        hasEvidence: evidence.length > 0,
-        hasSearched: searched.length > 0,
-        isComplete: isComplete && unreadable.length === 0,
-      }),
+      impact,
+      said: said.impact,
       searched,
       workaround: said.workaround && isShown(said.workaround) ? said.workaround : null,
     };
@@ -136,14 +148,14 @@ function judge(
       return hasEvidence ? "impacts" : "unable-to-determine";
     case "does-not-impact":
     case "not-applicable":
-      // A model that looked at nothing cannot know this.
-      return isComplete && (hasEvidence || hasSearched) ? "not-affected" : "unable-to-determine";
+      // Only a search of every file shows this. A line that the model read shows only that line.
+      return isComplete && hasSearched ? "not-affected" : "unable-to-determine";
     case "unable-to-determine":
       return impact;
   }
 }
 
-function parse(answer: string): unknown {
+export function parse(answer: string): unknown {
   try {
     return JSON.parse(answer);
   } catch {

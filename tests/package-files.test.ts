@@ -26,12 +26,12 @@ function list(name: string, files: Record<string, string>, ecosystem = "npm") {
   const root = projectFolder({ ...manifest(name), ...files });
   const use = gatherUse({ root, ecosystem, updates: [update(name)], files: [] });
   const { files: found, gaps } = filesOf(name, use);
-  // Most cases look at one configuration file, and `isHidden` leaves the gap for that out of `gaps`.
-  const isHidden = gaps.includes(onlyConfigured(name));
-  return { root, files: found, isHidden, gaps: gaps.filter((gap) => gap !== onlyConfigured(name)) };
+  // Every package with a configuration file has this gap, and most cases are about the others.
+  const isHidden = gaps.includes(worksOnFiles(name));
+  return { root, files: found, isHidden, gaps: gaps.filter((gap) => gap !== worksOnFiles(name)) };
 }
-const onlyConfigured = (name: string) =>
-  `Only the configuration names \`${name}\`, so the files that it works on are not known.`;
+const worksOnFiles = (name: string) =>
+  `\`${name}\` has a configuration file or runs in a package script, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`;
 
 test("the list has the files that the map names, and no other", () => {
   const { files, gaps } = list("eslint", {
@@ -44,6 +44,91 @@ test("the list has the files that the map names, and no other", () => {
   });
   expect(files).toEqual(["a.js", "b.js", "c.js", "eslint.config.js", "package.json"]);
   expect(gaps).toEqual([]);
+});
+
+describe("a file that exports the package again", () => {
+  test.each([
+    'export * from "devalue";',
+    'export * as all from "devalue";',
+    'export { parse } from "devalue";',
+    'import { parse } from "devalue";\nexport { parse };',
+    'export { read as load };\nimport { parse as read } from "devalue";',
+    'import * as all from "devalue";\nexport default all;',
+    'import devalue from "devalue";\nexport default devalue\nconst x = 1;',
+    'import type { Options } from "devalue";\nexport type { Options };',
+    'module.exports = require("devalue");',
+    'exports.devalue = 1; module.exports = require("devalue");',
+    'exports.parse = require("devalue").parse;',
+    'exports.parse = require("devalue");',
+    'module.exports = { x: 1, ...require("devalue") };',
+    'const devalue = require("devalue");\nmodule.exports = devalue;',
+    'const { parse } = require("devalue");\nmodule.exports = { parse };',
+    'const { parse: read } = require("devalue");\nmodule.exports.read = read;',
+    'import devalue = require("devalue");\nexport = devalue;',
+    'import devalue from "devalue";\nexport const parse = devalue.parse;',
+    'import devalue from "devalue";\nexport const parse: Parse = devalue.parse;',
+    'import devalue from "devalue";\nexport const { parse } = devalue;',
+    'import { parse } from "devalue";\nexport default { parse };',
+    'import { parse } from "devalue";\nexport const all = [1, parse];',
+    'import { parse } from "devalue";\nconst read = parse;\nconst load = read;\nexport { load };',
+    'export const read = parse;\nimport { parse } from "devalue";',
+    'import type from "devalue";\nexport { type };',
+    'import { type as kind } from "devalue";\nexport { kind };',
+    'import all, { type Options } from "devalue";\nexport { x, all };',
+    'import { type Options } from "devalue";\nexport { Options as Own };',
+    'var devalue = require("devalue");\nmodule.exports = devalue;',
+    'import devalue from "devalue";\nlet { a, parse } = devalue;\nexport { parse };',
+    'import devalue from "devalue";\nconst [first] = devalue;\nexport { first };',
+    'import devalue from "devalue";\nexport const parse = devalue?.parse, x = 1;',
+    'import { parse } from "devalue";\nexport default { a: [1], b: f(1), c, d: parse };',
+    'import { parse } from "devalue";\nexport default { a: f({ b: [1] }), parse };',
+  ])("hides its use in other files: %s", (source) => {
+    const { gaps } = list("devalue", { "all.js": source });
+    expect(gaps).toEqual([
+      "`all.js` exports a part of `devalue` again, so its use in the files that import that is not known.",
+    ]);
+  });
+
+  test.each([
+    'import { parse } from "devalue";\nexport const read = (text) => parse(text);',
+    'import { parse } from "devalue";\nexport default parse("[1]");',
+    'import devalue from "devalue";\nexport default devalue.parse("[1]");',
+    'import { parse } from "devalue";\nconst x = parse("[1]");\nexport { x };',
+    'import { parse } from "devalue";\nexport { x } from "other";\nparse("[1]");',
+    'const devalue = require("devalue");\nmodule.exports = { x: devalue.parse("[1]") };',
+    'import { parse } from "devalue";\nexport default',
+    'import * as all from "devalue";\nconst helper = 1;\nexport { helper as other };',
+    'import { parse as read } from "devalue";\nconst parse = 1;\nexport { parse, x as read };',
+    'import type { Options } from "devalue";\ntype Own = number;\nexport { type Own };',
+    'import { from } from "devalue";\nexport { x as from };',
+    'import { parse } from "devalue";\nexport const x = parse + 1;',
+    'import { parse } from "devalue";\nexport default { x: parse("[1]"), y: [parse("[2]")] };',
+    'import { parse } from "devalue";\nlet x;\nx = 1;\nexport { x };',
+    'import { parse } from "devalue";\nconst exports = parse;',
+    'import { parse } from "devalue";\napp.settings = parse;',
+    'import { Button } from "devalue";\nexport default { name: "A", components: { Button }, data() {} };',
+    'import { parse } from "devalue";\nexport default { run: wrap(1, parse) };',
+    'import { parse } from "devalue";\nmodule.exports.parse;',
+    'import { parse } from "devalue";\nexport default {}; const x = [parse];',
+    'import { parse } from "devalue";\nexport default [f(1)]; g({ parse });',
+    'import { parse } from "devalue";\nlet x; x = 1; let y = parse;\nexport { x };',
+    'import { parse } from "devalue";\nconst x: parse = 1;\nexport { x };',
+    'import { parse } from "devalue";\nexport { x };\nconst y = { parse };',
+  ])("is not one that only uses it: %s", (source) => {
+    expect(list("devalue", { "a.js": source }).gaps).toEqual([]);
+  });
+});
+
+test("a workspace file of Vitest does not replace the configuration of Vite", () => {
+  const files = {
+    "vitest.workspace.js": "export default [];",
+    "vite.config.js": "export default {};",
+  };
+  expect(list("vitest", files).files).toEqual([
+    "package.json",
+    "vite.config.js",
+    "vitest.workspace.js",
+  ]);
 });
 
 test("an action has the workflow files that use it", () => {
@@ -125,13 +210,23 @@ describe("a package that works on files which do not name it", () => {
     ["eslint", { ".eslintrc.json": "{}", "a.js": "" }],
     ["vite", { "vite.config.ts": 'import { defineConfig } from "vite";', "a.js": "" }],
     ["vite", { "vite.config.ts": 'import "./x.js";', "x.js": 'import { a } from "vite";' }],
-  ])("has a gap when only its configuration names it: %s with %j", (name, files) => {
+    // Another file imports it too, but the test files or pages that it works on do not.
+    ["vitest", { "vitest.config.ts": "", "a.test.ts": 'import { test } from "vitest";' }],
+    ["vite", { "vite.config.ts": "", "scripts/build.js": 'import { build } from "vite";' }],
+  ])("has a gap when it has a configuration file: %s with %j", (name, files) => {
     expect(list(name, files).isHidden).toBe(true);
   });
 
-  test("has no such gap when another file imports it", () => {
-    const files = { "vitest.config.ts": "", "a.test.ts": 'import { test } from "vitest";' };
-    expect(list("vitest", files)).toMatchObject({ isHidden: false, gaps: [] });
+  test("has a gap when a package script runs it", () => {
+    const manifests = (scripts: object) => ({
+      "package.json": JSON.stringify({ dependencies: { vitest: "1" }, scripts }),
+      "a.test.js": 'import { test } from "vitest";',
+    });
+    expect(list("vitest", manifests({ test: "vitest run --globals" })).isHidden).toBe(true);
+    expect(list("vitest", manifests({ test: "node --test" }))).toMatchObject({
+      isHidden: false,
+      gaps: [],
+    });
   });
 
   test.each([
@@ -264,6 +359,49 @@ describe("the local files of a configuration file", () => {
     expect(files).toContain("more.json");
   });
 
+  describe("that a configuration only names", () => {
+    const app = {
+      "vite.config.ts": 'export default { build: { lib: { entry: "src/index.ts" } } };',
+      "src/more.ts": "",
+    };
+    const gap = "`src/index.ts` loads a file that was not followed.";
+
+    test("are on the list, but the files that they import are not", () => {
+      const code = 'import "./more.ts"; import { a } from "./more.ts";';
+      const { files, gaps } = list("vite", { ...app, "src/index.ts": code });
+      expect(files).toEqual(["package.json", "src/index.ts", "vite.config.ts"]);
+      expect(gaps).toEqual([gap]);
+    });
+
+    test.each([
+      ["import(name);", [gap]],
+      ['import "./gone.ts";', [gap]],
+      ['import { a } from "vite"; import "node:fs"; const path = "./more.ts";', []],
+      ['import "../vite.config.ts";', []],
+    ])("leave a gap only for what is not on the list: %s", (code, expected) => {
+      expect(list("vite", { ...app, "src/index.ts": code }).gaps).toEqual(expected);
+    });
+
+    test("are followed when a configuration also imports them", () => {
+      const { files, gaps } = list("vite", {
+        ...app,
+        "vite.config.ts": `import "./plugin.ts"; ${app["vite.config.ts"]}`,
+        "plugin.ts": 'import "./src/index.ts";',
+        "src/index.ts": 'import "./more.ts";',
+      });
+      expect(files).toContain("src/more.ts");
+      expect(gaps).toEqual([]);
+    });
+
+    test("leave a gap when code names a YAML configuration that names another file", () => {
+      const files = { "eslint.config.js": 'x = "./a.yml";', "a.yml": "x: ./b.js", "b.js": "" };
+      const { files: found, gaps } = list("eslint", files);
+      expect(found).toEqual(["a.yml", "eslint.config.js", "package.json"]);
+      expect(gaps).toEqual(["`a.yml` loads a file that was not followed."]);
+      expect(list("eslint", { ...files, "a.yml": "x: ./gone" }).gaps).toEqual([]);
+    });
+  });
+
   test("leave no gap for a path into a declared package", () => {
     const files = { "jest.config.js": 'x = "jest/presets/a.js";' };
     expect(list("jest", files).gaps).toEqual([]);
@@ -386,15 +524,12 @@ describe("the local files of a configuration file", () => {
   });
 
   test.each([
-    ["import(name)", "`eslint.config.js` loads a file that could not be followed."],
-    ["import(`./rules/${name}.js`)", "`eslint.config.js` loads a file that could not be followed."],
-    ['require("./rules/" + name)', "`eslint.config.js` loads a file that could not be followed."],
-    ['import "./gone.js"', "`eslint.config.js` loads `./gone.js`, which could not be followed."],
-    [
-      'import "../outside.js"',
-      "`eslint.config.js` loads `../outside.js`, which could not be followed.",
-    ],
-    ['import "#rules"', "`eslint.config.js` loads `#rules`, which could not be followed."],
+    ["import(name)", "`eslint.config.js` loads a file that was not followed."],
+    ["import(`./rules/${name}.js`)", "`eslint.config.js` loads a file that was not followed."],
+    ['require("./rules/" + name)', "`eslint.config.js` loads a file that was not followed."],
+    ['import "./gone.js"', "`eslint.config.js` loads `./gone.js`, which was not followed."],
+    ['import "../outside.js"', "`eslint.config.js` loads `../outside.js`, which was not followed."],
+    ['import "#rules"', "`eslint.config.js` loads `#rules`, which was not followed."],
   ])("leave a gap for %s", (code, gap) => {
     expect(list("eslint", { "eslint.config.js": code }).gaps).toEqual([gap]);
   });
@@ -409,6 +544,26 @@ describe("the local files of a configuration file", () => {
     });
     expect(found).toHaveLength(101); // with package.json
     expect(gaps).toHaveLength(1);
+  });
+
+  test("are followed when one is first named, and imported later", () => {
+    const { files, gaps } = list("eslint", {
+      "eslint.config.js": 'import "./z.js";\nexport default { plugin: "./x.js" };',
+      "z.js": 'import "./w.js";',
+      "w.js": 'import "./x.js";',
+      "x.js": 'import "./y.js";',
+      "y.js": "export const y = 1;",
+    });
+    expect(files).toEqual(["eslint.config.js", "package.json", "w.js", "x.js", "y.js", "z.js"]);
+    expect(gaps).toEqual([]);
+  });
+
+  test("that are too large to read are a gap", () => {
+    const { gaps } = list("eslint", {
+      "eslint.config.js": 'import "./big.js";',
+      "big.js": `// ${"x".repeat(1024 * 1024)}`,
+    });
+    expect(gaps).toContain("`big.js` loads a file that was not followed.");
   });
 
   test("do not count as configuration files of the package", () => {
