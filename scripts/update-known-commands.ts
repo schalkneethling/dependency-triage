@@ -52,15 +52,19 @@ async function read(name: string): Promise<KnownCommands> {
   };
 }
 
+if (process.argv.slice(2).some((name) => !name.trim())) {
+  throw new Error("The name of a package is empty");
+}
 const names = new Set([
   ...Object.keys(JSON.parse(readFileSync(FILE, "utf8"))),
   ...process.argv.slice(2),
 ]);
-const queue = [...names].toSorted();
+// All workers take their next name from this one iterator.
+const queue = names.values();
 const found = new Map<string, KnownCommands>();
 await Promise.all(
   Array.from({ length: 16 }, async () => {
-    for (let name = queue.shift(); name; name = queue.shift()) {
+    for (const name of queue) {
       found.set(name, await read(name));
     }
   }),
