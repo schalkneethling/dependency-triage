@@ -29,7 +29,7 @@ function commandsOf(name: string, { bin }: Release): string[] {
 }
 
 async function read(name: string): Promise<KnownCommands> {
-  const response = await fetch(`https://registry.npmjs.org/${name.replace("/", "%2F")}`);
+  const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}`);
   if (!response.ok) {
     throw new Error(`The registry answered ${response.status} for ${name}`);
   }
