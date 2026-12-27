@@ -1,12 +1,11 @@
 import type { Schema } from "./core/schema.ts";
 import type { Message, Role, TakeTurn, Tool } from "./providers/text/types.ts";
-import { ProviderError, reasonOf, type Tokens } from "./providers/types.ts";
+import { type ErrorKind, ProviderError, reasonOf, type Tokens } from "./providers/types.ts";
 import type { Tools } from "./tools.ts";
 
 // The conversation with a text model: it asks for tools, the Action runs them, and this repeats
 // until the model answers. It knows no provider.
 
-const MAX_TURNS = 10;
 const MAX_CALLS_PER_TURN = 10;
 const MAX_OUTPUT_PER_TURN = 6_000;
 // What a provider adds to a request and does not show: a prompt for the tools, and one for the
@@ -18,7 +17,7 @@ const TOKENS_PER_RESULT = 200;
  * The tokens that all conversations of one run can use. Before a request is sent, the most that it
  * can cost is taken from the budget. The rest goes back when the real cost is known.
  */
-export function createBudget({ input, output }: Tokens = { input: 400_000, output: 30_000 }) {
+export function createBudget({ input, output }: Tokens) {
   const used = { input: 0, output: 0 };
   const add = (tokens: Tokens) => {
     used.input += tokens.input;
@@ -41,9 +40,13 @@ export function createBudget({ input, output }: Tokens = { input: 400_000, outpu
   };
 }
 
+type Ends = "none" | "model" | "all";
+const ENDS: Partial<Record<ErrorKind, Ends>> = { auth: "all", retryable: "all", model: "model" };
+
 /**
  * Runs one conversation. Without an answer, `problem` says why, as the end of a sentence that starts
- * with "because".
+ * with "because", and `ends` says which other conversations would fail in the same way: none, those
+ * with the same model, or all.
  */
 export async function runLoop({
   provider,
@@ -54,7 +57,7 @@ export async function runLoop({
   tools,
   budget,
   signal,
-  maxTurns = MAX_TURNS,
+  maxTurns,
 }: {
   provider: { name: string; takeTurn: TakeTurn };
   role: Role;
@@ -65,16 +68,19 @@ export async function runLoop({
   tools: Pick<Tools, "run"> & { definitions: readonly Tool[] };
   budget: ReturnType<typeof createBudget>;
   signal: AbortSignal;
-  maxTurns?: number;
-}): Promise<{ tokens: Tokens } & ({ answer: string } | { answer: null; problem: string })> {
+  maxTurns: number;
+}): Promise<
+  { tokens: Tokens } & ({ answer: string } | { answer: null; problem: string; ends: Ends })
+> {
   const { name, takeTurn } = provider;
   const tokens = { input: 0, output: 0 };
   const count = (cost: Tokens) => {
     tokens.input += cost.input;
     tokens.output += cost.output;
   };
-  const stop = (problem: string) => ({ answer: null, problem, tokens });
-  const overBudget = "the review reached its limit of tokens for text models";
+  const stop = (problem: string, ends: Ends = "none") => ({ answer: null, problem, ends, tokens });
+  // A shorter conversation can still fit, and one that does not fit sends nothing.
+  const overBudget = "the review does not have enough tokens left for it";
 
   const messages: Message[] = [{ from: "action", text: question }];
   // A token has at least one byte, so the size of a text is the most that it can cost.
@@ -118,6 +124,7 @@ export async function runLoop({
           : signal.aborted
             ? "the review reached its time limit"
             : reasonOf(error, name),
+        isOverBudget ? "none" : (ENDS[error.kind] ?? "none"),
       );
     }
     budget.settle(most, turn.tokens);
@@ -147,7 +154,7 @@ export async function runLoop({
       }
     }
   }
-  return stop(`${name} did not finish within ${maxTurns} turns`);
+  return stop(`${name} did not finish within ${maxTurns} ${maxTurns === 1 ? "turn" : "turns"}`);
 }
 
 const sizeOf = (text: string) => Buffer.byteLength(text);

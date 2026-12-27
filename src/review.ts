@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { renderComment } from "./comment.ts";
+import { analyze } from "./analyze.ts";
 import { type defaultConfig, loadConfig } from "./config.ts";
-import { checksDigest, readiness } from "./core/checks.ts";
+import { checksDigest } from "./core/checks.ts";
 import { codeSpan } from "./core/text.ts";
-import { gatherFacts, gatherLogs } from "./facts.ts";
 import {
   findPullRequest,
   isStillRunning,
@@ -24,12 +23,10 @@ import {
   reportBody,
   writeReport,
 } from "./post.ts";
-import { investigationLimits } from "./investigate.ts";
 import { textProviders, triageProviders } from "./providers/index.ts";
 import type { TextProvider } from "./providers/text/types.ts";
 import type { TriageProvider } from "./providers/triage/types.ts";
 import { type Env, getInput, log, logError, setOutputs, writeSummary } from "./runtime.ts";
-import { triage as triageNotes } from "./triage.ts";
 
 /** Runs the Action once and returns its exit code. The outputs are set on every path. */
 export async function review({
@@ -245,23 +242,19 @@ export async function review({
     }
 
     // The gate has passed. Code that reads a key or requests a token belongs below this line.
-    const [facts, logs] = await Promise.all([
-      gatherFacts(github, pull, root),
-      gatherLogs(github, checks ?? []),
-    ]);
-    const triage = await triageNotes({
-      facts,
-      provider,
-      readKey: () => getInput(env, provider.keyInput),
-      fetch,
-      config,
+    const { report, readiness, engines, tokens } = await analyze({
+      github,
+      pull,
+      checks,
       modelReviews: countModelReviews(listed),
+      config,
+      root,
+      provider,
+      textProvider,
+      env,
+      fetch,
     });
-    triage.limits.push(...investigationLimits(triage, textProvider, env));
-    // A key that does not work must not use up the limit.
-    const engines = triage.isUsed ? [triage.model] : [];
-    const result = readiness(checks);
-    const report = renderComment({ checks, readiness: result, facts, logs, triage });
+    const isModelUsed = engines.length > 0;
 
     // A push, a merge, a new check result, or another run can have happened since this run started,
     // so this looks again right before every request that writes the report. The commits and the
@@ -295,10 +288,10 @@ export async function review({
         reportBody(
           {
             ...key,
-            readiness: result.value,
+            readiness,
             engines,
-            tokens: triage.tokens,
-            modelReviews: modelReviews + engines.length,
+            tokens,
+            modelReviews: modelReviews + Number(isModelUsed),
           },
           report,
         ),
@@ -316,7 +309,7 @@ export async function review({
       await cleanUp(github, github.comments(number));
     }
     // A report that was written has the count, and when GitHub refused it, it would refuse this too.
-    if (triage.isUsed && !isWriting) {
+    if (isModelUsed && !isWriting) {
       try {
         await recordModelReviews(github, number, countModelReviews(listed) + 1);
       } catch (error) {
@@ -326,7 +319,7 @@ export async function review({
     if (reason) {
       return { skip: reason };
     }
-    return { readiness: result.value, report, problem };
+    return { readiness, report, problem };
   };
 
   try {

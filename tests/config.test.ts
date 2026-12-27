@@ -6,11 +6,14 @@ test("every key is optional", () => {
 });
 
 test("valid keys replace the defaults", () => {
-  const { config, errors } = parseConfig(
-    '{"requiredChecks":["build","e2e"],"maxModelReviews":0,"maxItems":7}',
-  );
+  const numbers = Object.keys(defaultConfig).filter((key) => key !== "requiredChecks");
+  const valid = {
+    requiredChecks: ["build", "e2e"],
+    ...Object.fromEntries(numbers.map((key, index) => [key, index])),
+  };
+  const { config, errors } = parseConfig(JSON.stringify(valid));
   expect(errors).toEqual([]);
-  expect(config).toEqual({ requiredChecks: ["build", "e2e"], maxModelReviews: 0, maxItems: 7 });
+  expect(config).toEqual(valid);
 });
 
 test.each([

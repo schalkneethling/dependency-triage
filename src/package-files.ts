@@ -11,6 +11,10 @@ const CAN_HOLD_SECRET = [
   /^(?:secrets?|credentials?)\.\w+$/i,
 ];
 
+// A tool wrote what is in these, so the source that the map reads has the same uses. The other
+// folders that the map skips, such as vendor and build, can hold code that somebody wrote.
+const IS_OUTPUT = /(?:^|\/)(?:dist|coverage|out|target|\.[^/]+)$/;
+
 /**
  * Lists the files that a model may read for one package: those that the dependency map names. `gaps`
  * are whole sentences about files that belong to the list and are not in it. With a gap, nobody can
@@ -33,18 +37,17 @@ export function filesOf(name: string, use: Use): { files: string[]; gaps: string
     CAN_HOLD_SECRET.some((name) => name.test(posix.basename(file)));
   const unfollowed = entries.flatMap(({ unfollowedImports }) => unfollowedImports);
   const label = codeSpan(name);
-  const configured = new Set(
-    entries.flatMap(({ configFiles, configImports }) => [...configFiles, ...configImports]),
-  );
-  const importers = entries.flatMap(({ files }) => files);
   const isAction = use.actions.some((action) => action.name === name);
-  // A test runner, a linter, or a bundler works on files that never name it.
-  const hidden = importers.some((file) => !configured.has(file))
-    ? []
-    : configured.size > 0
-      ? [`Only the configuration names ${label}, so the files that it works on are not known.`]
-      : // The map does not know every name of a configuration file, such as tsconfig.json.
-        [`No file that imports or configures ${label} was found.`];
+  const hidden: string[] = [];
+  if (entries.some(({ configFiles, scripts }) => configFiles.length + scripts.length > 0)) {
+    // Also when a file imports it. A script can import Vite, and the pages that Vite builds do not.
+    hidden.push(
+      `${label} has a configuration file or runs in a package script, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`,
+    );
+  } else if (entries.every(({ files }) => files.length === 0)) {
+    // The map does not know every name of a configuration file, such as tsconfig.json.
+    hidden.push(`No file that imports or configures ${label} was found.`);
+  }
   return {
     files: [...all].filter((file) => !isSecret(file)).sort(),
     gaps: [
@@ -55,11 +58,23 @@ export function filesOf(name: string, use: Use): { files: string[]; gaps: string
           (file) =>
             `${codeSpan(file)} loads ${label} without a name, so its use in other files is not known.`,
         ),
+      ...entries
+        .flatMap(({ reexportFiles }) => reexportFiles)
+        .map(
+          (file) =>
+            `${codeSpan(file)} exports a part of ${label} again, so its use in the files that import that is not known.`,
+        ),
+      ...(entries.some(({ bins }) => bins && !bins.names)
+        ? [`The commands of ${label} are not known, so a package script can run it unnoticed.`]
+        : []),
       ...(use.unreadFiles ?? []).map((file) => `${codeSpan(file)} could not be searched.`),
+      ...(use.unreadFolders ?? [])
+        .filter((folder) => !IS_OUTPUT.test(folder))
+        .map((folder) => `The folder ${codeSpan(folder)} was not searched.`),
       ...unfollowed.map(({ file, path }) =>
         path
-          ? `${codeSpan(file)} loads ${codeSpan(path)}, which could not be followed.`
-          : `${codeSpan(file)} loads a file that could not be followed.`,
+          ? `${codeSpan(file)} loads ${codeSpan(path)}, which was not followed.`
+          : `${codeSpan(file)} loads a file that was not followed.`,
       ),
       ...[...all]
         .filter(isSecret)

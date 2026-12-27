@@ -20,6 +20,32 @@ export interface Family {
 // with a slash and adds the peer dependencies in parentheses.
 const PACKAGE_KEY = /^([-+]) {2}'?\/?((?:@[^@'\s/]+\/)?[^@'\s/]+)@([^('\s]+)(?:\(.*\))?'?:$/;
 
+/** The folders of a file from the inside out, as `a/b/`, `a/`, and an empty text for the root. */
+export const foldersOf = (file: string) =>
+  file
+    .split("/")
+    .map((_part, index, parts) =>
+      parts
+        .slice(0, index)
+        .map((part) => `${part}/`)
+        .join(""),
+    )
+    .toReversed();
+
+const LOCKFILES = [
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "bun.lock",
+  "bun.lockb",
+];
+/** The lockfiles in the nearest folder that has one. More than one means that some are not in use. */
+export const lockfilesOf = (file: string, exists: (path: string) => boolean) =>
+  foldersOf(file)
+    .map((folder) => LOCKFILES.map((name) => folder + name).filter(exists))
+    .find((paths) => paths.length > 0) ?? [];
+
 const isLockfile = ({ path }: FileDiff) => /(^|\/)pnpm-lock\.yaml$/.test(path);
 
 /**

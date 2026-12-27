@@ -11,6 +11,8 @@ const finding = (more: object = {}) => ({
   workaround: null,
   ...more,
 });
+/** A finding after the checks, which keep what the model said. */
+const checked = () => ({ ...finding(), said: "impacts" });
 /** Reads findings after tools that showed line 1 of a.js, and searched for "parse(". */
 const read = (
   findings: unknown,
@@ -35,7 +37,7 @@ const read = (
 const first = (more: object, options = {}) => read([finding(more)], options).findings![0]!;
 
 test("a finding that the tools support stays as it is", () => {
-  expect(read([finding()])).toEqual({ findings: [finding()], notes: [] });
+  expect(read([finding()])).toEqual({ findings: [checked()], notes: [] });
 });
 
 describe("evidence", () => {
@@ -72,13 +74,13 @@ describe("the impact", () => {
   );
 
   test.each(["does-not-impact", "not-applicable"])(
-    "%s is unable to determine when the model looked at nothing",
+    "%s is unable to determine when the model did not search",
     (impact) => {
       const nothing = { impact, evidence: [], searched: ["never searched"] };
       expect(first(nothing).impact).toBe("unable-to-determine");
-      expect(first({ ...nothing, evidence: [{ path: "a.js", line: 1 }] }).impact).toBe(
-        "not-affected",
-      );
+      // A line that the model read says nothing about the other files.
+      const read = { ...nothing, evidence: [{ path: "a.js", line: 1 }] };
+      expect(first(read).impact).toBe("unable-to-determine");
     },
   );
 
@@ -100,7 +102,7 @@ describe("the impact", () => {
       [calm, finding()],
       [finding(), calm],
     ]) {
-      expect(read(findings).findings).toEqual([finding()]);
+      expect(read(findings).findings).toEqual([checked()]);
     }
     const unsure = finding({ impact: "unable-to-determine" });
     expect(read([calm, unsure]).findings).toMatchObject([{ impact: "unable-to-determine" }]);
@@ -120,7 +122,7 @@ test("a search that never ran is not repeated in the finding", () => {
 describe("release notes", () => {
   test("that were not sent have their findings dropped, and the report says so", () => {
     expect(read([finding(), finding({ itemId: "i9" })])).toEqual({
-      findings: [finding()],
+      findings: [checked()],
       notes: [
         "`devalue`: one finding of Claude was dropped, because no release note with that ID was sent.",
       ],

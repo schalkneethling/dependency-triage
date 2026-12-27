@@ -118,7 +118,7 @@ describe.each([
     ["auth", 401, 1],
     ["auth", 402, 1],
     ["auth", 403, 1],
-    ["auth", 404, 1],
+    ["model", 404, 1],
     ["invalid-item", 400, 1],
     ["invalid-item", 413, 1],
     ["retryable", 429, 4],
@@ -594,13 +594,13 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
         releases,
       });
       const ran: string[] = [];
-      const budget = createBudget();
+      const budget = createBudget({ input: 400_000, output: 30_000 });
       const loop = runLoop({
         provider: { name: "Claude", takeTurn: connect(anthropic, stub) },
         role: model.includes("haiku") ? "standard" : "escalated",
         system: first.system[0].text,
         question: first.messages[0].content,
-        answer: findingsSchema,
+        answer: first.output_config.format.schema,
         tools: {
           ...tools,
           run(name, input) {
@@ -610,6 +610,7 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
         },
         budget,
         signal: new AbortController().signal,
+        maxTurns: 10,
       });
       const { value } = await settle(loop);
       const findings = readFindings(value!.answer ?? "", {
@@ -637,6 +638,13 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
       const calls = turns.flatMap(({ response }) => response.body.content);
       const names = calls.filter(({ type }) => type === "tool_use").map(({ name }) => name);
       expect(ran).toEqual(names);
+    });
+
+    test("had the schema of the findings, except for one kind that came later", () => {
+      const { schema } = structuredClone(first.output_config.format);
+      const { kind } = schema.properties.findings.items.properties;
+      kind.enum.splice(kind.enum.indexOf("feature"), 0, "data-collection");
+      expect(schema).toEqual(findingsSchema);
     });
 
     test("ends with findings that pass every check", async () => {

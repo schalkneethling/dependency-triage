@@ -21,6 +21,8 @@
     "check": "vp check",
     "knip": "knip",
     "env:load": "varlock load",
+    "preview": "varlock run -- node scripts/preview.ts",
+    "commands:update": "node scripts/update-known-commands.ts",
     "test:mutation": "stryker run",
     "repo:controls:check": "node scripts/repository-controls.mjs",
     "repo:controls:apply": "node scripts/repository-controls.mjs --apply"

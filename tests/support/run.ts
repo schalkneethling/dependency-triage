@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { vi } from "vite-plus/test";
 import { review } from "../../src/review.ts";
+import { type claudeStub, TOKEN_HOST } from "./claude.ts";
 import { snapBody, type SnapRequest } from "./snap.ts";
 
 export const REPO = "schalkneethling/schalkneethling.com";
@@ -30,7 +31,11 @@ interface StoredComment {
  * can be a function, which is called for each request. Comments that are written change what the
  * next request lists, unless a route such as "POST /issues/1/comments" gives another answer.
  */
-function githubStub(routes: Record<string, unknown>, subq: (request: SnapRequest) => unknown) {
+function githubStub(
+  routes: Record<string, unknown>,
+  subq: (request: SnapRequest) => unknown,
+  claude?: ReturnType<typeof claudeStub>,
+) {
   const requests: string[] = [];
   const asked: SnapRequest[] = [];
   const writes: { request: string; body: string }[] = [];
@@ -95,6 +100,9 @@ function githubStub(routes: Record<string, unknown>, subq: (request: SnapRequest
     const path = url.href.replace(API, "");
     const method = init?.method ?? "GET";
     requests.push(method === "GET" ? path : `${method} ${path}`);
+    if (claude && [TOKEN_HOST, "api.anthropic.com"].includes(url.host)) {
+      return claude.fetch(input, init);
+    }
     if (url.origin === LOG_HOST) {
       const log = routes[url.pathname];
       const isAnonymous = !new Headers(init?.headers).has("authorization");
@@ -162,6 +170,7 @@ export async function runAction({
   files = { "package.json": manifest },
   routes,
   subq = (request) => snapBody(request),
+  claude,
   providers,
 }: {
   event: string;
@@ -174,6 +183,8 @@ export async function runAction({
   routes: Record<string, unknown>;
   /** What SubQ answers: a `Reply`, or a body. Every release note is a routine bug fix by default. */
   subq?: (request: SnapRequest) => unknown;
+  /** GitHub's token service and Anthropic. Without it, they answer 404 or 401. */
+  claude?: ReturnType<typeof claudeStub>;
   providers?: Parameters<typeof review>[0]["providers"];
 }) {
   const folder = mkdtempSync(join(tmpdir(), "dependency-triage-test-"));
@@ -222,7 +233,7 @@ export async function runAction({
   const spy = vi.spyOn(console, "log").mockImplementation((text: string) => {
     printed.push(...text.split("\n"));
   });
-  const { fetch, requests, writes, asked } = githubStub(routes, subq);
+  const { fetch, requests, writes, asked } = githubStub(routes, subq, claude);
   try {
     const exitCode = await review({ env, fetch, providers });
     return {

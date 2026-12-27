@@ -7,6 +7,17 @@ export const defaultConfig = {
   maxModelReviews: 5,
   /** How many release-note items one review sends to the triage provider. */
   maxItems: 300,
+  /** How many packages one review compares with the code of the project. */
+  maxPackages: 6,
+  /** How many release notes of one package it compares. */
+  maxCandidates: 8,
+  /** How many of the packages can use the stronger model. */
+  maxEscalations: 2,
+  /** How many requests one conversation about a package can take. */
+  maxTurns: 10,
+  /** The tokens of all requests to the text models in one review. */
+  maxInputTokens: 400_000,
+  maxOutputTokens: 30_000,
 };
 
 const wholeNumber = {
@@ -22,6 +33,12 @@ const rules = {
   },
   maxModelReviews: wholeNumber,
   maxItems: wholeNumber,
+  maxPackages: wholeNumber,
+  maxCandidates: wholeNumber,
+  maxEscalations: wholeNumber,
+  maxTurns: wholeNumber,
+  maxInputTokens: wholeNumber,
+  maxOutputTokens: wholeNumber,
 };
 
 /** An invalid key falls back to its default and is reported; the valid keys still apply. */

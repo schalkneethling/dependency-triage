@@ -100,11 +100,46 @@ Feature: A dependency map that can run without a person checking its answers
 
   @local
   Scenario: Missing bin names are reported
-    Given a project with no node_modules that declares vite-plus
+    Given a project with no node_modules and no lockfile that declares a package
+    And the list of known commands does not have the package
+    When the map runs
+    Then the output says that the bin names were unavailable
+
+  @local
+  Scenario: The lockfile of npm names the commands
+    Given a project with no node_modules, and a package-lock.json with the bin tsc for typescript
+    And a package.json script that runs "tsc"
+    When the map runs with "--packages typescript"
+    Then the script is listed for typescript
+    And the output says the bin name tsc came from package-lock.json
+
+  @local
+  Scenario: The lockfile of pnpm says that a package has commands
+    Given a project with no node_modules, and a pnpm-lock.yaml with "hasBin: true" for vite-plus
     And a package.json script that runs "vp test"
     When the map runs with "--packages vite-plus"
-    Then the output names node_modules/vite-plus/package.json as the source of bin names
-    And it says that the bin names were unavailable
+    Then the script is listed for vite-plus
+    And the output says the bin name vp came from the list of known commands
+
+  @local
+  Scenario: The lockfile of pnpm says that a package has no commands
+    Given a project with no node_modules, and a pnpm-lock.yaml without "hasBin" for devalue
+    When the map runs with "--packages devalue"
+    Then the output says that devalue has no bin names, from pnpm-lock.yaml
+
+  @local
+  Scenario: A lockfile that leaves out commands is not believed
+    Given a project with no node_modules, and a pnpm-lock.yaml without "hasBin" for typescript
+    When the map runs with "--packages devalue"
+    Then the output says that the bin names of devalue were unavailable
+
+  @local
+  Scenario: The list of known commands is older than the version in use
+    Given a project with no node_modules, and a pnpm-lock.yaml with a newer typescript than the list
+    And a package.json script that runs "tsc"
+    When the map runs with "--packages typescript"
+    Then the script is listed for typescript
+    And the output says that the bin names were unavailable
 
   @local
   Scenario: Installed bin names match scripts

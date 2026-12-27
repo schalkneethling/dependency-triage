@@ -86,16 +86,16 @@ export async function triage({
     limits: [],
   };
   const notAnalyzed = (reason: string) => `The release notes were not analyzed, because ${reason}`;
+  result.isAllowed =
+    config.maxModelReviews > 0 && config.maxItems > 0 && modelReviews < config.maxModelReviews;
   if (all.length === 0) {
     return result;
   }
   if (config.maxModelReviews === 0 || config.maxItems === 0) {
-    result.isAllowed = false;
     result.limits.push(notAnalyzed("the configuration allows no use of a model."));
     return result;
   }
-  if (modelReviews >= config.maxModelReviews) {
-    result.isAllowed = false;
+  if (!result.isAllowed) {
     const limit = config.maxModelReviews === 1 ? "1 review" : `${config.maxModelReviews} reviews`;
     result.notes.push(
       notAnalyzed(

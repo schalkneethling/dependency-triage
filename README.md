@@ -2,7 +2,7 @@
 
 A GitHub Action that helps you decide whether to merge a Dependabot update. Once every check on the pull request has finished, it reviews the update and posts one comment: whether the update is ready to merge, which changes could break your own code, which new additions could improve it, and which workarounds the update lets you remove.
 
-The Action is not released yet, so nobody has followed this guide from start to end. It describes the first release, `v0.1.0`. The connection to Anthropic exists, but no review uses it before [#15](https://github.com/schalkneethling/dependency-triage/issues/15). Until then, SubQ sorts the release notes, nothing investigates them further, and nothing is sent to Anthropic.
+The Action is not released yet, so nobody has followed this guide from start to end. It describes the first release, `v0.1.0`. The part that asks Claude is tested with recorded and handwritten answers, and has not run on a real pull request yet.
 
 ## Setup
 
@@ -153,7 +153,11 @@ GitHub can delay or drop scheduled runs, and it turns them off in a public repos
 
 ## Cost
 
-You pay SubQ and Anthropic for what the reviews use. SubQ costs very little: we measured about 600 input tokens for each release note, and the regular price of [Snap](https://docs.subq.ai/using-the-api/models/) is $0.04 for a million, so a review of 300 release notes costs less than one cent. The Action sends at most [`maxItems`](#configuration) release notes in one review, and uses a model in at most [`maxModelReviews`](#configuration) reviews of one pull request.
+You pay SubQ and Anthropic for what the reviews use, and a review in which nothing needs a closer look and no check failed does not use Anthropic.
+
+SubQ costs very little: we measured about 600 input tokens for each release note, and the regular price of [Snap](https://docs.subq.ai/using-the-api/models/) is $0.04 for a million, so a review of 300 release notes costs less than one cent. The Action sends at most [`maxItems`](#configuration) release notes in one review, and uses a model in at most [`maxModelReviews`](#configuration) reviews of one pull request.
+
+Claude costs more. In a small test project, one conversation about a package used about 12,500 tokens with Haiku 5.5 and 7,300 with Sonnet 5.5. At [Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing) of December 2026, that is about $0.002 and $0.02. A larger project uses more, and the [limits](#configuration) keep one review below about $1.30, even when Sonnet does all of the work.
 
 GitHub Actions is free for public repositories. In a private repository, each job that starts on a runner costs minutes, rounded up to a whole one ([Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [rounding](https://docs.github.com/en/billing/reference/actions-runner-pricing)):
 
@@ -166,7 +170,7 @@ GitHub Actions is free for public repositories. In a private repository, each jo
 GitHub's own API receives the comment. When you connect the two services, they receive:
 
 - **SubQ:** the names of the updated packages, each release note (at most 2,000 characters) with the heading above it, the names that your code imports from a package, whether you configure it or run it in a package script, and the descriptions in your [workaround markers](#workaround-markers). It does not receive the names of your files.
-- **Anthropic**, from [#15](https://github.com/schalkneethling/dependency-triage/issues/15) on: the same, the parts of files that the model asks to read, and the quoted lines of failed checks.
+- **Anthropic:** for each package that needs a closer look, those release notes (at most 4,000 characters each) and what SubQ gets about the package, also the names of the files that have to do with it, the names of the package scripts that run it, the parts of those files that Claude asks to read, and all release notes of a version when it asks for them. When a check failed, also the names and versions of the updates, the names of the failed checks, and the lines that the report quotes from their logs, also when the report has no room left to show them.
 
 ## Configuration
 
@@ -176,15 +180,27 @@ The Action reads an optional JSON file, `.github/dependency-triage.json`, from t
 {
   "requiredChecks": ["Check, test, and build"],
   "maxModelReviews": 5,
-  "maxItems": 300
+  "maxItems": 300,
+  "maxPackages": 6,
+  "maxCandidates": 8,
+  "maxEscalations": 2,
+  "maxTurns": 10,
+  "maxInputTokens": 400000,
+  "maxOutputTokens": 30000
 }
 ```
 
-| Key               | Default | Meaning                                                                                                                                                                                                                                                                                                                                                                                        |
-| ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `requiredChecks`  | `[]`    | Names of checks that must have reported before a review runs. Use it for a check from outside GitHub Actions that starts late, because the Action cannot wait for a check that does not exist yet. It does wait for every workflow run on the commit, so a job that waits for another job through `needs` is no such check. A name that never reports stops every review that an event starts. |
-| `maxModelReviews` | `5`     | How many reviews of one pull request may use a model. A review counts when a model answered at least once, also when a new commit arrives before the report is written. It is not counted when no earlier report exists that can hold the count, or when GitHub refuses the write. `0` turns the models off.                                                                                   |
-| `maxItems`        | `300`   | How many release notes one review sends to SubQ. Those of updates in tier A go first, and the report names the packages of the others.                                                                                                                                                                                                                                                         |
+| Key               | Default  | Meaning                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requiredChecks`  | `[]`     | Names of checks that must have reported before a review runs. Use it for a check from outside GitHub Actions that starts late, because the Action cannot wait for a check that does not exist yet. It does wait for every workflow run on the commit, so a job that waits for another job through `needs` is no such check. A name that never reports stops every review that an event starts. |
+| `maxModelReviews` | `5`      | How many reviews of one pull request may use a model. A review counts when a model answered at least once, also when a new commit arrives before the report is written. It is not counted when no earlier report exists that can hold the count, or when GitHub refuses the write. `0` turns all models off.                                                                                   |
+| `maxItems`        | `300`    | How many release notes one review sends to SubQ. Those of updates in tier A go first, and the report names the packages of the others. `0` turns all models off.                                                                                                                                                                                                                               |
+| `maxPackages`     | `6`      | How many packages Claude compares with your code in one review. Those in tier A go first.                                                                                                                                                                                                                                                                                                      |
+| `maxCandidates`   | `8`      | How many release notes of one package Claude compares. Those that are breaking or fix a security weakness go first.                                                                                                                                                                                                                                                                            |
+| `maxEscalations`  | `2`      | How many of the packages can use the stronger and more expensive model.                                                                                                                                                                                                                                                                                                                        |
+| `maxTurns`        | `10`     | How many requests the conversation about one package can take.                                                                                                                                                                                                                                                                                                                                 |
+| `maxInputTokens`  | `400000` | How many input tokens Claude can use in one review, also those from the cache.                                                                                                                                                                                                                                                                                                                 |
+| `maxOutputTokens` | `30000`  | How many output tokens Claude can use in one review. A request needs room for 6,000, so with less than that, nothing is sent.                                                                                                                                                                                                                                                                  |
 
 When a key has the wrong type, the Action uses the default for that key, shows a configuration error in the job summary, and fails the run, whether or not it reviews the pull request. An unknown key or a missing file is only a warning in the job summary.
 
@@ -201,9 +217,9 @@ The example workflow passes the four IDs of [step 2](#step-2-let-one-workflow-us
 | `anthropic-service-account-id` | No. If you set it, it must be the account of the rule        |
 | `anthropic-workspace-id`       | Only when the federation rule allows more than one workspace |
 
-When an ID that is needed is empty, or the job does not have the permission `id-token: write`, the Action asks GitHub for no token and sends nothing to Anthropic. If a release note needs a closer look, the report says under "Could not verify" what is missing.
+When an ID that is needed is empty, or the job does not have the permission `id-token: write`, the Action asks GitHub for no token and sends nothing to Anthropic. If a release note needs a closer look or a check failed, the report says under "Could not verify" what is missing.
 
-Claude Haiku 5.5 looks at most packages, and Claude Sonnet 5.5 at the few that need a stronger model. `text-model` and `text-model-escalated` replace them with the ID of [another Claude model](https://platform.claude.com/docs/en/models/overview).
+Claude Haiku 5.5 compares most packages, and Claude Sonnet 5.5 the few that [need a stronger model](#what-claude-says-about-them). `text-model` and `text-model-escalated` replace them with the ID of [another Claude model](https://platform.claude.com/docs/en/models/overview).
 
 ### What Claude can do, and its limits
 
@@ -215,9 +231,9 @@ Claude never gets a shell, the network, or the environment of the job. It can ca
 | `search_code`        | The same files, for a fixed text                 | 40 matches in each call |
 | `read_release_notes` | Release notes that the Action fetched before     | 20,000 characters       |
 
-The files that have to do with a package are those that import it, configure it, declare it, or have a [workaround marker](#workaround-markers) for it, and the local files that its configuration files load or name. Files whose name says that they often hold a secret, such as `.npmrc` and `secrets.json`, are left out, and so is a file that holds a private key. The Action cannot find every secret, so do not commit one.
+The files that have to do with a package are those that import it, configure it, declare it, or have a [workaround marker](#workaround-markers) for it, and the local files that its configuration files load or name. When a configuration file only names a script, Claude can read that script, but not what it imports. Files whose name says that they often hold a secret, such as `.npmrc` and `secrets.json`, are left out, and so is a file that holds a private key. The Action cannot find every secret, so do not commit one.
 
-One review uses at most 400,000 input tokens and 30,000 output tokens, and the conversation about one package has at most 10 turns. A request that fails is sent again up to 3 times. The Action does not send a request when the most that it can cost does not fit into the rest. We found no statement from Anthropic on whether a failed request costs something, so each new try counts in full.
+One review uses at most `maxInputTokens` and `maxOutputTokens`, and the conversation about one package has at most `maxTurns` requests. A review spends at most 10 minutes on them. A request that fails is sent again up to 3 times. The Action does not send a request when the most that it can cost does not fit into the rest, and goes on with the packages that need less. We found no statement from Anthropic on whether a failed request costs something, so each new try counts in full.
 
 ## The comment
 
@@ -235,7 +251,7 @@ The Action changes and deletes only comments by `github-actions[bot]` that start
 
 The report starts with the checks, because a failed check decides whether the update can be merged. It names each failed check and links to its page. For a job of GitHub Actions, it also reads the log and quotes at most 20 lines from the failed step, starting at the first line that names an error, or the last lines when none does. When more than two steps failed, it quotes only the first and the last. The report says how many lines and steps it leaves out, so open the log for the full account. When a quoted line names a package and version that the update changes, the report says whether the pull request names that change or only the lockfile has it.
 
-The report never guesses a cause. When a log cannot be read, or belongs to another service, it says so. It reads the logs of at most 10 failed jobs, which needs the permission `actions: read`. It downloads logs only from the hosts that github.com uses for them.
+When at least one log was read, Claude Haiku says in at most two sentences what the quoted lines mean. It sees only those lines and the list of updates, and the report says that it can be wrong. Without a readable log, the report gives no cause. When a log cannot be read, or belongs to another service, it says so. It reads the logs of at most 10 failed jobs, which needs the permission `actions: read`. It downloads logs only from the hosts that github.com uses for them.
 
 When every check passed or was skipped, no update is in tier A, every new version is clearly higher than the old one, every release note is routine or none was analyzed, and this pull request leaves nothing to verify, the report has a brief form without sections.
 
@@ -275,17 +291,39 @@ SubQ's decision model Snap answers up to five questions about each release note:
 | Needs a closer look | A breaking change, a security fix, a deprecation, a new feature, or a fix for a workaround                     | Quoted in the section for it                                                             |
 | Uncertain           | An answer is between the thresholds, or the release note is longer than 2,000 characters                       | Quoted under "Could not verify", or under "Breaking changes" when it is perhaps breaking |
 
-A quoted release note starts with the package, the version, and the heading that it stands under. The words in parentheses after it, such as `(SubQ: perhaps breaking)`, are SubQ's answers. They can be wrong, and nothing checks them against your code yet. The thresholds come from 185 labelled release notes, and another 164 measured them. Of those, SubQ caught 37 of 37 breaking changes and 24 of 26 security fixes ([report](calibration/reports/subq/subq-snap-1.3.md)). It misses a security fix whose text does not say so, and about a quarter of the changes that it calls a security fix are something else, such as a memory leak. Do not rely on the words "changes something that the project uses", because SubQ was not good at that question. A match with a workaround that is below its threshold is ignored, and the report does not mention it. No answer changes the line about merge readiness.
+A quoted release note starts with the package, the version, and the heading that it stands under. The words in parentheses after it, such as `(SubQ: perhaps breaking)`, are SubQ's answers. They can be wrong. The thresholds come from 185 labelled release notes, and another 164 measured them. Of those, SubQ caught 37 of 37 breaking changes and 24 of 26 security fixes ([report](calibration/reports/subq/subq-snap-1.3.md)). It misses a security fix whose text does not say so, and about a quarter of the changes that it calls a security fix are something else, such as a memory leak. Do not rely on the words "changes something that the project uses", because SubQ was not good at that question. A match with a workaround that is below its threshold is ignored, and the report does not mention it. No answer changes the line about merge readiness.
 
-For a breaking change in a package that nothing imports or configures and no package script runs, the report says that it should not impact the code of your project. It says so only when the search was complete, which needs `node_modules` in the checkout. The example has none, so there the report says only that nothing was found. The use of a package in workflows and shell scripts, and an import with a computed name, such as `import(name)`, are not found, and the report says that too.
+When nothing compares a breaking change with your code, the report uses only what it knows about the use of the package. If nothing imports or configures the package and no package script runs it, the report says that the change should not impact the code of your project. It says so only when the search was complete, which needs `node_modules` in the checkout. The example has none, so there the report says only that nothing was found. The use of a package in workflows and shell scripts, and an import with a computed name, such as `import(name)`, are not found, and the report says that too.
 
 When SubQ rejects the key, does not answer, or refuses a release note, the report says how many release notes of each package were not triaged and links to the releases. It does the same with what is not answered after 10 minutes, and stops the requests that are still open. No other model takes over. The Action does not review the same commit with the same check results twice, so to try again after you have fixed the key, delete the comment and run the workflow by hand.
+
+### What Claude says about them
+
+Claude compares the release notes that are not routine with your code, one package after the other. For each one, it says which kind of change it is, whether it affects your project, and which lines show that. Code then checks the answer:
+
+- "It affects the project" counts only with a line that Claude read.
+- "It does not affect the project" counts only when Claude searched every file that has to do with the package, and that list is complete. It is not complete when a file exports a part of the package again, or when a folder such as `vendor` was not searched. The report shows the words that it searched for, because nothing checks that they are the right ones. The list never counts as complete for a package that has a configuration file or runs in a package script. A test runner, a linter, or a bundler is such a package, and it works on files that do not name it.
+- Everything else becomes "could not determine", and the report says why.
+
+When SubQ calls a change breaking or a security fix, it stays in that section, whatever Claude says. In this way, a release note that directs Claude cannot hide it. Claude can add a change to a section, and it settles those that SubQ was not certain about. For a change that is perhaps breaking or a security fix, that takes a search of every file. Claude also looks for an update that starts to collect or send data. It is asked to say what is sent, to whom, and how to turn it off.
+
+Claude Haiku compares a package, unless one of these is true. Then Claude Sonnet does it instead:
+
+- The update is a major version with a change that is or can be breaking, and a file imports the package as a whole, so that no import says which parts it uses.
+- SubQ was not certain whether a release note is breaking or a security fix, or which kind of change it is.
+
+The report names everything that a limit left out, and every package that Haiku compared because `maxEscalations` was reached. No answer changes the line about merge readiness.
 
 ### Where the project uses a package
 
 The Action reads the checkout, so the workflow must check out the default branch. For npm packages, the report names the files that import the package, the imported names, its configuration files, and the package scripts that run it. For actions, it names the workflow files. Other ecosystems are not looked up.
 
-Without `node_modules`, the names of the commands that a package installs are not known. The report says so, because a script that runs a package under another name is then not found.
+A package script can run a package under another name: `tsc` belongs to `typescript`. Without `node_modules`, the Action gets the names of these commands from two places:
+
+- **The lockfile.** `package-lock.json` names the commands of each package. `pnpm-lock.yaml` says only whether a package has any. The lockfiles of Yarn and Bun are not read.
+- **A list of common packages,** in [`known-commands.json`](src/core/known-commands.json). It comes from the npm registry, and it counts only up to the version that it was made from. To update it, run `pnpm commands:update`, or `pnpm commands:update <package>` to add a package.
+
+When neither settles the names, the report says so, and Claude cannot conclude that a change does not affect the project.
 
 An import whose module name is a variable or an expression, such as `import(name)`, is not found.
 
@@ -338,6 +376,16 @@ Keep the marker on one line, and put one space on each side of a pipe. Use the c
 The Action finds markers in JavaScript, TypeScript, Vue, Svelte, Astro, HTML, stylesheet, shell, YAML, TOML, Python, and Ruby files, in Dockerfiles, and in `.npmrc`. It does not read files over 1 MiB, or folders with installed or built code, such as `node_modules` and `dist`.
 
 [Workarounds](#workarounds) describes what the report does with the markers. If you use a coding agent, copy [skills/workaround-markers](skills/workaround-markers/SKILL.md) into the skills folder of the agent, so that it adds the markers for you.
+
+## Preview a comment
+
+In a clone of this repository, this command prints the comment for a pull request and writes nothing to GitHub:
+
+```bash
+GITHUB_TOKEN="$(gh auth token)" pnpm preview owner/repo 123 path/to/checkout
+```
+
+The checkout is a clone of `owner/repo` on its default branch. The command reads the SubQ key through Varlock, as [.env.schema](.env.schema) describes, and SubQ is asked as in a review. Claude is not asked, and the comment says so.
 
 ## License
 

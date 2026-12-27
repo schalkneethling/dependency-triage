@@ -7,7 +7,8 @@
  *   - files that import it opaquely (default, namespace, or require), where member
  *     usage is NOT tracked and a targeted grep of those files is needed
  *   - config files and package.json scripts that appear to reference it, and where the
- *     bin names used to match those scripts came from
+ *     bin names used to match those scripts came from: node_modules, the lockfile of npm or
+ *     pnpm, or the list in known-commands.json
  *   - the local files that those config files load, and what could not be followed
  *   - WORKAROUND markers in the comments of code, stylesheets, HTML, shell
  *     scripts, YAML, TOML, Python, Ruby, Dockerfiles, and .npmrc
@@ -65,6 +66,9 @@ import {
 } from "node:fs";
 import { basename, extname, join, matchesGlob, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isCheckedVersion, knownCommands } from "./known-commands.ts";
+import { type FindLocked, readLockfile } from "./locked-commands.ts";
+import { lockfilesOf } from "./lockfile.ts";
 
 const CODE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]);
 const SFC_EXTENSIONS = new Set([".vue", ".svelte", ".astro"]);
@@ -117,6 +121,8 @@ const SKIPPED_DIRECTORIES = new Set([
   "vendor",
 ]);
 const MAX_FILE_BYTES = 1024 * 1024;
+// A lockfile can have several megabytes.
+const MAX_LOCKFILE_BYTES = 16 * 1024 * 1024;
 const DEPENDENCY_SECTIONS = [
   "dependencies",
   "devDependencies",
@@ -833,39 +839,373 @@ function parseRequiredSymbols(
   return symbols.length > 0 ? symbols : opaque;
 }
 
-/** Expects comment-stripped source. */
-export function parseModuleReferences(source: string, jsx = true) {
-  const references: { specifier: string; symbols: string[] }[] = [];
+/**
+ * Expects comment-stripped source. `isExported` says that the module exports what it imports, so
+ * another file can use the package without its name. In a component file, such as a .vue file, the
+ * options of the default export that only the component uses do not count.
+ */
+export function parseModuleReferences(source: string, jsx = true, isComponent = false) {
+  const references: { specifier: string; symbols: string[]; isExported?: true }[] = [];
+  type Reference = (typeof references)[number];
+  // The reference that a name stands for, or a call of require or import at an index.
+  const bound = new Map<Key, Reference>();
+  // What each name can stand for. A name in two scopes counts as one, which can only add a gap.
+  const aliases = new Map<string, Key[][]>();
+  const exported: Key[] = [];
   const tokens = lexScript(source, jsx);
   const open: number[] = [];
   const openings = new Map<number, number>();
+  const closings = new Map<number, number>();
+  tokens.forEach((token, index) => {
+    if (isCode(token, "{", "[", "(")) open.push(index);
+    if (isCode(token, "}", "]", ")")) {
+      const start = open.pop();
+      if (start === undefined) return;
+      openings.set(index, start);
+      closings.set(start, index);
+    }
+  });
+
+  const reader = createValueReader(tokens, openings, closings);
+  const assign = ({ names, isExported }: Target, passedOn: number[]) => {
+    const keys = passedOn.map((at) =>
+      isCode(tokens[at], "require", "import") ? at : tokens[at].value,
+    );
+    if (isExported) for (const key of keys) exported.push(key);
+    if (keys.length === 0) return;
+    for (const name of names) {
+      const known = aliases.get(name) ?? [];
+      aliases.set(name, known);
+      known.push(keys);
+    }
+  };
 
   tokens.forEach((token, index) => {
-    if (isCode(token, "{")) open.push(index);
-    if (isCode(token, "}")) openings.set(index, open.pop() ?? -1);
-    if (!isCode(token, "import", "export", "require")) return;
+    if (isCode(token, "=")) {
+      const target = reader.readTarget(index);
+      if (target) assign(target, reader.readValue(index + 1).passedOn);
+      return;
+    }
     if (isCode(tokens[index - 1], ".", "?.")) return;
+    if (isCode(token, "const", "let", "var")) {
+      const isExported = isCode(tokens[index - 1], "export");
+      for (const { names, passedOn } of reader.readDeclarations(index + 1)) {
+        assign({ names, isExported: false }, passedOn);
+        if (isExported) for (const name of names) exported.push(name);
+      }
+      return;
+    }
+    if (!isCode(token, "import", "export", "require")) return;
 
     const next = tokens[index + 1];
     const argument = isCode(next, "(") && tokens[index + 2]?.kind === "string";
     if (token.value === "require") {
       if (argument && isCode(tokens[index + 3], ")", ",")) {
         const symbols = parseRequiredSymbols(tokens, index, openings);
-        references.push({ specifier: tokens[index + 2].value, symbols });
+        const reference: Reference = { specifier: tokens[index + 2].value, symbols };
+        references.push(reference);
+        bound.set(index, reference);
+        // import a = require("b")
+        if (isCode(tokens[index - 3], "import")) bound.set(tokens[index - 2].value, reference);
       }
     } else if (token.value === "import" && argument) {
       if (isCode(tokens[index + 3], ")", ",", "as")) {
-        references.push({ specifier: tokens[index + 2].value, symbols: ["(dynamic)"] });
+        const reference: Reference = {
+          specifier: tokens[index + 2].value,
+          symbols: ["(dynamic)"],
+        };
+        references.push(reference);
+        bound.set(index, reference);
       }
     } else if (token.value === "import" && next?.kind === "string") {
       references.push({ specifier: next.value, symbols: [] });
     } else {
       const clause = parseImportClause(tokens, index + 1);
-      if (clause) references.push(clause);
+      if (clause && token.value === "export") {
+        references.push({ ...clause, isExported: true });
+      } else if (clause) {
+        const reference: Reference = clause;
+        references.push(reference);
+        for (const name of findLocalNames(tokens, index + 1)) bound.set(name, reference);
+      } else if (token.value === "export") {
+        if (isCode(next, "default")) {
+          const { passedOn } = reader.readValue(index + 2, isComponent ? COMPONENT_OPTIONS : []);
+          assign({ names: [], isExported: true }, passedOn);
+        }
+        for (const name of reader.readExportedNames(index + 1)) exported.push(name);
+      }
     }
   });
 
+  // An import can stand below the code that uses it, so this needs the whole module.
+  const seen = new Set<Key | Key[]>();
+  for (let key = exported.pop(); key !== undefined; key = exported.pop()) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const reference = bound.get(key);
+    if (reference) reference.isExported = true;
+    for (const others of (typeof key === "string" && aliases.get(key)) || []) {
+      // All names of one pattern share a list.
+      if (seen.has(others)) continue;
+      seen.add(others);
+      for (const other of others) exported.push(other);
+    }
+  }
+  // What was not read could export any of them.
+  if (reader.isExhausted()) for (const reference of references) reference.isExported = true;
   return references;
+}
+
+/** A name, or the index of a call of require or import. */
+type Key = string | number;
+/** What an assignment writes to. */
+type Target = { names: string[]; isExported: boolean };
+
+/** The names that an import declares, given the index after import: b in { a as b }. */
+function findLocalNames(tokens: Token[], start: number) {
+  const names: string[] = [];
+  for (let at = start; tokens[at].kind !== "string" || !isCode(tokens[at - 1], "from"); at++) {
+    const isLast =
+      isCode(tokens[at + 1], ",", "}") ||
+      (isCode(tokens[at + 1], "from") && tokens[at + 2]?.kind === "string");
+    if (tokens[at].kind === "word" && isLast) names.push(tokens[at].value);
+  }
+  return names;
+}
+
+// After one of these comes a value that the whole expression can have, or that a list can hold.
+const TOKENS_BEFORE_PASSED_ON = ["{", "[", "(", ",", ":", "?", "|", "&", "..."];
+// What a Vue component uses itself, by the names in ComponentOptions of @vue/runtime-core.
+const COMPONENT_OPTIONS = "components directives filters mixins methods computed watch".split(" ");
+// These can stand between export and a name that the module declares.
+const WORDS_BEFORE_NAME = "default declare async abstract function * class type import".split(" ");
+// These start another statement, also when no semicolon ends the one before it.
+const STATEMENT_WORDS = ["const", "let", "var", "export", "import", "return"];
+
+/**
+ * Reads what assignments and declarations pass on as it is: a and a.b, but not a(), a + 1, what a
+ * function or a class does with a, or a type that is made from A, such as Partial<A>. It counts its steps, because the lists of a hostile file could each
+ * be read many times.
+ */
+function createValueReader(
+  tokens: Token[],
+  openings: Map<number, number>,
+  closings: Map<number, number>,
+) {
+  let steps = 8 * tokens.length + 1000;
+  const hasStep = () => steps-- > 0;
+  const closeOf = (at: number) => closings.get(at) ?? tokens.length;
+  const startsStatement = (at: number) =>
+    isCode(tokens[at], ...STATEMENT_WORDS) &&
+    // Not as const, a.return, import("a"), or import.meta
+    !isCode(tokens[at - 1], "as", ".", "?.") &&
+    !(isCode(tokens[at], "import") && isCode(tokens[at + 1], "(", "."));
+
+  /** The words in a pattern: a, b, and c in { a, b: c }. */
+  const wordsIn = (start: number, end: number) => {
+    const names: string[] = [];
+    for (let at = start + 1; at < end && hasStep(); at++) {
+      if (tokens[at].kind === "word") names.push(tokens[at].value);
+    }
+    return names;
+  };
+
+  const pastList = (at: number) => (isCode(tokens[at], "{", "[", "(") ? closeOf(at) : at) + 1;
+
+  /**
+   * Returns the index of the > that closes a list of types, as in new Map<a, b>(), or -1 when the <
+   * at this index compares two values.
+   */
+  const closeOfTypes = (start: number) => {
+    if (!isCode(tokens[start], "<")) return -1;
+    let angles = 0;
+    let at = start;
+    while (tokens[at] && hasStep()) {
+      if (isCode(tokens[at], ";", "}", "]", ")") || startsStatement(at)) return -1;
+      if (isCode(tokens[at], "<")) angles++;
+      if (isCode(tokens[at], ">") && --angles === 0) return at;
+      at = pastList(at);
+    }
+    return -1;
+  };
+
+  /** Returns the index after a token, a list in brackets, or a list of types. */
+  const pastItem = (at: number) => {
+    const types = closeOfTypes(at);
+    return types === -1 ? pastList(at) : types + 1;
+  };
+
+  /** Returns the index after the return type of a function: that of its => or of its body. */
+  const endOfType = (start: number) => {
+    let at = start;
+    while (tokens[at] && hasStep()) {
+      if (isCode(tokens[at], "=>", "=", ";", "}", "]", ")")) break;
+      const isType = isCode(tokens[at - 1], ":", "|", "&", "=>");
+      if (isCode(tokens[at], "{") && !isType) break;
+      at = pastItem(at);
+    }
+    return at;
+  };
+
+  /**
+   * Returns the index of each name, or of require, that the expression passes on, and the index of
+   * the token that ends it. The lists of the ignored members are not read.
+   */
+  const readValue = (start: number, ignored: string[] = []) => {
+    const passedOn: number[] = [];
+    let depth = 0;
+    let at = start;
+    // The conditions, as in a ? b : c, whose colon has not been read yet.
+    let conditions = 0;
+    let isValue = false;
+    for (; tokens[at] && hasStep(); at++) {
+      const token = tokens[at];
+      const previous = tokens[at - 1];
+      isValue =
+        at === start ||
+        isCode(previous, ...TOKENS_BEFORE_PASSED_ON) ||
+        (isValue && isCode(previous, "await"));
+      // Its commas do not end the value.
+      const types = closeOfTypes(at);
+      if (types !== -1) {
+        at = types;
+        continue;
+      }
+      if (isCode(token, "{", "[", "(")) {
+        const close = closeOf(at);
+        const next = tokens[close + 1];
+        const hasColon = isCode(next, ":") && conditions === 0;
+        const isIgnored =
+          depth === 1 && isCode(previous, ":") && isCode(tokens[at - 2], ...ignored);
+        if (hasColon && isCode(token, "(")) at = endOfType(close + 2) - 1;
+        // Not the a in { [a]: b }.
+        else if (isValue && !hasColon && !isCode(next, "=>") && !isIgnored) depth++;
+        // The body or the parameters of a function, the arguments of a call, or a[0].
+        else at = close;
+      } else if (isCode(token, "}", "]", ")")) {
+        if (depth === 0) break;
+        depth--;
+      } else if (depth === 0 && isCode(token, ";", ",", "=")) {
+        break;
+      } else if (depth === 0 && startsStatement(at)) {
+        break;
+      } else if (isCode(token, "=>")) {
+        // The body ends where the next member starts.
+        at++;
+        while (tokens[at] && hasStep()) {
+          if (isCode(tokens[at], ";", ",", "}", "]", ")") || startsStatement(at)) break;
+          at = pastItem(at);
+        }
+        at--;
+      } else if (isCode(token, "?") && !isCode(tokens[at + 1], "?", ":")) {
+        if (!isCode(tokens[at - 1], "?")) conditions++;
+      } else if (isCode(token, ":") && conditions > 0) {
+        conditions--;
+      } else if (isValue && isPassedOn(tokens, at)) {
+        passedOn.push(at);
+      }
+    }
+    return { passedOn, end: at };
+  };
+
+  return {
+    readValue,
+    isExhausted: () => steps < 0,
+
+    /**
+     * Reads the local names that a module exports, given the index after export: a and b in
+     * export { a, b as c }, and a in export default function a, export type a, and export import a.
+     */
+    readExportedNames(start: number) {
+      let at = isCode(tokens[start], "type") ? start + 1 : start;
+      if (isCode(tokens[at], "{")) {
+        const names: string[] = [];
+        for (const end = closeOf(at); at < end && hasStep(); at++) {
+          // Not c in b as c, which is a name for other files.
+          if (tokens[at].kind === "word" && !isCode(tokens[at - 1], "as")) {
+            names.push(tokens[at].value);
+          }
+        }
+        return names;
+      }
+      at = start;
+      while (isCode(tokens[at], ...WORDS_BEFORE_NAME)) at++;
+      // export default a is a value, and not the declaration of a name.
+      const isDeclared = at > start && !isCode(tokens[at - 1], "default");
+      return isDeclared && tokens[at]?.kind === "word" ? [tokens[at].value] : [];
+    },
+
+    /** Reads every a = b in const a = b, { c, d: e }: Type = f, given the index after const. */
+    readDeclarations(start: number) {
+      const declarations: { names: string[]; passedOn: number[] }[] = [];
+      let at = start;
+      do {
+        const isPattern = isCode(tokens[at], "{", "[");
+        if (!isPattern && tokens[at]?.kind !== "word") break;
+        const end = isPattern ? closeOf(at) : at;
+        const names = isPattern ? wordsIn(at, end) : [tokens[at].value];
+        at = end + 1;
+        while (isCode(tokens[end + 1], ":", "!") && tokens[at] && hasStep()) {
+          if (isCode(tokens[at], ",", "=", ";", "}", ")") || startsStatement(at)) break;
+          at = pastItem(at);
+        }
+        let passedOn: number[] = [];
+        if (isCode(tokens[at], "=")) ({ passedOn, end: at } = readValue(at + 1));
+        declarations.push({ names, passedOn });
+      } while (isCode(tokens[at++], ",") && hasStep());
+      return declarations;
+    },
+
+    /**
+     * Reads what stands before the = at this index: a, a.b, a["b"], { a, b: c }, or export, and
+     * exports.a, which other files can read. Returns null when that is not known.
+     */
+    readTarget(index: number): Target | null {
+      let at = index - 1;
+      while (isCode(tokens[at], "?", "|", "&")) at--; // a ??= b
+      const isPattern =
+        isCode(tokens[at], "}") ||
+        (isCode(tokens[at], "]") && tokens[(openings.get(at) ?? 0) - 1]?.kind !== "word");
+      if (isPattern) {
+        const start = openings.get(at);
+        return start === undefined ? null : { names: wordsIn(start, at), isExported: false };
+      }
+      while (hasStep()) {
+        if (isCode(tokens[at], "]")) at = (openings.get(at) ?? 0) - 1;
+        else if (isCode(tokens[at - 1], ".", "?.")) at -= 2;
+        else break;
+      }
+      if (tokens[at]?.kind !== "word") return null;
+      const { value } = tokens[at];
+      const isDeclared = isCode(tokens[at - 1], "const", "let", "var");
+      const isExports = value === "exports" || (value === "module" && at < index - 1);
+      return { names: [value], isExported: value === "export" || (isExports && !isDeclared) };
+    },
+  };
+}
+
+/**
+ * Whether the value at this index is only a name, a member of it, or a call of require or import,
+ * and not a key or a condition: a in { b: a } and in a ?? b, but not in { a: b } or a ? b : c.
+ */
+function isPassedOn(tokens: Token[], start: number) {
+  if (tokens[start]?.kind !== "word") return false;
+  let end = start + 1;
+  if (isCode(tokens[start], "require", "import") && isCode(tokens[end], "(")) end += 3;
+  for (;;) {
+    if (isCode(tokens[end], ".", "?.") && tokens[end + 1]?.kind === "word") end += 2;
+    // a!.b, but not a != b
+    else if (isCode(tokens[end], "!") && !isCode(tokens[end + 1], "=")) end++;
+    else if (isCode(tokens[end], "[") && isCode(tokens[end + 2], "]")) end += 3;
+    else break;
+  }
+  const next = tokens[end];
+  if (!next || next.kind === "word") return true;
+  const following = tokens[end + 1];
+  if (isCode(next, "?")) return isCode(following, "?");
+  if (isCode(next, "=")) return !isCode(following, "=");
+  if (isCode(next, ":")) return !isCode(tokens[start - 1], "{", ",");
+  return isCode(next, ";", ",", "}", "]", ")", "|", "&");
 }
 
 /** Whether the call at this index is the value of `const require`, which can have a type. */
@@ -1152,7 +1492,7 @@ function listFiles(root: string) {
 type SkippedFile = { file: string; size: number; reason: string };
 
 /** Reads a file. The text is null when the file is over the size limit. */
-function readRegularFile(path: string) {
+function readRegularFile(path: string, limit = MAX_FILE_BYTES) {
   // Everything uses one descriptor, so the file that is checked is the file that is read.
   // Without O_NONBLOCK, opening a named pipe would wait for a program that writes to it.
   const flags = constants.O_RDONLY | constants.O_NONBLOCK;
@@ -1162,7 +1502,7 @@ function readRegularFile(path: string) {
   try {
     const file = fstatSync(descriptor);
     if (!file.isFile()) throw new Error(`Not a regular file: ${path}`);
-    const text = file.size <= MAX_FILE_BYTES ? readFileSync(descriptor, "utf8") : null;
+    const text = file.size <= limit ? readFileSync(descriptor, "utf8") : null;
     return { size: file.size, text };
   } finally {
     closeSync(descriptor);
@@ -1253,6 +1593,70 @@ function readBins(root: string, packageName: string): { source: string; names: s
   } catch {
     return { source, names: null };
   }
+}
+
+/** Returns a function that finds a package in the lockfile of a manifest. It reads each lockfile once. */
+function createLockfileReader(root: string, files: Set<string>) {
+  const read = new Map<string, FindLocked>();
+  return (manifest: string, name: string) => {
+    const [path, other] = lockfilesOf(manifest, (file) => files.has(file));
+    // With two lockfiles, one is a leftover, and nothing says which.
+    if (!path || other) return undefined;
+    let find = read.get(path);
+    if (!find) {
+      find = readLockfile(path, readLockfileText(join(root, path)));
+      read.set(path, find);
+    }
+    const locked = find(posix.relative(posix.dirname(path), posix.dirname(manifest)) || ".", name);
+    return locked && { ...locked, source: path };
+  };
+}
+
+function readLockfileText(path: string) {
+  try {
+    return readRegularFile(path, MAX_LOCKFILE_BYTES).text ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Finds the commands of a package that is not installed: in the lockfile of each project that declares
+ * it, or else in the list of known commands. That list is right only for the versions that it was made
+ * from. `searched` has the likely names also when `bins` is null, because some are not known.
+ */
+function findCommands(
+  name: string,
+  declared: { manifest: string; range: string }[],
+  findLocked: ReturnType<typeof createLockfileReader>,
+): { bins: { source: string; names: string[] } | null; searched: string[] } {
+  const found = declared.map(({ manifest, range }) => {
+    const locked = findLocked(manifest, name);
+    if (locked?.commands) {
+      return { source: locked.source, names: locked.commands, isCertain: true };
+    }
+    // "npm:typescript@5" installs a package under another name.
+    const target = /^npm:((?:@[^/@]+\/)?[^/@]+)/.exec(range)?.[1] ?? name;
+    const known = knownCommands(locked?.name ?? target);
+    return {
+      source: "the list of known commands",
+      names: known?.commands ?? [],
+      isCertain: known !== null && locked !== undefined && isCheckedVersion(locked.version, known),
+    };
+  });
+  const searched = [...new Set(found.flatMap(({ names }) => names))];
+  const isCertain = found.length > 0 && found.every((entry) => entry.isCertain);
+  const source = [...new Set(found.map((entry) => entry.source))].join(", ");
+  return { bins: isCertain ? { source, names: searched } : null, searched };
+}
+
+/** Whether a script runs a command, also as `./node_modules/.bin/tsc`, `'tsc'`, or `tsc@5`. */
+function runsCommand(script: string, name: string, commandNames: string[]) {
+  return script.split(/[\s;&|()'"`]+/).some((token) => {
+    const path = token.replaceAll("\\", "/");
+    const command = path.replace(/^.*\//, "").replace(/(.)@.*$/, "$1");
+    return commandNames.includes(command) || path.includes(`node_modules/${name}/`);
+  });
 }
 
 function escapeRegExp(text: string) {
@@ -1395,10 +1799,14 @@ function findLocalPaths(file: string, text: string, internalNames: Set<unknown>)
 // A configuration that loads more files than this is not followed to its end.
 const MAX_CONFIG_IMPORTS = 100;
 
+const isScript = (file: string) =>
+  CODE_EXTENSIONS.has(extname(file)) || SFC_EXTENSIONS.has(extname(file));
+
 /**
  * Follows the local files that configuration files load, because a custom lint rule or a local
- * plugin often imports nothing from the package that runs it. What cannot be followed is listed,
- * with an empty path when the source does not name it.
+ * plugin often imports nothing from the package that runs it. A script that a configuration only
+ * names is listed, but not followed, because it can be the entry file of the whole app. What is not
+ * followed is listed, with an empty path when the source does not name it.
  */
 function followConfigFiles(
   root: string,
@@ -1408,34 +1816,34 @@ function followConfigFiles(
   packageNames: Set<string>,
 ) {
   const followed = new Set(configFiles);
-  const data = new Set<string>();
+  const ends = new Set<string>(); // the files that are listed, but not followed
   const unfollowed = new Map<string, { file: string; path: string }>();
   const skip = (file: string, path: string) => unfollowed.set(`${file}\n${path}`, { file, path });
   // A Set visits what is added to it during the loop.
   for (const file of followed) {
-    if (data.has(file)) continue;
+    if (ends.has(file)) continue;
     const text = readText(root, file, []);
     if (text === null) {
       skip(file, "");
       continue;
     }
     const { imports, paths } = findLocalPaths(file, text, internalNames);
-    const follow = (target: string, path: string) => {
+    const follow = (target: string, path: string, isNamed: boolean) => {
       if (!isFollowed(target)) return;
       if (!followed.has(target) && followed.size >= MAX_CONFIG_IMPORTS) {
         skip(file, path);
         return;
       }
-      // JSON that code loads, such as package.json, is not a configuration that loads more.
-      const isData = extname(target) === ".json" && CODE_EXTENSIONS.has(extname(file));
-      if (isData && !followed.has(target)) data.add(target);
-      // What was data for one file can be a configuration for another. Added again, it is visited.
-      if (!isData && data.delete(target)) followed.delete(target);
+      // JSON and YAML have no imports, so there a name is how a configuration loads another one.
+      const isEnd = isScript(target) ? isNamed : isScript(file);
+      if (isEnd && !followed.has(target)) ends.add(target);
+      // An end for one file can be a configuration for another. Added again, it is visited.
+      if (!isEnd && ends.delete(target)) followed.delete(target);
       followed.add(target);
     };
     for (const path of imports) {
       const target = path?.startsWith(".") ? resolveLocal(file, path, files) : undefined;
-      if (target) follow(target, path!);
+      if (target) follow(target, path!, false);
       else skip(file, path ?? "");
     }
     for (const path of paths) {
@@ -1448,14 +1856,46 @@ function followConfigFiles(
         .some((part) => part === "node_modules" || SKIPPED_DIRECTORIES.has(part));
       const isLocal =
         isLocalPath(path) || (path.includes("/") && !packageNames.has(toPackageName(path) ?? ""));
-      if (target) follow(target, path);
+      if (target) follow(target, path, true);
       else if (isLocal && FOLLOWED_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
     }
+  }
+  for (const file of ends) {
+    // JSON that code loads, such as package.json, is data, and not a configuration that loads more.
+    const text = extname(file) === ".json" ? "" : readText(root, file, []);
+    const { imports, paths } = findLocalPaths(file, text ?? "", internalNames);
+    const isListed = (path: string | null) =>
+      path !== null && followed.has(resolveLocal(file, path, files) ?? "");
+    const loadsMore = isScript(file)
+      ? imports.some((path) => !isListed(path))
+      : paths.some((path) => resolveLocal(file, path, files) && !isListed(path));
+    if (text === null || loadsMore) skip(file, "");
   }
   return {
     configImports: [...followed].filter((file) => !configFiles.includes(file)).sort(),
     unfollowedImports: [...unfollowed.values()],
   };
+}
+
+// Vite+ includes Vitest, and calls its configuration vite.config.
+const VITEST_PACKAGES = new Set(["vitest", "vite-plus"]);
+
+/** Finds the configuration files of a package, which can be in any folder. */
+function findConfigFiles(name: string, files: string[]) {
+  const baseName = escapeRegExp(name.replace(/^@[^/]+\//, ""));
+  const find = (names: string) =>
+    files.filter((file) => new RegExp(`^(?:${names})\\.[cm]?[jt]s$`).test(basename(file)));
+  const own = files.filter((file) =>
+    new RegExp(`^\\.${baseName}rc(?:\\..+)?$`).test(basename(file)),
+  );
+  if (!VITEST_PACKAGES.has(name)) return [...own, ...find(`${baseName}\\.config`)].sort();
+  // Vitest reads vite.config only when the folder has no vitest.config.
+  const vitest = find("vitest\\.(?:config|workspace|projects)");
+  const folders = new Set(
+    vitest.filter((file) => basename(file).startsWith("vitest.config.")).map(posix.dirname),
+  );
+  const vite = find("vite\\.config").filter((file) => !folders.has(posix.dirname(file)));
+  return [...own, ...vitest, ...vite].sort();
 }
 
 export function buildMap({ root, packages }: { root?: string; packages?: string[] | null } = {}) {
@@ -1488,7 +1928,12 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
 
   const usage = new Map<
     string,
-    { files: Map<string, Set<string>>; unnamedFiles: Set<string>; subpaths: Set<string> }
+    {
+      files: Map<string, Set<string>>;
+      unnamedFiles: Set<string>;
+      reexportFiles: Set<string>;
+      subpaths: Set<string>;
+    }
   >();
   const allMarkers: (ReturnType<typeof parseMarkers>[number] & { file: string })[] = [];
 
@@ -1509,19 +1954,21 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
     if (isCode) {
       references = findScripts(text, extension).flatMap((script) => {
         const jsx = canHoldJsx(extension, script.attributes);
-        return parseModuleReferences(stripComments(script.text, jsx), jsx);
+        const isComponent = SFC_EXTENSIONS.has(extension);
+        return parseModuleReferences(stripComments(script.text, jsx), jsx, isComponent);
       });
     } else if (isStyle) {
       references = parseStyleReferences(text, extension !== ".css");
     }
 
-    for (const { specifier, symbols } of references) {
+    for (const { specifier, symbols, isExported } of references) {
       const name = toPackageName(specifier);
       if (!name || !relevant.has(name)) continue;
 
       const entry = usage.get(name) ?? {
         files: new Map(),
         unnamedFiles: new Set(),
+        reexportFiles: new Set(),
         subpaths: new Set(),
       };
       usage.set(name, entry);
@@ -1529,12 +1976,14 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       entry.files.set(file, fileSymbols);
       for (const symbol of symbols) fileSymbols.add(symbol);
       if (symbols.length === 0) entry.unnamedFiles.add(file);
+      if (isExported) entry.reexportFiles.add(file);
       if (specifier !== name) entry.subpaths.add(specifier);
     }
   }
 
   const names = [...relevant].sort();
   const listed = new Set(files);
+  const findLocked = createLockfileReader(absoluteRoot, listed);
   const packageNames = new Set(declared.keys());
   const result = names.map((name) => {
     const entry = usage.get(name);
@@ -1555,24 +2004,29 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
     }
 
     const baseName = name.replace(/^@[^/]+\//, "");
-    const configPattern = new RegExp(
-      `^(?:${escapeRegExp(baseName)}\\.config\\.[cm]?[jt]s|\\.${escapeRegExp(baseName)}rc(?:\\..+)?)$`,
+    const configFiles = findConfigFiles(name, files);
+    const followed = followConfigFiles(
+      absoluteRoot,
+      configFiles,
+      listed,
+      internalNames,
+      packageNames,
     );
-    const configFiles = files.filter((file) => configPattern.test(basename(file))).sort();
 
     // @types packages are never run, and their base name ("node") collides with real commands.
-    const bins = name.startsWith("@types/") ? null : readBins(absoluteRoot, name);
-    const commandNames = bins ? [baseName, ...(bins.names ?? [])] : [];
+    const isRun = !name.startsWith("@types/");
+    let bins = isRun ? readBins(absoluteRoot, name) : null;
+    const commandNames = isRun ? [baseName, ...(bins?.names ?? [])] : [];
+    if (bins && !bins.names) {
+      const other = findCommands(name, declared.get(name) ?? [], findLocked);
+      bins = other.bins ?? bins;
+      commandNames.push(...other.searched);
+    }
     const scripts: string[] = [];
     for (const { json } of manifests) {
       for (const [scriptName, command] of stringEntries(json.scripts)) {
-        const tokens = command.split(/[\s;&|()]+/);
-        if (
-          commandNames.some((command_) => tokens.includes(command_)) &&
-          !scripts.includes(scriptName)
-        ) {
-          scripts.push(scriptName);
-        }
+        if (!runsCommand(command, name, commandNames)) continue;
+        if (!scripts.includes(scriptName)) scripts.push(scriptName);
       }
     }
 
@@ -1587,11 +2041,14 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
         .sort(),
       // Such as import "x" and @import "x", after which any file can use what the package adds.
       unnamedFiles: entry ? [...entry.unnamedFiles].sort() : [],
+      // Such as export * from "x", after which other files use the package without its name.
+      reexportFiles: entry ? [...entry.reexportFiles].sort() : [],
       subpaths: entry ? [...entry.subpaths].sort() : [],
       configFiles,
-      ...followConfigFiles(absoluteRoot, configFiles, listed, internalNames, packageNames),
+      ...followed,
       scripts,
       bins,
+      commandNames: [...new Set(commandNames)],
       fingerprint: computeFingerprint(fileEntries),
       markers: allMarkers.filter((marker) => marker.package === name),
     };
@@ -1700,9 +2157,9 @@ export function formatText(map: DependencyMap, { maxFiles = 12 } = {}) {
     if (pkg.bins?.names) {
       lines.push(`  bin names: ${pkg.bins.names.join(", ") || "none"} (from ${pkg.bins.source})`);
     } else if (pkg.bins) {
-      const searched = pkg.name.replace(/^@[^/]+\//, "");
+      const searched = pkg.commandNames.map((name) => `"${name}"`).join(", ");
       lines.push(
-        `  bin names: unavailable (${pkg.bins.source} could not be read), so scripts were searched for "${searched}" only`,
+        `  bin names: unavailable (${pkg.bins.source} could not be read, and the lockfile and the known commands do not settle them), so scripts were searched for ${searched} only`,
       );
     }
     if (pkg.markers.length > 0) {

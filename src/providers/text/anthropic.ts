@@ -113,7 +113,7 @@ function explain(error: unknown, model: string): ProviderError {
     404: "Anthropic does not know the model, or the organization cannot use it (404). Check the inputs `text-model` and `text-model-escalated`",
   }[status];
   if (reason) {
-    return new ProviderError("auth", `${status}, ${model}`, { reason });
+    return new ProviderError(status === 404 ? "model" : "auth", `${status}, ${model}`, { reason });
   }
   return toProviderError(error, { "invalid-item": [400, 413, 422] });
 }

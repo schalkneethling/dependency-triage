@@ -23,15 +23,17 @@ const update = (name: string): Update => ({
 });
 
 function list(name: string, files: Record<string, string>, ecosystem = "npm") {
-  const root = projectFolder({ ...manifest(name), ...files });
+  // An installed package without commands, because most cases are about other gaps.
+  const installed = { [`node_modules/${name}/package.json`]: "{}" };
+  const root = projectFolder({ ...manifest(name), ...installed, ...files });
   const use = gatherUse({ root, ecosystem, updates: [update(name)], files: [] });
   const { files: found, gaps } = filesOf(name, use);
-  // Most cases look at one configuration file, and `isHidden` leaves the gap for that out of `gaps`.
-  const isHidden = gaps.includes(onlyConfigured(name));
-  return { root, files: found, isHidden, gaps: gaps.filter((gap) => gap !== onlyConfigured(name)) };
+  // Every package with a configuration file has this gap, and most cases are about the others.
+  const isHidden = gaps.includes(worksOnFiles(name));
+  return { root, files: found, isHidden, gaps: gaps.filter((gap) => gap !== worksOnFiles(name)) };
 }
-const onlyConfigured = (name: string) =>
-  `Only the configuration names \`${name}\`, so the files that it works on are not known.`;
+const worksOnFiles = (name: string) =>
+  `\`${name}\` has a configuration file or runs in a package script, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`;
 
 test("the list has the files that the map names, and no other", () => {
   const { files, gaps } = list("eslint", {
@@ -44,6 +46,307 @@ test("the list has the files that the map names, and no other", () => {
   });
   expect(files).toEqual(["a.js", "b.js", "c.js", "eslint.config.js", "package.json"]);
   expect(gaps).toEqual([]);
+});
+
+describe("the commands of a package that is not installed", () => {
+  const gap = "The commands of `devalue` are not known, so a package script can run it unnoticed.";
+  const lockfile = (field: string) =>
+    [
+      "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      devalue:",
+      "        specifier: 1\n        version: 1.0.0\n\npackages:\n",
+      "  typescript@7.0.2:\n    hasBin: true\n",
+      `  devalue@1.0.0:\n    resolution: {}\n${field}`,
+    ].join("\n");
+
+  test.each([
+    ["no lockfile", {}, [gap]],
+    ["a lockfile that says it has none", { "pnpm-lock.yaml": lockfile("") }, []],
+    [
+      "a lockfile that says it has some",
+      { "pnpm-lock.yaml": lockfile("    hasBin: true\n") },
+      [gap],
+    ],
+  ])("%s", (_name, files, expected) => {
+    const { gaps } = list("devalue", {
+      "a.js": 'import { parse } from "devalue";',
+      "node_modules/devalue/package.json": "",
+      ...files,
+    });
+    expect(gaps).toEqual(expected);
+  });
+
+  test("a script that runs the package under a known name", () => {
+    const { gaps, isHidden } = list("typescript", {
+      "package.json": JSON.stringify({
+        scripts: { build: "tsc" },
+        devDependencies: { typescript: "7" },
+      }),
+      "node_modules/typescript/package.json": "",
+      "a.js": 'import ts from "typescript";',
+    });
+    // Without a lockfile, the version is not known, so it can have other commands too.
+    expect({ gaps, isHidden }).toEqual({
+      gaps: [gap.replace("devalue", "typescript")],
+      isHidden: true,
+    });
+  });
+});
+
+describe("a file that exports the package again", () => {
+  test.each([
+    'export * from "devalue";',
+    'export * as all from "devalue";',
+    'export { parse } from "devalue";',
+    'import { parse } from "devalue";\nexport { parse };',
+    'export { read as load };\nimport { parse as read } from "devalue";',
+    'import * as all from "devalue";\nexport default all;',
+    'import devalue from "devalue";\nexport default devalue\nconst x = 1;',
+    'import type { Options } from "devalue";\nexport type { Options };',
+    'module.exports = require("devalue");',
+    'exports.devalue = 1; module.exports = require("devalue");',
+    'exports.parse = require("devalue").parse;',
+    'exports.parse = require("devalue");',
+    'module.exports = { x: 1, ...require("devalue") };',
+    'const devalue = require("devalue");\nmodule.exports = devalue;',
+    'const { parse } = require("devalue");\nmodule.exports = { parse };',
+    'const { parse: read } = require("devalue");\nmodule.exports.read = read;',
+    'import devalue = require("devalue");\nexport = devalue;',
+    'import devalue from "devalue";\nexport const parse = devalue.parse;',
+    'import devalue from "devalue";\nexport const parse: Parse = devalue.parse;',
+    'import devalue from "devalue";\nexport const { parse } = devalue;',
+    'import { parse } from "devalue";\nexport default { parse };',
+    'import { parse } from "devalue";\nexport const all = [1, parse];',
+    'import { parse } from "devalue";\nconst read = parse;\nconst load = read;\nexport { load };',
+    'export const read = parse;\nimport { parse } from "devalue";',
+    'import type from "devalue";\nexport { type };',
+    'import { type as kind } from "devalue";\nexport { kind };',
+    'import all, { type Options } from "devalue";\nexport { x, all };',
+    'import { type Options } from "devalue";\nexport { Options as Own };',
+    'var devalue = require("devalue");\nmodule.exports = devalue;',
+    'import devalue from "devalue";\nlet { a, parse } = devalue;\nexport { parse };',
+    'import devalue from "devalue";\nconst [first] = devalue;\nexport { first };',
+    'import devalue from "devalue";\nexport const parse = devalue?.parse, x = 1;',
+    'import { parse } from "devalue";\nexport default { a: [1], b: f(1), c, d: parse };',
+    'import { parse } from "devalue";\nexport default { a: f({ b: [1] }), parse };',
+    // Several values in one declaration
+    'import { parse } from "devalue";\nexport const x = 1, read = parse;',
+    'import { parse } from "devalue";\nexport const x: Map<a, b> = f({ a }), read: Parse = parse;',
+    'import { parse } from "devalue";\nexport let x, read = parse;',
+    'import { parse } from "devalue";\nexport const x = [1] as const, read = parse;',
+    'import { parse } from "devalue";\nexport const x = await import("y"), read = parse;',
+    'import { parse } from "devalue";\nexport const x = (a) => a.b, read = parse;',
+    'import { parse } from "devalue";\nexport const x = function (a) { return 1; }, read = parse;',
+    'import { parse } from "devalue";\nexport const x = new Map<string, b>(), read = parse;',
+    'import { parse } from "devalue";\nexport const x = {} as Record<a, b[]>, read = parse;',
+    'import { parse } from "devalue";\nexport const x = function <T, U>(a: T) {}, read = parse;',
+    // Other ways to write a name or a member
+    'import { parse } from "devalue";\nexport const read = parse!;',
+    'import devalue from "devalue";\nexport const read = devalue.a!.parse;',
+    'import devalue from "devalue";\nexport const read = devalue["parse"];',
+    'export const all = await import("devalue");',
+    'export const all = import("devalue");',
+    'const { parse } = await import("devalue");\nexport { parse };',
+    'export import all = require("devalue");',
+    'import * as all from "devalue";\nexport import parse = all.parse;',
+    // A member of a function or a class
+    'import { parse } from "devalue";\nexport function f() {}\nf.parse = parse;',
+    'import { parse } from "devalue";\nexport default function f() {}\nf.parse = parse;',
+    'import { parse } from "devalue";\nexport async function* f() {}\nf.parse = parse;',
+    'import { parse } from "devalue";\nexport abstract class A {}\nA.parse = parse;',
+    `import { parse } from "devalue";\nexport { ${"a, ".repeat(600)}parse };`,
+    // A value that comes after the declaration
+    'import { parse } from "devalue";\nlet read;\nread = parse;\nexport { read };',
+    'import { parse } from "devalue";\nexport let read;\nread = parse;',
+    'import { parse } from "devalue";\nexport { read };\nlet read;\nif (a) read = parse;',
+    'import { parse } from "devalue";\nlet read;\nread ??= parse;\nexport default read;',
+    'import { parse } from "devalue";\nlet a, b;\na = b = parse;\nexport { a };',
+    'import all from "devalue";\nlet read;\n({ parse: read } = all);\nexport { read };',
+    'import { parse } from "devalue";\nconst api = {};\napi.read = parse;\nexport default api;',
+    'import { parse } from "devalue";\nconst api = {};\napi["read"] = parse;\nexport { api };',
+    'const { parse } = require("devalue");\nexports["read"] = parse;',
+    'const { parse } = require("devalue");\nmodule.exports = exports = { parse };',
+    // Lists inside a list
+    'import { parse } from "devalue";\nexport const api = { codec: { parse } };',
+    'import { parse } from "devalue";\nexport default { a: [1, { b: [parse] }] };',
+    'import { parse } from "devalue";\nconst codec = { parse };\nexport const api = { v1: { codec } };',
+    'import { Button } from "devalue";\nexport default { name: "A", components: { Button } };',
+    'import { parse } from "devalue";\nexport const x = a < b, read = parse;',
+    'import { parse } from "devalue";\nexport default [parse];',
+    'import { parse } from "devalue";\nexport const x = [1], read = parse;',
+    'import { parse } from "devalue";\nexport const x = (1), read = parse;',
+    'import { parse } from "devalue";\nexport const x = { a: 1 }, read = parse;',
+    'import { parse } from "devalue";\nexport const x = import.meta.env, read = parse;',
+    'import { parse } from "devalue";\nexport const x = a.return, read = parse;',
+    'import { parse } from "devalue";\nexport const x = a?.let, read = parse;',
+    'import { parse } from "devalue";\nexport const x = (a < b), read = parse;',
+    'import { parse } from "devalue";\nexport const x = [a < b], y = c > d, read = parse;',
+    'import { parse } from "devalue";\nexport const x = { a: b < c }, read = parse, y = d > e;',
+    'import { parse } from "devalue";\nexport const x = f<{ a: 1, b: 2 }, (a: 1, b: 2) => 1>(), read = parse;',
+    'import { parse } from "devalue";\nexport const x = new Map<a, Map<b, c>>(), read = parse;',
+    'import { parse } from "devalue";\nexport let x!: Map<a, b>, y: { a: 1, b: 2 }, z: [a, b], read = parse;',
+    'import { parse } from "devalue";\nexport let x: (a: 1, b: 2) => 1, read = parse;',
+    'import { parse } from "devalue";\nexport const x = (a) => (a, 1), read = parse;',
+    'import { parse } from "devalue";\nexport const x = (a) => { return 1, 2; }, read = parse;',
+    'import { parse } from "devalue";\nexport default { x: [(a) => a], parse };',
+    'import { parse } from "devalue";\nexport default { x: { y: (a) => a }, parse };',
+    'import { parse } from "devalue";\nexport default { x: f((a) => a), parse };',
+    'import { parse } from "devalue";\nlet a, read;\n[a, read] = parse;\nexport { read };',
+    'import { parse } from "devalue";\nlet read;\nread ||= parse;\nexport { read };',
+    'import { parse } from "devalue";\nlet read;\nread &&= parse;\nexport { read };',
+    'import { parse } from "devalue";\nconst api = {};\napi?.a.b["c"].d = parse;\nexport { api };',
+    'import { parse } from "devalue";\nexport const read = own && parse;',
+    'import { parse } from "devalue";\nexport const read = parse ?? own;',
+    'import { parse } from "devalue";\nexport const read = parse && own;',
+    // Types
+    'import { parse } from "devalue";\nexport const x = { run(): { a: 1 } { return 1; }, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): a | { b: 1 } => 1, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): a & { b: 1 } => 1, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): A<{ b: 1 }, c> => 1, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): [a, b] => 1, parse };',
+    'import { parse } from "devalue";\nexport const x = { run: (): ((a: 1) => { b: 1 }) => 1, parse };',
+    'import { parse } from "devalue";\nexport abstract class A { run(): b; }\nA.parse = parse;',
+    'import devalue from "devalue";\nexport type Own = { a: devalue.Options };',
+    'import { parse } from "devalue";\nexport const api = { run(a): Map<b, c> { return a; }, parse };',
+    'import { parse } from "devalue";\nexport const api = { run: (a): b => a, parse };',
+    // A choice between values
+    'import { parse } from "devalue";\nexport const read = fast ? own(1) : parse;',
+    'import { parse } from "devalue";\nexport const read = fast ? (own) : parse;',
+    'import { parse } from "devalue";\nexport const read = a ? b ? 1 : f(2) : parse;',
+    'import { parse } from "devalue";\nexport const read = own ?? parse;',
+    'import { parse } from "devalue";\nexport const read = parse || own;',
+    'import { parse } from "devalue";\nexport const read = fast ? parse : own;',
+    'import { parse } from "devalue";\nexport const read = (parse);',
+    'import type { Options } from "devalue";\nexport type Own = Options | null;',
+  ])("hides its use in other files: %s", (source) => {
+    const { gaps } = list("devalue", { "all.js": source });
+    expect(gaps).toEqual([
+      "`all.js` exports a part of `devalue` again, so its use in the files that import that is not known.",
+    ]);
+  });
+
+  test.each([
+    'import { parse } from "devalue";\nexport const read = (text) => parse(text);',
+    'import { parse } from "devalue";\nexport default parse("[1]");',
+    'import devalue from "devalue";\nexport default devalue.parse("[1]");',
+    'import { parse } from "devalue";\nconst x = parse("[1]");\nexport { x };',
+    'import { parse } from "devalue";\nexport { x } from "other";\nparse("[1]");',
+    'const devalue = require("devalue");\nmodule.exports = { x: devalue.parse("[1]") };',
+    'import { parse } from "devalue";\nexport default',
+    'import * as all from "devalue";\nconst helper = 1;\nexport { helper as other };',
+    'import { parse as read } from "devalue";\nconst parse = 1;\nexport { parse, x as read };',
+    'import type { Options } from "devalue";\ntype Own = number;\nexport { type Own };',
+    'import { from } from "devalue";\nexport { x as from };',
+    'import { parse } from "devalue";\nexport const x = parse + 1;',
+    'import { parse } from "devalue";\nexport default { x: parse("[1]"), y: [parse("[2]")] };',
+    'import { parse } from "devalue";\nlet x;\nx = 1;\nexport { x };',
+    'import { parse } from "devalue";\nconst exports = parse;',
+    'import { parse } from "devalue";\napp.settings = parse;',
+    'import { parse } from "devalue";\nexport default { parse: 1, a: { parse: 2 } };',
+    'import type { Options } from "devalue";\nexport const x = (a: Options, b: 1) => 1;',
+    'import type { Options } from "devalue";\nexport const x = (a: 1): Options | null => null;',
+    'import type { Options } from "devalue";\nexport const x = <T>(a: Options): Options | T => a;',
+    'import type { Options } from "devalue";\nexport const x = { run(a: Options): Options | null { return a; } };',
+    'import type { Options } from "devalue";\nexport const x = { run: (a?: Options): { b: Options } => a };',
+    'import { parse } from "devalue";\nexport const x = parse ? 1 : 2;',
+    'import { parse } from "devalue";\nexport const x = { a: 1, parse: 2 };',
+    'import { parse } from "devalue";\nexport const x = [parse("[1]"), f(parse)];',
+    'import { parse } from "devalue";\nexport const x = a ? { parse: 1 } : 2;',
+    'import { parse } from "devalue";\nexport const x = a ?? { parse: 1 };',
+    'import { parse } from "devalue";\nexport const x = parse[a + 1];',
+    'import { parse } from "devalue";\nexport const { x } = a;\nconst { y } = parse;',
+    'import { parse } from "devalue";\nlet x;\nif (x == parse) x = 1;\nexport { x };',
+    'import { parse } from "devalue";\nlet exports = parse;',
+    'import { parse } from "devalue";\nvar exports = parse;',
+    'import { parse } from "devalue";\nlet module = parse;',
+    'import { parse } from "devalue";\nexport const x = a ? 1 : 2, y = { run(b: parse): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport const x = a ?? 1, y = { run(b: parse): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport { x as parse };',
+    'import { parse } from "devalue";\nexport const x = (a?: 1): parse | null => null;',
+    'import { parse } from "devalue";\nexport const x = { [parse]: 1 };',
+    'import { parse } from "devalue";\nexport const x = (a) => (a ? 1 : parse);',
+    'import { parse } from "devalue";\nexport const x = (a) => a ? 1 : parse;',
+    'import { parse } from "devalue";\nexport const x = { run: (a) => a ?? parse };',
+    'import { parse } from "devalue";\nexport const x = 1\nlet y, read = parse',
+    'import { parse } from "devalue";\nexport const x = (a) => a\nlet y, read = parse',
+    'import { parse } from "devalue";\nexport const x = { a: b ? 1 : 2, run(c): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport const x = { a: b ?? 2, run(c): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport const x = { run(a?: 1): parse | null { return 1; } };',
+    'import { parse } from "devalue";\nexport const x = parse?.("[1]");',
+    'import { parse } from "devalue";\nexport const x = parse != null;',
+    'import { parse } from "devalue";\nexport const x = await parse("[1]");',
+    'export const load = () => import("devalue");',
+    'import { parse } from "devalue";\nexport function f() { return parse("[1]"); }',
+    'import { parse } from "devalue";\nexport const x = parse === 1;',
+    'import { parse } from "devalue";\nexport default { run() { const a = { parse }; return a.b; } };',
+    'import { parse } from "devalue";\nexport default { run: (x) => [x, parse], y: 1 };',
+    'import { parse } from "devalue";\nexport const x = (a) => a\nconst y = 1, read = parse',
+    'import { parse } from "devalue";\nexport const x = 1\nlet y = 1, read = parse',
+    'import { parse } from "devalue";\nlet x;\nx += parse;\nexport { x };',
+    'import { parse } from "devalue";\nexport default { run: wrap(1, parse) };',
+    'import { parse } from "devalue";\nmodule.exports.parse;',
+    'import { parse } from "devalue";\nexport default {}; const x = [parse];',
+    'import { parse } from "devalue";\nexport default [f(1)]; g({ parse });',
+    'import { parse } from "devalue";\nlet x; x = 1; let y = parse;\nexport { x };',
+    'import { parse } from "devalue";\nconst x: parse = 1;\nexport { x };',
+    'import { parse } from "devalue";\nexport { x };\nconst y = { parse };',
+  ])("is not one that only uses it: %s", (source) => {
+    expect(list("devalue", { "a.js": source }).gaps).toEqual([]);
+  });
+
+  test("each package that one name holds has the gap", () => {
+    for (const members of ["parse, merge", "merge, parse"]) {
+      const source = `import { parse } from "devalue";\nimport { merge } from "other";\nconst api = { ${members} };\nexport { api };`;
+      const root = projectFolder({
+        ...manifest("devalue", "other"),
+        "node_modules/devalue/package.json": "{}",
+        "node_modules/other/package.json": "{}",
+        "a.js": source,
+      });
+      const updates = ["devalue", "other"].map(update);
+      const use = gatherUse({ root, ecosystem: "npm", updates, files: [] });
+      for (const { name } of updates) {
+        expect(filesOf(name, use).gaps).toEqual([expect.stringContaining("exports a part of")]);
+      }
+    }
+  });
+
+  test("a component file does not pass on the components that it uses", () => {
+    const gapsOf = (code: string) =>
+      list("devalue", {
+        "A.vue": `<script>\nimport { Button } from "devalue";\n${code}\n</script>`,
+      }).gaps;
+    expect(gapsOf('export default { name: "A", components: { Button }, data() {} };')).toEqual([]);
+    expect(gapsOf("export default { mixins: [Button], directives: { Button } };")).toEqual([]);
+    // Another file can use these, as in A.parts.Button.
+    expect(gapsOf("export default { parts: { Button } };")).toHaveLength(1);
+    expect(gapsOf("export default { parts: { components: { Button } } };")).toHaveLength(1);
+    expect(gapsOf("export const components = { all: { Button } };")).toHaveLength(1);
+    expect(gapsOf("export const parts = { all: { Button } };")).toHaveLength(1);
+    expect(gapsOf("export default { Button };")).toHaveLength(1);
+    expect(gapsOf("export default { a: [1], Button };")).toHaveLength(1);
+  });
+
+  test("a folder that was not searched is named", () => {
+    const { gaps } = list("devalue", {
+      "a.js": 'import { parse } from "devalue";',
+      "vendor/b.js": "",
+      "packages/a/dist/b.js": "",
+    });
+    // The source that dist was built from is searched.
+    expect(gaps).toEqual(["The folder `vendor` was not searched."]);
+  });
+});
+
+test("a workspace file of Vitest does not replace the configuration of Vite", () => {
+  const files = {
+    "vitest.workspace.js": "export default [];",
+    "vite.config.js": "export default {};",
+  };
+  expect(list("vitest", files).files).toEqual([
+    "package.json",
+    "vite.config.js",
+    "vitest.workspace.js",
+  ]);
 });
 
 test("an action has the workflow files that use it", () => {
@@ -125,13 +428,23 @@ describe("a package that works on files which do not name it", () => {
     ["eslint", { ".eslintrc.json": "{}", "a.js": "" }],
     ["vite", { "vite.config.ts": 'import { defineConfig } from "vite";', "a.js": "" }],
     ["vite", { "vite.config.ts": 'import "./x.js";', "x.js": 'import { a } from "vite";' }],
-  ])("has a gap when only its configuration names it: %s with %j", (name, files) => {
+    // Another file imports it too, but the test files or pages that it works on do not.
+    ["vitest", { "vitest.config.ts": "", "a.test.ts": 'import { test } from "vitest";' }],
+    ["vite", { "vite.config.ts": "", "scripts/build.js": 'import { build } from "vite";' }],
+  ])("has a gap when it has a configuration file: %s with %j", (name, files) => {
     expect(list(name, files).isHidden).toBe(true);
   });
 
-  test("has no such gap when another file imports it", () => {
-    const files = { "vitest.config.ts": "", "a.test.ts": 'import { test } from "vitest";' };
-    expect(list("vitest", files)).toMatchObject({ isHidden: false, gaps: [] });
+  test("has a gap when a package script runs it", () => {
+    const manifests = (scripts: object) => ({
+      "package.json": JSON.stringify({ dependencies: { vitest: "1" }, scripts }),
+      "a.test.js": 'import { test } from "vitest";',
+    });
+    expect(list("vitest", manifests({ test: "vitest run --globals" })).isHidden).toBe(true);
+    expect(list("vitest", manifests({ test: "node --test" }))).toMatchObject({
+      isHidden: false,
+      gaps: [],
+    });
   });
 
   test.each([
@@ -264,6 +577,49 @@ describe("the local files of a configuration file", () => {
     expect(files).toContain("more.json");
   });
 
+  describe("that a configuration only names", () => {
+    const app = {
+      "vite.config.ts": 'export default { build: { lib: { entry: "src/index.ts" } } };',
+      "src/more.ts": "",
+    };
+    const gap = "`src/index.ts` loads a file that was not followed.";
+
+    test("are on the list, but the files that they import are not", () => {
+      const code = 'import "./more.ts"; import { a } from "./more.ts";';
+      const { files, gaps } = list("vite", { ...app, "src/index.ts": code });
+      expect(files).toEqual(["package.json", "src/index.ts", "vite.config.ts"]);
+      expect(gaps).toEqual([gap]);
+    });
+
+    test.each([
+      ["import(name);", [gap]],
+      ['import "./gone.ts";', [gap]],
+      ['import { a } from "vite"; import "node:fs"; const path = "./more.ts";', []],
+      ['import "../vite.config.ts";', []],
+    ])("leave a gap only for what is not on the list: %s", (code, expected) => {
+      expect(list("vite", { ...app, "src/index.ts": code }).gaps).toEqual(expected);
+    });
+
+    test("are followed when a configuration also imports them", () => {
+      const { files, gaps } = list("vite", {
+        ...app,
+        "vite.config.ts": `import "./plugin.ts"; ${app["vite.config.ts"]}`,
+        "plugin.ts": 'import "./src/index.ts";',
+        "src/index.ts": 'import "./more.ts";',
+      });
+      expect(files).toContain("src/more.ts");
+      expect(gaps).toEqual([]);
+    });
+
+    test("leave a gap when code names a YAML configuration that names another file", () => {
+      const files = { "eslint.config.js": 'x = "./a.yml";', "a.yml": "x: ./b.js", "b.js": "" };
+      const { files: found, gaps } = list("eslint", files);
+      expect(found).toEqual(["a.yml", "eslint.config.js", "package.json"]);
+      expect(gaps).toEqual(["`a.yml` loads a file that was not followed."]);
+      expect(list("eslint", { ...files, "a.yml": "x: ./gone" }).gaps).toEqual([]);
+    });
+  });
+
   test("leave no gap for a path into a declared package", () => {
     const files = { "jest.config.js": 'x = "jest/presets/a.js";' };
     expect(list("jest", files).gaps).toEqual([]);
@@ -386,15 +742,12 @@ describe("the local files of a configuration file", () => {
   });
 
   test.each([
-    ["import(name)", "`eslint.config.js` loads a file that could not be followed."],
-    ["import(`./rules/${name}.js`)", "`eslint.config.js` loads a file that could not be followed."],
-    ['require("./rules/" + name)', "`eslint.config.js` loads a file that could not be followed."],
-    ['import "./gone.js"', "`eslint.config.js` loads `./gone.js`, which could not be followed."],
-    [
-      'import "../outside.js"',
-      "`eslint.config.js` loads `../outside.js`, which could not be followed.",
-    ],
-    ['import "#rules"', "`eslint.config.js` loads `#rules`, which could not be followed."],
+    ["import(name)", "`eslint.config.js` loads a file that was not followed."],
+    ["import(`./rules/${name}.js`)", "`eslint.config.js` loads a file that was not followed."],
+    ['require("./rules/" + name)', "`eslint.config.js` loads a file that was not followed."],
+    ['import "./gone.js"', "`eslint.config.js` loads `./gone.js`, which was not followed."],
+    ['import "../outside.js"', "`eslint.config.js` loads `../outside.js`, which was not followed."],
+    ['import "#rules"', "`eslint.config.js` loads `#rules`, which was not followed."],
   ])("leave a gap for %s", (code, gap) => {
     expect(list("eslint", { "eslint.config.js": code }).gaps).toEqual([gap]);
   });
@@ -409,6 +762,26 @@ describe("the local files of a configuration file", () => {
     });
     expect(found).toHaveLength(101); // with package.json
     expect(gaps).toHaveLength(1);
+  });
+
+  test("are followed when one is first named, and imported later", () => {
+    const { files, gaps } = list("eslint", {
+      "eslint.config.js": 'import "./z.js";\nexport default { plugin: "./x.js" };',
+      "z.js": 'import "./w.js";',
+      "w.js": 'import "./x.js";',
+      "x.js": 'import "./y.js";',
+      "y.js": "export const y = 1;",
+    });
+    expect(files).toEqual(["eslint.config.js", "package.json", "w.js", "x.js", "y.js", "z.js"]);
+    expect(gaps).toEqual([]);
+  });
+
+  test("that are too large to read are a gap", () => {
+    const { gaps } = list("eslint", {
+      "eslint.config.js": 'import "./big.js";',
+      "big.js": `// ${"x".repeat(1024 * 1024)}`,
+    });
+    expect(gaps).toContain("`big.js` loads a file that was not followed.");
   });
 
   test("do not count as configuration files of the package", () => {

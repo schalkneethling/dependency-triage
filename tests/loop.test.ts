@@ -1,6 +1,7 @@
 import { array, assert, integer, nat, property, record } from "fast-check";
 import { describe, expect, test, vi } from "vite-plus/test";
 import { fields } from "../src/core/schema.ts";
+import { defaultConfig } from "../src/config.ts";
 import { createBudget, runLoop } from "../src/loop.ts";
 import type { TakeTurn, Turn } from "../src/providers/text/types.ts";
 import { ProviderError } from "../src/providers/types.ts";
@@ -19,6 +20,9 @@ const calling = (...names: string[]) =>
     stopReason: "tool-calls",
     toolCalls: names.map((name, index) => ({ id: `${name}-${index}`, name, input: { name } })),
   });
+
+/** The limits of a review without a configuration file. */
+const limits = { input: defaultConfig.maxInputTokens, output: defaultConfig.maxOutputTokens };
 
 type Step = Turn | Error | ((request: Parameters<TakeTurn>[0]) => Turn);
 
@@ -40,7 +44,7 @@ async function run(
   };
   const { result = { text: "ok", isError: false }, ...options } = more;
   const runTool = vi.fn((_name: string, _input: unknown) => result);
-  const budget = options.budget ?? createBudget();
+  const budget = options.budget ?? createBudget(limits);
   const outcome = await runLoop({
     provider: { name: "Fake", takeTurn },
     role: "standard",
@@ -49,6 +53,7 @@ async function run(
     answer: fields({}),
     tools: { definitions: [], run: runTool },
     signal: new AbortController().signal,
+    maxTurns: defaultConfig.maxTurns,
     ...options,
     budget,
   });
@@ -137,12 +142,26 @@ describe("without an answer", () => {
     expect(result.requests).toHaveLength(1);
   });
 
+  test.each([
+    ["auth", "all"],
+    ["retryable", "all"],
+    ["model", "model"],
+    ["invalid-item", "none"],
+    ["invalid-answer", "none"],
+  ] as const)("an error of the kind %s ends these other conversations: %s", async (kind, ends) => {
+    expect(await run([new ProviderError(kind, "x")])).toMatchObject({ answer: null, ends });
+  });
+
   test("the loop ends after 10 turns", async () => {
     const { answer, requests, problem } = (await run([calling("a")])) as any;
     expect(answer).toBeNull();
     expect(requests).toHaveLength(10);
     expect(problem).toBe("Fake did not finish within 10 turns");
     expect((await run([calling("a")], { maxTurns: 2 })).requests).toHaveLength(2);
+    expect(await run([calling("a")], { maxTurns: 1 })).toMatchObject({
+      problem: "Fake did not finish within 1 turn",
+      ends: "none",
+    });
   });
 
   test("the problem names the time limit when the signal aborted", async () => {
@@ -158,28 +177,28 @@ describe("without an answer", () => {
 });
 
 describe("the budget", () => {
-  const limit = "the review reached its limit of tokens for text models";
+  const limit = "the review does not have enough tokens left for it";
 
   test("of 400,000 input tokens with 399,000 used allows no further request", async () => {
-    const budget = createBudget();
+    const budget = createBudget(limits);
     expect(budget.take({ input: 399_000, output: 0 })).toBe(true);
     const result = await run([turn()], { budget });
     expect(result.requests).toHaveLength(0);
-    expect(result).toMatchObject({ answer: null, problem: limit });
+    expect(result).toMatchObject({ answer: null, problem: limit, ends: "none" });
     expect(budget.used).toEqual({ input: 399_000, output: 0 });
   });
 
   test("of 30,000 output tokens has room for the longest answer, or nothing is sent", async () => {
-    const budget = createBudget();
+    const budget = createBudget(limits);
     budget.take({ input: 0, output: 24_001 });
     expect((await run([turn()], { budget })).requests).toHaveLength(0);
-    const fits = createBudget();
+    const fits = createBudget(limits);
     fits.take({ input: 0, output: 24_000 });
     expect((await run([turn()], { budget: fits })).requests).toHaveLength(1);
   });
 
   test("is shared by all loops of a run", async () => {
-    const budget = createBudget();
+    const budget = createBudget(limits);
     await run([turn()], { budget });
     await run([calling("a"), turn()], { budget });
     expect(budget.used).toEqual({ input: 300, output: 30 });
@@ -213,12 +232,15 @@ describe("the budget", () => {
     );
     expect(requests).toHaveLength(1);
     expect(allowed).toEqual([true, false]);
-    expect(result).toMatchObject({ problem: `${limit}, after a request that failed` });
+    expect(result).toMatchObject({
+      problem: `${limit}, after a request that failed`,
+      ends: "none",
+    });
     expect(budget.used.input).toBeGreaterThan(4_000);
   });
 
   test("is free again after a sign-in that failed, so the next reason is not the budget", async () => {
-    const budget = createBudget();
+    const budget = createBudget(limits);
     const refused = new ProviderError("auth", "x", { reason: "the rule refused", isFree: true });
     for (let packages = 0; packages < 6; packages++) {
       expect(await run([refused], { budget })).toMatchObject({ problem: "the rule refused" });
@@ -239,7 +261,7 @@ describe("the budget", () => {
 
   test("takes for a request at least what its text can cost", async () => {
     const taken: number[] = [];
-    const budget = createBudget();
+    const budget = createBudget(limits);
     const definitions = [{ name: "t".repeat(1_000), description: "", parameters: fields({}) }];
     const options = { system: "s".repeat(2_000), question: "q".repeat(3_000), budget };
     const tools = { definitions, run: () => ({ text: "r".repeat(500), isError: false }) };
