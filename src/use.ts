@@ -73,6 +73,7 @@ export function gatherUse({
       ...none,
       workarounds,
       actions: actions.filter(({ files }) => files.length > 0),
+      unreadFiles: map.skippedFiles.map(({ file }) => file).filter((file) => /\.ya?ml$/.test(file)),
       limits: limitsOf(map, []),
       notes: actions
         .filter(({ files }) => files.length === 0)

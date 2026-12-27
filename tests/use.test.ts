@@ -129,6 +129,7 @@ test("the workflows and actions that use an action", () => {
         ],
       },
     ],
+    unreadFiles: [],
     workarounds: [],
     notes: [
       "Where the project uses `actions/cache` is not known, because no workflow file that uses it was found in the checkout.",

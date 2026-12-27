@@ -373,6 +373,7 @@ describe("an answer of Claude", () => {
       "a tool call without an ID",
       { stop_reason: "tool_use", content: [{ ...call, id: undefined }] },
     ],
+    ["a reason that is an object", { stop_reason: { toString: null } }],
     ["a tool call without a name", { stop_reason: "tool_use", content: [{ ...call, name: 1 }] }],
     ["the reason tool_use without a call", { stop_reason: "tool_use" }],
   ])("with %s is not valid, but has a cost", async (_case, more) => {

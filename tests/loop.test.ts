@@ -226,6 +226,12 @@ describe("the budget", () => {
     expect(budget.used).toEqual({ input: 0, output: 0 });
   });
 
+  test("takes the real cost of a failed answer that has only output", async () => {
+    const tokens = { input: 0, output: 7 };
+    const { budget } = await run([new ProviderError("invalid-answer", "x", { tokens })]);
+    expect(budget.used).toEqual(tokens);
+  });
+
   test("stays reduced after an error whose cost nobody knows", async () => {
     const { budget } = await run([new ProviderError("retryable", "529")]);
     expect(budget.used.output).toBe(6_000);

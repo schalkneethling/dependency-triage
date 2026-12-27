@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { array, assert, constantFrom, property } from "fast-check";
@@ -315,7 +316,7 @@ describe("the module of the tools", () => {
     }
     return found;
   }
-  const found = modules(new URL("../src/tools.ts", import.meta.url).pathname);
+  const found = modules(fileURLToPath(new URL("../src/tools.ts", import.meta.url)));
 
   // Stryker adds code of its own to the files that it changes.
   const isInstrumented = [...found.values()].some((code) => code.includes("stryNS_"));
@@ -364,6 +365,46 @@ test("a text counts as searched only when every file with code was searched", ()
   search(["b.js"]);
   expect(tools.hasSearched("x")).toBe(true);
   expect(tools.findUnreadable()).toEqual([]);
+});
+
+test("a manifest that holds the text must be searched too", () => {
+  const files = { "a.js": "", "package.json": '{ "scripts": { "a": "tool --Old" } }' };
+  const tools = createTools({
+    root: projectFolder(files),
+    files: Object.keys(files),
+    releases: [],
+  });
+  const search = (paths: string[]) =>
+    tools.run("search_code", { text: "--old", paths, ignore_case: true });
+  search(["a.js"]);
+  expect(tools.hasSearched("--old")).toBe(false);
+  search([]);
+  expect(tools.hasSearched("--old")).toBe(true);
+});
+
+test.each([
+  [40, true],
+  [41, false],
+])("a file with %i matches counts as searched: %s", (count, expected) => {
+  const files = { "a.js": "x\n".repeat(count) };
+  const tools = createTools({
+    root: projectFolder(files),
+    files: Object.keys(files),
+    releases: [],
+  });
+  tools.run("search_code", { text: "x", paths: [], ignore_case: false });
+  expect(tools.hasSearched("x")).toBe(expected);
+});
+
+test("a match after letters that are longer in lowercase is shown", () => {
+  const files = { "a.js": `${"İ".repeat(400)}Parse(${"y".repeat(400)}` };
+  const tools = createTools({
+    root: projectFolder(files),
+    files: Object.keys(files),
+    releases: [],
+  });
+  const { text } = tools.run("search_code", { text: "parse(", paths: [], ignore_case: true });
+  expect(text).toContain("Parse(");
 });
 
 test("a file with a private key is not searched, and the tools name it", () => {

@@ -92,6 +92,15 @@ export function createTools({
     return lines;
   }
 
+  function isReadable(path: string): boolean {
+    try {
+      linesOf(path);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function show(path: string, number: number, text: string): string {
     shown.set(path, (shown.get(path) ?? new Set()).add(number));
     return `${number}: ${text}`;
@@ -139,7 +148,7 @@ export function createTools({
           unread.push(`not searched: ${messageOf(error)}`);
           continue;
         }
-        searched.set(text, (searched.get(text) ?? new Set()).add(path));
+        let isWhole = true;
         for (const [index, line] of lines.entries()) {
           const at = fold(line).indexOf(wanted);
           if (at === -1) {
@@ -147,9 +156,14 @@ export function createTools({
           }
           if (matches.length === MAX_MATCHES) {
             isCut = true;
+            isWhole = false;
             break;
           }
-          matches.push(`${path}:${show(path, index + 1, cut(line, at))}`);
+          const start = ignoreCase ? unfoldedIndex(line, at) : at;
+          matches.push(`${path}:${show(path, index + 1, cut(line, start))}`);
+        }
+        if (isWhole) {
+          searched.set(text, (searched.get(text) ?? new Set()).add(path));
         }
       }
       return [
@@ -182,22 +196,24 @@ export function createTools({
     /** Whether a tool showed this line to the model. */
     hasShown: (path: string, line: number) => shown.get(path)?.has(line) ?? false,
     /**
-     * Whether the model searched every file of the list for this text, in one call or in more. The
-     * manifest does not count, because it holds no code.
+     * Whether the model searched every file of the list for this text, in one call or in more. A
+     * model that looks for code often leaves out the manifest, so a manifest without the text counts
+     * as searched.
      */
-    hasSearched: (text: string) =>
-      searched.has(text) &&
-      files.every((file) => basename(file) === "package.json" || searched.get(text)!.has(file)),
+    hasSearched(text: string): boolean {
+      const isWithout = (file: string) =>
+        isReadable(file) &&
+        !linesOf(file).some((line) => line.toLowerCase().includes(text.toLowerCase()));
+      return (
+        searched.has(text) &&
+        files.every(
+          (file) =>
+            searched.get(text)!.has(file) || (basename(file) === "package.json" && isWithout(file)),
+        )
+      );
+    },
     /** The files of the list that the tools refuse to read, such as one with a private key. */
-    findUnreadable: () =>
-      files.filter((path) => {
-        try {
-          linesOf(path);
-          return false;
-        } catch {
-          return true;
-        }
-      }),
+    findUnreadable: () => files.filter((path) => !isReadable(path)),
     /** Runs a tool. It never throws, because the model needs a result for each call. */
     run(name: string, input: unknown): { text: string; isError: boolean } {
       const definition = toolDefinitions.find((tool) => tool.name === name);
@@ -255,6 +271,20 @@ function readLines(root: string, path: string): string[] {
     throw new Refusal(`${name} holds a private key`);
   }
   return text.split(/\r?\n/);
+}
+
+/** Finds the index in a line for one in its lowercase form, which is longer for a letter such as İ. */
+function unfoldedIndex(line: string, index: number): number {
+  let folded = 0;
+  let unfolded = 0;
+  for (const character of line) {
+    if (folded >= index) {
+      break;
+    }
+    folded += character.toLowerCase().length;
+    unfolded += character.length;
+  }
+  return unfolded;
 }
 
 /** Shortens a long line to the part around an index. */

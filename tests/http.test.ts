@@ -400,6 +400,17 @@ describe("the options of a client", () => {
   });
 
   test.each([
+    [409, { "x-should-retry": "true" }, 5],
+    [409, {}, 1],
+    [500, { "x-should-retry": "false" }, 1],
+    [403, { "x-should-retry": "true" }, 1],
+  ])("a question that gets %i with %j is sent %i times", async (code, headers, times) => {
+    const { fetch } = answers(status(code, headers));
+    await settle(client(fetch).ask(`${API}/x`, {}, {}, () => "", signal));
+    expect(fetch).toHaveBeenCalledTimes(times);
+  });
+
+  test.each([
     "https://api.openai.com/v1/messages",
     "https://attacker.example/",
     "http://api.anthropic.com/v1/messages",

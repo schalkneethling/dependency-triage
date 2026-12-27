@@ -2068,7 +2068,7 @@ function isAssignedToRequire(tokens, index) {
 	let start = index;
 	while (isCode(tokens[start - 1], ".", "?.")) start -= 2;
 	if (!isCode(tokens[start - 1], "=")) return false;
-	const declaration = tokens.slice(0, start).findLastIndex((token) => isCode(token, "const", "let", "var"));
+	const declaration = tokens.slice(0, start).findLastIndex((token) => isCode(token, "const", "let", "var", ","));
 	return isCode(tokens[start - 2], "require") || isCode(tokens[declaration + 1], "require");
 }
 /**
@@ -2482,7 +2482,7 @@ const MAX_CONFIG_IMPORTS = 100;
 * plugin often imports nothing from the package that runs it. What cannot be followed is listed,
 * with an empty path when the source does not name it.
 */
-function followConfigFiles(root, configFiles, files, internalNames) {
+function followConfigFiles(root, configFiles, files, internalNames, packageNames) {
 	const followed = new Set(configFiles);
 	const data = /* @__PURE__ */ new Set();
 	const unfollowed = /* @__PURE__ */ new Map();
@@ -2504,7 +2504,9 @@ function followConfigFiles(root, configFiles, files, internalNames) {
 				skip(file, path);
 				return;
 			}
-			if (extname(target) === ".json" && CODE_EXTENSIONS.has(extname(file)) && !followed.has(target)) data.add(target);
+			const isData = extname(target) === ".json" && CODE_EXTENSIONS.has(extname(file));
+			if (isData && !followed.has(target)) data.add(target);
+			if (!isData && data.delete(target)) followed.delete(target);
 			followed.add(target);
 		};
 		for (const path of imports) {
@@ -2515,8 +2517,9 @@ function followConfigFiles(root, configFiles, files, internalNames) {
 		for (const path of paths) {
 			const target = resolveLocal(file, path, files) ?? resolveLocal("", path, files);
 			const isOutput = path.split("/").some((part) => part === "node_modules" || SKIPPED_DIRECTORIES.has(part));
+			const isLocal = isLocalPath(path) || path.includes("/") && !packageNames.has(toPackageName(path) ?? "");
 			if (target) follow(target, path);
-			else if (isLocalPath(path) && CODE_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
+			else if (isLocal && FOLLOWED_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
 		}
 	}
 	return {
@@ -2569,17 +2572,20 @@ function buildMap({ root, packages } = {}) {
 			if (!name || !relevant.has(name)) continue;
 			const entry = usage.get(name) ?? {
 				files: /* @__PURE__ */ new Map(),
+				unnamedFiles: /* @__PURE__ */ new Set(),
 				subpaths: /* @__PURE__ */ new Set()
 			};
 			usage.set(name, entry);
 			const fileSymbols = entry.files.get(file) ?? /* @__PURE__ */ new Set();
 			entry.files.set(file, fileSymbols);
 			for (const symbol of symbols) fileSymbols.add(symbol);
+			if (symbols.length === 0) entry.unnamedFiles.add(file);
 			if (specifier !== name) entry.subpaths.add(specifier);
 		}
 	}
 	const names = [...relevant].sort();
 	const listed = new Set(files);
+	const packageNames = new Set(declared.keys());
 	const result = names.map((name) => {
 		const entry = usage.get(name);
 		const fileEntries = entry ? [...entry.files.entries()].map(([file, symbols]) => ({
@@ -2607,10 +2613,10 @@ function buildMap({ root, packages } = {}) {
 			files: fileEntries.map(({ file }) => file).sort(),
 			symbols: Object.fromEntries(symbolCounts),
 			opaqueFiles: fileEntries.filter(({ symbols }) => symbols.some((symbol) => OPAQUE_SYMBOLS.has(symbol))).map(({ file }) => file).sort(),
-			unnamedFiles: fileEntries.filter(({ symbols }) => symbols.length === 0).map(({ file }) => file).sort(),
+			unnamedFiles: entry ? [...entry.unnamedFiles].sort() : [],
 			subpaths: entry ? [...entry.subpaths].sort() : [],
 			configFiles,
-			...followConfigFiles(absoluteRoot, configFiles, listed, internalNames),
+			...followConfigFiles(absoluteRoot, configFiles, listed, internalNames, packageNames),
 			scripts,
 			bins,
 			fingerprint: computeFingerprint(fileEntries),
@@ -3148,6 +3154,8 @@ var HttpError = class extends Error {
 	status;
 	retryAfterMs;
 	location;
+	/** Anthropic says with this header whether another try can help. */
+	shouldRetry;
 	/** What `ask` read from the body. It is untrusted. */
 	type;
 	constructor(url, response, type = "") {
@@ -3156,6 +3164,7 @@ var HttpError = class extends Error {
 		this.status = response.status;
 		this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
 		this.location = response.headers.get("location");
+		this.shouldRetry = response.headers.get("x-should-retry");
 		this.type = type;
 	}
 };
@@ -3262,7 +3271,7 @@ function createHttpClient({ allowed, fetch, timeoutMs = TIMEOUT_MS$1, maxRetries
 				if (response.ok) return response.text();
 				const body = await response.text().catch(() => "");
 				const error = new HttpError(url, response, readType(body));
-				throw error.status === 403 || response.headers.get("x-should-retry") === "false" ? markFinal(error) : error;
+				throw error.status === 403 ? markFinal(error) : error;
 			};
 			const attempt = async () => {
 				const request = {
@@ -3352,7 +3361,8 @@ const isRateLimit = (error) => error instanceof HttpError && (error.status === 4
 function retryDelay(error, retries) {
 	if (error instanceof RefusedError || error instanceof Error && finalErrors.has(error)) return null;
 	if (error instanceof HttpError) {
-		if (!isRateLimit(error) && error.status < 500) return null;
+		if (error.shouldRetry === "false") return null;
+		if (error.shouldRetry !== "true" && !isRateLimit(error) && error.status < 500) return null;
 		if (error.retryAfterMs !== null) return error.retryAfterMs <= MAX_RETRY_AFTER_MS ? error.retryAfterMs : null;
 	}
 	return Math.random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** retries);
@@ -3540,6 +3550,7 @@ function gatherUse({ root, ecosystem, updates, files }) {
 		...none,
 		workarounds,
 		actions: actions.filter(({ files }) => files.length > 0),
+		unreadFiles: map.skippedFiles.map(({ file }) => file).filter((file) => /\.ya?ml$/.test(file)),
 		limits: limitsOf(map, []),
 		notes: actions.filter(({ files }) => files.length === 0).map(({ name }) => unknown(name, "no workflow file that uses it was found in the checkout"))
 	};
@@ -4363,7 +4374,7 @@ function readTurn(answer) {
 		output: usage.output_tokens
 	};
 	if (!Array.isArray(content)) throw new ProviderError("invalid-answer", "it has no content", { tokens });
-	const stopReason = Object.hasOwn(stopReasons, stop) ? stopReasons[stop] : void 0;
+	const stopReason = typeof stop === "string" && Object.hasOwn(stopReasons, stop) ? stopReasons[stop] : void 0;
 	if (!stopReason) throw new ProviderError("invalid-answer", `stop reason: ${typeof stop === "string" ? stop.slice(0, 50) : "none"}`, { tokens });
 	const toolCalls = content.filter((block) => block?.type === "tool_use").map(({ id, name, input }) => ({
 		id,

@@ -137,6 +137,7 @@ describe("a package that works on files which do not name it", () => {
   test.each([
     ["a.js", 'import "x";'],
     ["a.css", '@import "x";'],
+    ["a.js", 'import "x/register"; import { helper } from "x";'],
   ])("has a gap when %s loads it with %s", (file, code) => {
     const files = { [file]: code, "b.js": 'import { b } from "x";' };
     expect(list("x", files).gaps).toEqual([
@@ -251,12 +252,42 @@ describe("the local files of a configuration file", () => {
     expect(list("jest", files).files).toContain("test/a.js");
   });
 
-  test.each(['"<rootDir>/gone.js"', 'path.join(__dirname, "test", "gone.js")'])(
-    "leave a gap when no file has the path %s",
-    (code) => {
-      expect(list("jest", { "jest.config.js": `x = ${code};` }).gaps).toHaveLength(1);
-    },
-  );
+  test("are followed from a JSON file that is data for one file and a configuration for another", () => {
+    const { files } = list("eslint", {
+      ".eslintrc.js": 'module.exports = require("./base.json");',
+      ".eslintrc.json": '{ "extends": "./base.json" }',
+      "base.json": '{ "extends": "./more.json" }',
+      "more.json": "{}",
+    });
+    expect(files).toContain("more.json");
+  });
+
+  test("leave no gap for a path into a declared package", () => {
+    const files = { "jest.config.js": 'x = "jest/presets/a.js";' };
+    expect(list("jest", files).gaps).toEqual([]);
+  });
+
+  test("are not all known when a workflow could not be read", () => {
+    const root = projectFolder({
+      ".github/workflows/a.yml": "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n",
+      ".github/workflows/b.yml": `# ${"x".repeat(1024 * 1024)}`,
+      "big.js": `// ${"x".repeat(1024 * 1024)}`,
+    });
+    const updates = [update("actions/checkout")];
+    const use = gatherUse({ root, ecosystem: "github-actions", updates, files: [] });
+    expect(filesOf("actions/checkout", use).gaps).toEqual([
+      "`.github/workflows/b.yml` could not be searched.",
+    ]);
+  });
+
+  test.each([
+    '"<rootDir>/gone.js"',
+    '"./gone.json"',
+    '"test/gone.ts"',
+    'path.join(__dirname, "test", "gone.js")',
+  ])("leave a gap when no file has the path %s", (code) => {
+    expect(list("jest", { "jest.config.js": `x = ${code};` }).gaps).toHaveLength(1);
+  });
 
   test("are found in a folder above the configuration file", () => {
     const { files } = list("stylelint", {
@@ -379,6 +410,7 @@ describe("hasComputedImport", () => {
     "import.meta.resolve(name)",
     "const load = createRequire(import.meta.url);",
     "createRequire(import.meta.url)(name);",
+    "const require = createRequire(a), load = createRequire(a); load(name);",
     "const require = 1; load(createRequire(import.meta.url));",
     "const load = createRequire(import.meta.url); const require = 1;",
     "import()",

@@ -16,6 +16,8 @@ export class HttpError extends Error {
   readonly status: number;
   readonly retryAfterMs: number | null;
   readonly location: string | null;
+  /** Anthropic says with this header whether another try can help. */
+  readonly shouldRetry: string | null;
   /** What `ask` read from the body. It is untrusted. */
   readonly type: string;
 
@@ -25,6 +27,7 @@ export class HttpError extends Error {
     this.status = response.status;
     this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
     this.location = response.headers.get("location");
+    this.shouldRetry = response.headers.get("x-should-retry");
     this.type = type;
   }
 }
@@ -180,11 +183,8 @@ export function createHttpClient({
         // The status says enough when the body cannot be read.
         const body = await response.text().catch(() => "");
         const error = new HttpError(url, response, readType(body));
-        // Only GitHub uses 403 for a rate limit. Here it says that the key does not work. Anthropic
-        // says with a header that another try is pointless:
-        // https://platform.claude.com/docs/en/api/errors#retries
-        const isFinal = error.status === 403 || response.headers.get("x-should-retry") === "false";
-        throw isFinal ? markFinal(error) : error;
+        // Only GitHub uses 403 for a rate limit. Here it says that the key does not work.
+        throw error.status === 403 ? markFinal(error) : error;
       };
       const attempt = async () => {
         const own = typeof headers === "function" ? await headers() : headers;
@@ -301,7 +301,11 @@ function retryDelay(error: unknown, retries: number): number | null {
     return null;
   }
   if (error instanceof HttpError) {
-    if (!isRateLimit(error) && error.status < 500) {
+    // The header goes before the status: https://platform.claude.com/docs/en/api/errors
+    if (error.shouldRetry === "false") {
+      return null;
+    }
+    if (error.shouldRetry !== "true" && !isRateLimit(error) && error.status < 500) {
       return null;
     }
     if (error.retryAfterMs !== null) {

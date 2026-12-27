@@ -875,7 +875,7 @@ function isAssignedToRequire(tokens: Token[], index: number) {
   if (!isCode(tokens[start - 1], "=")) return false;
   const declaration = tokens
     .slice(0, start)
-    .findLastIndex((token) => isCode(token, "const", "let", "var"));
+    .findLastIndex((token) => isCode(token, "const", "let", "var", ","));
   return isCode(tokens[start - 2], "require") || isCode(tokens[declaration + 1], "require");
 }
 
@@ -1381,6 +1381,7 @@ function followConfigFiles(
   configFiles: string[],
   files: Set<string>,
   internalNames: Set<unknown>,
+  packageNames: Set<string>,
 ) {
   const followed = new Set(configFiles);
   const data = new Set<string>();
@@ -1404,6 +1405,8 @@ function followConfigFiles(
       // JSON that code loads, such as package.json, is not a configuration that loads more.
       const isData = extname(target) === ".json" && CODE_EXTENSIONS.has(extname(file));
       if (isData && !followed.has(target)) data.add(target);
+      // What was data for one file can be a configuration for another. Added again, it is visited.
+      if (!isData && data.delete(target)) followed.delete(target);
       followed.add(target);
     };
     for (const path of imports) {
@@ -1414,14 +1417,15 @@ function followConfigFiles(
     for (const path of paths) {
       // Many tools start at the root of the project, not at the folder of the file.
       const target = resolveLocal(file, path, files) ?? resolveLocal("", path, files);
-      // Without a file, the path of a script is a gap. Another one is probably an output folder.
+      // Without a file, the path of a script or a configuration is a gap. Another one is probably
+      // an output folder. Without "./", the path can also lead into a package.
       const isOutput = path
         .split("/")
         .some((part) => part === "node_modules" || SKIPPED_DIRECTORIES.has(part));
+      const isLocal =
+        isLocalPath(path) || (path.includes("/") && !packageNames.has(toPackageName(path) ?? ""));
       if (target) follow(target, path);
-      else if (isLocalPath(path) && CODE_EXTENSIONS.has(extname(path)) && !isOutput) {
-        skip(file, path);
-      }
+      else if (isLocal && FOLLOWED_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
     }
   }
   return {
@@ -1458,7 +1462,10 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
   const requested = packages && packages.length > 0 ? new Set(packages) : null;
   const relevant = requested ?? new Set(declared.keys());
 
-  const usage = new Map<string, { files: Map<string, Set<string>>; subpaths: Set<string> }>();
+  const usage = new Map<
+    string,
+    { files: Map<string, Set<string>>; unnamedFiles: Set<string>; subpaths: Set<string> }
+  >();
   const allMarkers: (ReturnType<typeof parseMarkers>[number] & { file: string })[] = [];
 
   for (const file of files) {
@@ -1488,17 +1495,23 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       const name = toPackageName(specifier);
       if (!name || !relevant.has(name)) continue;
 
-      const entry = usage.get(name) ?? { files: new Map(), subpaths: new Set() };
+      const entry = usage.get(name) ?? {
+        files: new Map(),
+        unnamedFiles: new Set(),
+        subpaths: new Set(),
+      };
       usage.set(name, entry);
       const fileSymbols = entry.files.get(file) ?? new Set();
       entry.files.set(file, fileSymbols);
       for (const symbol of symbols) fileSymbols.add(symbol);
+      if (symbols.length === 0) entry.unnamedFiles.add(file);
       if (specifier !== name) entry.subpaths.add(specifier);
     }
   }
 
   const names = [...relevant].sort();
   const listed = new Set(files);
+  const packageNames = new Set(declared.keys());
   const result = names.map((name) => {
     const entry = usage.get(name);
     const fileEntries = entry
@@ -1549,13 +1562,10 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
         .map(({ file }) => file)
         .sort(),
       // Such as import "x" and @import "x", after which any file can use what the package adds.
-      unnamedFiles: fileEntries
-        .filter(({ symbols }) => symbols.length === 0)
-        .map(({ file }) => file)
-        .sort(),
+      unnamedFiles: entry ? [...entry.unnamedFiles].sort() : [],
       subpaths: entry ? [...entry.subpaths].sort() : [],
       configFiles,
-      ...followConfigFiles(absoluteRoot, configFiles, listed, internalNames),
+      ...followConfigFiles(absoluteRoot, configFiles, listed, internalNames, packageNames),
       scripts,
       bins,
       fingerprint: computeFingerprint(fileEntries),

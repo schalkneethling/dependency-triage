@@ -144,7 +144,8 @@ function readTurn(answer: any): Turn {
   if (!Array.isArray(content)) {
     throw new ProviderError("invalid-answer", "it has no content", { tokens });
   }
-  const stopReason = Object.hasOwn(stopReasons, stop) ? stopReasons[stop] : undefined;
+  const isKnown = typeof stop === "string" && Object.hasOwn(stopReasons, stop);
+  const stopReason = isKnown ? stopReasons[stop] : undefined;
   if (!stopReason) {
     const known = typeof stop === "string" ? stop.slice(0, 50) : "none";
     throw new ProviderError("invalid-answer", `stop reason: ${known}`, { tokens });

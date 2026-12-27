@@ -108,7 +108,7 @@ export async function runLoop({
       if (!(error instanceof ProviderError)) {
         throw error;
       }
-      if (error.isFree || error.tokens.input > 0) {
+      if (error.isFree || error.tokens.input + error.tokens.output > 0) {
         budget.settle(most, error.tokens);
         count(error.tokens);
       }

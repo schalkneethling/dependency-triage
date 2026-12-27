@@ -215,7 +215,7 @@ Claude never gets a shell, the network, or the environment of the job. It can ca
 | `search_code`        | The same files, for a fixed text                 | 40 matches in each call |
 | `read_release_notes` | Release notes that the Action fetched before     | 20,000 characters       |
 
-The files that have to do with a package are those that import it, configure it, declare it, or have a [workaround marker](#workaround-markers) for it, and the local files that its configuration files load. Files whose name says that they often hold a secret, such as `.npmrc` and `secrets.json`, are left out, and so is a file that holds a private key. The Action cannot find every secret, so do not commit one.
+The files that have to do with a package are those that import it, configure it, declare it, or have a [workaround marker](#workaround-markers) for it, and the local files that its configuration files load or name. Files whose name says that they often hold a secret, such as `.npmrc` and `secrets.json`, are left out, and so is a file that holds a private key. The Action cannot find every secret, so do not commit one.
 
 One review uses at most 400,000 input tokens and 30,000 output tokens, and the conversation about one package has at most 10 turns. A request that fails is sent again up to 3 times. The Action does not send a request when the most that it can cost does not fit into the rest. We found no statement from Anthropic on whether a failed request costs something, so each new try counts in full.
 
