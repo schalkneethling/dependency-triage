@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -580,6 +581,7 @@ describe("formatText", () => {
     reexportFiles: [],
     scripts: [],
     bins: null,
+    commandNames: [],
     fingerprint: "none",
     markers: [],
     ...overrides,
@@ -1606,14 +1608,14 @@ skipped folders (usage in them is unknown): build
   subpaths: @s/a-lib/other, @s/a-lib/sub
   config files: .a-librc.json, a-lib.config.js
   package.json scripts: start, build
-  bin names: unavailable (node_modules/@s/a-lib/package.json could not be read), so scripts were searched for "a-lib" only
+  bin names: unavailable (node_modules/@s/a-lib/package.json could not be read, and the lockfile and the known commands do not settle them), so scripts were searched for "a-lib" only
   workaround markers:
     src/a.js:1  WORKAROUND(@s/a-lib): y | upstream: z
 
 b  [devDependencies ^3.0.0 in c/package.json; dependencies ^2.0.0]  fingerprint=${second}
   imported in: 0 files
   package.json scripts: start, test
-  bin names: unavailable (node_modules/b/package.json could not be read), so scripts were searched for "b" only
+  bin names: unavailable (node_modules/b/package.json could not be read, and the lockfile and the known commands do not settle them), so scripts were searched for "b" only
   workaround markers:
     src/c.js:1  WORKAROUND(b): x | remove-when: >=1.0.0
 
@@ -1645,18 +1647,214 @@ describe("the source of bin names", () => {
     return { ...map.packages[0], text: formatText(map) };
   };
 
-  it("says that the bin names were unavailable without node_modules", () => {
-    withProject(files, (root) => {
-      const { bins, scripts, text } = vitePlus(root);
-      assert.deepEqual(bins, { source, names: null });
-      assert.deepEqual(scripts, ["pack"]);
+  it("says that the bin names were unavailable when nothing names them", () => {
+    withProject({ "package.json": JSON.stringify({ dependencies: { a: "1" } }) }, (root) => {
+      const map = buildMap({ root });
+      const manifest = "node_modules/a/package.json";
+      assert.deepEqual(map.packages[0].bins, { source: manifest, names: null });
       assert.ok(
-        text.includes(
-          `  bin names: unavailable (${source} could not be read), so scripts were searched for "vite-plus" only`,
+        formatText(map).includes(
+          `  bin names: unavailable (${manifest} could not be read, and the lockfile and the known commands do not settle them), so scripts were searched for "a" only`,
         ),
       );
     });
   });
+
+  describe("without node_modules", () => {
+    const known = "the list of known commands";
+    const npm = (packages: object) =>
+      JSON.stringify({ lockfileVersion: 3, packages: { "": {}, ...packages } });
+    // `semver` always has a command, so the lockfile shows that it does not leave them out.
+    const pnpm = (name: string, version: string, keys: Record<string, boolean>, folder = ".") =>
+      [
+        "lockfileVersion: '9.0'\n\nimporters:\n",
+        `  ${folder}:\n    devDependencies:\n      ${name}:\n        specifier: x`,
+        `        version: ${version}\n\npackages:\n`,
+        ...Object.entries({ "semver@7.0.0": true, ...keys }).map(
+          ([key, hasBin]) => `  ${key}:\n    resolution: {}\n${hasBin ? "    hasBin: true\n" : ""}`,
+        ),
+      ].join("\n");
+    const project = (name: string, range = "1", scripts = { build: "tsc", other: "run-other" }) =>
+      JSON.stringify({ scripts, dependencies: { [name]: range } });
+    type Expected = { source: string | null; scripts: string[] };
+    const check = (name: string, files: Record<string, string>, expected: Expected) =>
+      withProject(files, (root) => {
+        const { bins, scripts } = buildMap({ root, packages: [name] }).packages[0];
+        const source = bins?.names ? bins.source : null;
+        assert.deepEqual({ source, scripts }, expected);
+      });
+
+    for (const [title, name, files, source, scripts, range] of [
+      [
+        "npm's names, before the known list",
+        "typescript",
+        {
+          "package-lock.json": npm({
+            "node_modules/typescript": { version: "7.0.0", bin: { "run-other": "a" } },
+          }),
+        },
+        "package-lock.json",
+        ["other"],
+      ],
+      [
+        "the known list, when pnpm says that there are commands",
+        "typescript",
+        { "pnpm-lock.yaml": pnpm("typescript", "5.9.0", { "typescript@5.9.0": true }) },
+        known,
+        ["build"],
+      ],
+      [
+        "pnpm's word that there are none, before the known list",
+        "tailwindcss",
+        { "pnpm-lock.yaml": pnpm("tailwindcss", "4.0.0", { "tailwindcss@4.0.0": false }) },
+        "pnpm-lock.yaml",
+        [],
+      ],
+      [
+        "the real name of a package from a catalog",
+        "typescript",
+        {
+          "pnpm-lock.yaml": pnpm("typescript", "semver@7.0.0", { "typescript@5.9.0": true }),
+          "package.json": project("typescript", "catalog:", { build: "tsc", other: "semver 1" }),
+        },
+        known,
+        ["other"],
+      ],
+      [
+        "the real name of a package under another name, in npm",
+        "compiler",
+        {
+          "package-lock.json": npm({
+            "node_modules/compiler": { name: "typescript", version: "7.0.0", bin: { tsc: "a" } },
+          }),
+        },
+        "package-lock.json",
+        ["build"],
+        "npm:typescript@7",
+      ],
+      // The names below can be incomplete. A script that runs a likely one is still found.
+      ["no lockfile", "typescript", {}, null, ["build"]],
+      ["no lockfile, and another name", "compiler", {}, null, ["build"], "npm:typescript@1"],
+      [
+        "no lockfile, and another name with a scope",
+        "compiler",
+        {
+          "package.json": project("compiler", "npm:@stryker-mutator/core@1", {
+            build: "",
+            other: "stryker run",
+          }),
+        },
+        null,
+        ["other"],
+      ],
+      ["a lockfile that is not read", "typescript", { "yarn.lock": "" }, null, ["build"]],
+      [
+        "a version that the known list was not made from",
+        "typescript",
+        { "pnpm-lock.yaml": pnpm("typescript", "9999.0.0", { "typescript@9999.0.0": true }) },
+        null,
+        ["build"],
+      ],
+      [
+        "a package that is not in the known list",
+        "a",
+        { "pnpm-lock.yaml": pnpm("a", "1.0.0", { "a@1.0.0": true }) },
+        null,
+        [],
+      ],
+      [
+        "a fork, when the registry's version has no commands",
+        "a",
+        { "pnpm-lock.yaml": pnpm("a", "https://b.c/a.tgz", { "a@1.0.0": false }) },
+        null,
+        [],
+      ],
+      [
+        "two lockfiles, of which one is a leftover",
+        "a",
+        {
+          "pnpm-lock.yaml": pnpm("a", "1.0.0", { "a@1.0.0": false }),
+          "package-lock.json": npm({ "node_modules/a": { version: "2.0.0", bin: { tsc: "a" } } }),
+        },
+        null,
+        [],
+      ],
+      [
+        "a lockfile over the limit",
+        "a",
+        {
+          "package-lock.json": npm({
+            "node_modules/a": { version: "1.0.0", bin: { tsc: "a" } },
+          }).padEnd(16 * 1024 * 1024 + 1),
+        },
+        null,
+        [],
+      ],
+    ] as [string, string, Record<string, string>, string | null, string[], string?][]) {
+      it(`${source ? "uses" : "is not certain with"} ${title}`, () => {
+        check(name, { "package.json": project(name, range), ...files }, { source, scripts });
+      });
+    }
+
+    it("does not use the version of another project", () => {
+      const lock = pnpm("a", "1.0.0", { "a@1.0.0": false });
+      const demo = { "demo/package.json": project("a", "2"), "pnpm-lock.yaml": lock };
+      check("a", { ...demo, "package.json": "{}" }, { source: null, scripts: [] });
+      const own = lock.replace("  .:", "  demo:");
+      check("a", { ...demo, "pnpm-lock.yaml": own }, { source: "pnpm-lock.yaml", scripts: [] });
+    });
+
+    it("is certain only when it is for every project", () => {
+      const lock = (command: string) =>
+        npm({ "node_modules/a": { version: "1.0.0", bin: { [command]: "a" } } });
+      const files = {
+        "b/package.json": project("a"),
+        "c/package.json": project("a"),
+        "b/package-lock.json": lock("tsc"),
+      };
+      check("a", files, { source: null, scripts: ["build"] });
+      check(
+        "a",
+        { ...files, "c/package-lock.json": lock("run-other") },
+        { source: "b/package-lock.json, c/package-lock.json", scripts: ["build", "other"] },
+      );
+    });
+
+    it("reads a lockfile that is larger than the limit for code", () => {
+      const lock = npm({ "node_modules/a": { version: "1.0.0", bin: { tsc: "a" } } });
+      const files = { "package.json": project("a"), "package-lock.json": lock.padEnd(2 ** 20 + 1) };
+      check("a", files, { source: "package-lock.json", scripts: ["build"] });
+    });
+
+    it("does not follow a lockfile that is a link", () => {
+      const lock = npm({ "node_modules/a": { version: "1.0.0", bin: { tsc: "a" } } });
+      withProject({ "package.json": project("a"), "b/lock.json": lock }, (root) => {
+        symlinkSync("b/lock.json", join(root, "package-lock.json"));
+        assert.equal(buildMap({ root }).packages[0].bins?.names, null);
+      });
+    });
+  });
+
+  for (const [script, isFound] of [
+    ["tsc -p .", true],
+    ["./node_modules/.bin/tsc -p .", true],
+    ["node node_modules/typescript/bin/run.js", true],
+    ["node node_modules\\typescript\\bin\\run.js", true],
+    ["A=$(tsc --version)", true],
+    ["'tsc' -p . && \"b\"", true],
+    ["npx tsc@5.9.3", true],
+    ["pnpm dlx typescript@5", true],
+    ["tsc-other && a-tsc", false],
+    ["node node_modules/typescript-other/run.js", false],
+    ["echo @tsc", false],
+  ] as const) {
+    it(`${isFound ? "finds" : "does not find"} the command in ${script}`, () => {
+      const json = { scripts: { a: script }, dependencies: { typescript: "7" } };
+      withProject({ "package.json": JSON.stringify(json) }, (root) => {
+        assert.deepEqual(buildMap({ root }).packages[0].scripts, isFound ? ["a"] : []);
+      });
+    });
+  }
 
   for (const [bin, names, scripts] of [
     [{ vp: "./bin/vp" }, ["vp"], ["test", "pack"]],
@@ -1754,6 +1952,7 @@ describe("command line", () => {
     // `vp pack` puts every module into dist/index.js, where import.meta.url is the bundle's own.
     withProject({}, (root) => {
       const bundle = join(root, "index.ts");
+      cpSync(dirname(scriptPath), root, { recursive: true }); // the modules that it imports
       copyFileSync(scriptPath, bundle);
       const { status, stdout } = spawnSync(process.execPath, [bundle, "--help"], {
         encoding: "utf8",

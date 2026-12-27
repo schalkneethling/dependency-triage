@@ -2,7 +2,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { buildMap, type DependencyMap } from "./core/dependency-map.ts";
 import { evaluateMarker } from "./core/markers.ts";
-import { importedVersion } from "./core/lockfile.ts";
+import { foldersOf, importedVersion, lockfilesOf } from "./core/lockfile.ts";
 import { codeSpan, codeSpans } from "./core/text.ts";
 import { applyHunks, type FileDiff } from "./core/diff.ts";
 import { readUses, type Update, versionInUse } from "./core/updates.ts";
@@ -163,7 +163,7 @@ function isConditionMet(
   };
   // A pull request can also change only the lockfile.
   const lockedVersionOf = ({ manifest }: Declaration) => {
-    const lockfile = lockfileOf(root, manifest);
+    const [lockfile] = lockfilesOf(manifest, (path) => existsSync(join(root, path)));
     if (!lockfile?.endsWith("pnpm-lock.yaml")) {
       return undefined;
     }
@@ -184,38 +184,13 @@ function isConditionMet(
   );
 }
 
-/** The folders of a file from the inside out, as `a/b/`, `a/`, and an empty text for the root. */
-const foldersOf = (file: string) =>
-  file
-    .split("/")
-    .map((_part, index, parts) =>
-      parts
-        .slice(0, index)
-        .map((part) => `${part}/`)
-        .join(""),
-    )
-    .toReversed();
-
-const LOCKFILES = [
-  "pnpm-lock.yaml",
-  "package-lock.json",
-  "npm-shrinkwrap.json",
-  "yarn.lock",
-  "bun.lock",
-  "bun.lockb",
-];
-const lockfileOf = (root: string, file: string) =>
-  foldersOf(file)
-    .flatMap((folder) => LOCKFILES.map((name) => folder + name))
-    .find((path) => existsSync(join(root, path)));
-
 function limitsOf({ mode, skippedFiles, skippedFolders }: DependencyMap, packages: Package[]) {
   const withoutBins = packages.filter(({ bins }) => bins && !bins.names);
   const skipped = [...skippedFolders, ...skippedFiles.map(({ file }) => file)];
   return [
     ...(withoutBins.length > 0
       ? [
-          `Bin names were unavailable for ${codeSpans(withoutBins.map(({ name }) => name))}, because \`node_modules\` does not have the package. A script that runs it under another name is not found.`,
+          `Bin names were unavailable for ${codeSpans(withoutBins.map(({ name }) => name))}, because \`node_modules\` does not have the package, and the lockfile and the list of known commands do not settle them. A script that runs it under another name is not found.`,
         ]
       : []),
     ...(skipped.length > 0

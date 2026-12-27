@@ -318,7 +318,12 @@ The report names everything that a limit left out, and every package that Haiku 
 
 The Action reads the checkout, so the workflow must check out the default branch. For npm packages, the report names the files that import the package, the imported names, its configuration files, and the package scripts that run it. For actions, it names the workflow files. Other ecosystems are not looked up.
 
-Without `node_modules`, the names of the commands that a package installs are not known. The report says so, because a script that runs a package under another name is then not found.
+A package script can run a package under another name: `tsc` belongs to `typescript`. Without `node_modules`, the Action gets the names of these commands from two places:
+
+- **The lockfile.** `package-lock.json` names the commands of each package. `pnpm-lock.yaml` says only whether a package has any. The lockfiles of Yarn and Bun are not read.
+- **A list of common packages,** in [`known-commands.json`](src/core/known-commands.json). It comes from the npm registry, and it counts only up to the version that it was made from. To update it, run `pnpm commands:update`, or `pnpm commands:update <package>` to add a package.
+
+When neither settles the names, the report says so, and Claude cannot conclude that a change does not affect the project.
 
 An import whose module name is a variable or an expression, such as `import(name)`, is not found.
 

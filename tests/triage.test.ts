@@ -30,6 +30,7 @@ const used = (more: Partial<Package> = {}): Package => ({
   reexportFiles: [],
   scripts: [],
   bins: null,
+  commandNames: [],
   fingerprint: "",
   markers: [],
   ...more,

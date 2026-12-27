@@ -282,6 +282,7 @@ async function run({
       dependencies: Object.fromEntries(names.map((name) => [name, "1"])),
     }),
     ...Object.fromEntries(names.map((name) => [`${name}.js`, `import { x } from "${name}";`])),
+    ...Object.fromEntries(names.map((name) => [`node_modules/${name}/package.json`, "{}"])),
     ...files,
   });
   const requests: Request[] = [];
@@ -795,6 +796,8 @@ describe("the question", () => {
     expect(await impactIn({})).toBe("not-affected");
     expect(await impactIn({ "all.js": 'export * from "a";' })).toBe("unable-to-determine");
     expect(await impactIn({ "vendor/x.js": "" })).toBe("unable-to-determine");
+    // A script can run a package under a name that nobody knows.
+    expect(await impactIn({ "node_modules/a/package.json": "" })).toBe("unable-to-determine");
   });
 });
 

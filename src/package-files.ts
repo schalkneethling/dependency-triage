@@ -64,6 +64,9 @@ export function filesOf(name: string, use: Use): { files: string[]; gaps: string
           (file) =>
             `${codeSpan(file)} exports a part of ${label} again, so its use in the files that import that is not known.`,
         ),
+      ...(entries.some(({ bins }) => bins && !bins.names)
+        ? [`The commands of ${label} are not known, so a package script can run it unnoticed.`]
+        : []),
       ...(use.unreadFiles ?? []).map((file) => `${codeSpan(file)} could not be searched.`),
       ...(use.unreadFolders ?? [])
         .filter((folder) => !IS_OUTPUT.test(folder))

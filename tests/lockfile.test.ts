@@ -5,6 +5,7 @@ import {
   hasMajorBump,
   importedVersion,
   lockfileChanges,
+  lockfilesOf,
   lockfileOnlyChanges,
   projectVersions,
 } from "../src/core/lockfile.ts";
@@ -200,4 +201,16 @@ test("the version that a project of the lockfile uses", () => {
   expect(importedVersion(entry("", "1.3.0"), ".", "@a/b")).toBe("1.3.0");
   expect(importedVersion(entry("", "1.3.0"), "apps", "@a/b")).toBeUndefined();
   expect(importedVersion(entry("", "link:../b"), ".", "@a/b")).toBeUndefined();
+});
+
+test("the lockfile of a project is in the nearest folder that has one", () => {
+  const find = (...paths: string[]) =>
+    lockfilesOf("a/b/package.json", (path) => paths.includes(path));
+  expect(find("pnpm-lock.yaml", "a/yarn.lock")).toEqual(["a/yarn.lock"]);
+  expect(find("a/b/package-lock.json", "a/yarn.lock")).toEqual(["a/b/package-lock.json"]);
+  expect(find("a/package-lock.json", "a/pnpm-lock.yaml")).toEqual([
+    "a/pnpm-lock.yaml",
+    "a/package-lock.json",
+  ]);
+  expect(find("c/yarn.lock")).toEqual([]);
 });

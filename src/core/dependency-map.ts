@@ -7,7 +7,8 @@
  *   - files that import it opaquely (default, namespace, or require), where member
  *     usage is NOT tracked and a targeted grep of those files is needed
  *   - config files and package.json scripts that appear to reference it, and where the
- *     bin names used to match those scripts came from
+ *     bin names used to match those scripts came from: node_modules, the lockfile of npm or
+ *     pnpm, or the list in known-commands.json
  *   - the local files that those config files load, and what could not be followed
  *   - WORKAROUND markers in the comments of code, stylesheets, HTML, shell
  *     scripts, YAML, TOML, Python, Ruby, Dockerfiles, and .npmrc
@@ -65,6 +66,9 @@ import {
 } from "node:fs";
 import { basename, extname, join, matchesGlob, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isCheckedVersion, knownCommands } from "./known-commands.ts";
+import { type FindLocked, readLockfile } from "./locked-commands.ts";
+import { lockfilesOf } from "./lockfile.ts";
 
 const CODE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]);
 const SFC_EXTENSIONS = new Set([".vue", ".svelte", ".astro"]);
@@ -117,6 +121,8 @@ const SKIPPED_DIRECTORIES = new Set([
   "vendor",
 ]);
 const MAX_FILE_BYTES = 1024 * 1024;
+// A lockfile can have several megabytes.
+const MAX_LOCKFILE_BYTES = 16 * 1024 * 1024;
 const DEPENDENCY_SECTIONS = [
   "dependencies",
   "devDependencies",
@@ -1486,7 +1492,7 @@ function listFiles(root: string) {
 type SkippedFile = { file: string; size: number; reason: string };
 
 /** Reads a file. The text is null when the file is over the size limit. */
-function readRegularFile(path: string) {
+function readRegularFile(path: string, limit = MAX_FILE_BYTES) {
   // Everything uses one descriptor, so the file that is checked is the file that is read.
   // Without O_NONBLOCK, opening a named pipe would wait for a program that writes to it.
   const flags = constants.O_RDONLY | constants.O_NONBLOCK;
@@ -1496,7 +1502,7 @@ function readRegularFile(path: string) {
   try {
     const file = fstatSync(descriptor);
     if (!file.isFile()) throw new Error(`Not a regular file: ${path}`);
-    const text = file.size <= MAX_FILE_BYTES ? readFileSync(descriptor, "utf8") : null;
+    const text = file.size <= limit ? readFileSync(descriptor, "utf8") : null;
     return { size: file.size, text };
   } finally {
     closeSync(descriptor);
@@ -1587,6 +1593,70 @@ function readBins(root: string, packageName: string): { source: string; names: s
   } catch {
     return { source, names: null };
   }
+}
+
+/** Returns a function that finds a package in the lockfile of a manifest. It reads each lockfile once. */
+function createLockfileReader(root: string, files: Set<string>) {
+  const read = new Map<string, FindLocked>();
+  return (manifest: string, name: string) => {
+    const [path, other] = lockfilesOf(manifest, (file) => files.has(file));
+    // With two lockfiles, one is a leftover, and nothing says which.
+    if (!path || other) return undefined;
+    let find = read.get(path);
+    if (!find) {
+      find = readLockfile(path, readLockfileText(join(root, path)));
+      read.set(path, find);
+    }
+    const locked = find(posix.relative(posix.dirname(path), posix.dirname(manifest)) || ".", name);
+    return locked && { ...locked, source: path };
+  };
+}
+
+function readLockfileText(path: string) {
+  try {
+    return readRegularFile(path, MAX_LOCKFILE_BYTES).text ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Finds the commands of a package that is not installed: in the lockfile of each project that declares
+ * it, or else in the list of known commands. That list is right only for the versions that it was made
+ * from. `searched` has the likely names also when `bins` is null, because some are not known.
+ */
+function findCommands(
+  name: string,
+  declared: { manifest: string; range: string }[],
+  findLocked: ReturnType<typeof createLockfileReader>,
+): { bins: { source: string; names: string[] } | null; searched: string[] } {
+  const found = declared.map(({ manifest, range }) => {
+    const locked = findLocked(manifest, name);
+    if (locked?.commands) {
+      return { source: locked.source, names: locked.commands, isCertain: true };
+    }
+    // "npm:typescript@5" installs a package under another name.
+    const target = /^npm:((?:@[^/@]+\/)?[^/@]+)/.exec(range)?.[1] ?? name;
+    const known = knownCommands(locked?.name ?? target);
+    return {
+      source: "the list of known commands",
+      names: known?.commands ?? [],
+      isCertain: known !== null && locked !== undefined && isCheckedVersion(locked.version, known),
+    };
+  });
+  const searched = [...new Set(found.flatMap(({ names }) => names))];
+  const isCertain = found.length > 0 && found.every((entry) => entry.isCertain);
+  const source = [...new Set(found.map((entry) => entry.source))].join(", ");
+  return { bins: isCertain ? { source, names: searched } : null, searched };
+}
+
+/** Whether a script runs a command, also as `./node_modules/.bin/tsc`, `'tsc'`, or `tsc@5`. */
+function runsCommand(script: string, name: string, commandNames: string[]) {
+  return script.split(/[\s;&|()'"`]+/).some((token) => {
+    const path = token.replaceAll("\\", "/");
+    const command = path.replace(/^.*\//, "").replace(/(.)@.*$/, "$1");
+    return commandNames.includes(command) || path.includes(`node_modules/${name}/`);
+  });
 }
 
 function escapeRegExp(text: string) {
@@ -1913,6 +1983,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
 
   const names = [...relevant].sort();
   const listed = new Set(files);
+  const findLocked = createLockfileReader(absoluteRoot, listed);
   const packageNames = new Set(declared.keys());
   const result = names.map((name) => {
     const entry = usage.get(name);
@@ -1943,13 +2014,18 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
     );
 
     // @types packages are never run, and their base name ("node") collides with real commands.
-    const bins = name.startsWith("@types/") ? null : readBins(absoluteRoot, name);
-    const commandNames = bins ? [baseName, ...(bins.names ?? [])] : [];
+    const isRun = !name.startsWith("@types/");
+    let bins = isRun ? readBins(absoluteRoot, name) : null;
+    const commandNames = isRun ? [baseName, ...(bins?.names ?? [])] : [];
+    if (bins && !bins.names) {
+      const other = findCommands(name, declared.get(name) ?? [], findLocked);
+      bins = other.bins ?? bins;
+      commandNames.push(...other.searched);
+    }
     const scripts: string[] = [];
     for (const { json } of manifests) {
       for (const [scriptName, command] of stringEntries(json.scripts)) {
-        const tokens = command.split(/[\s;&|()]+/);
-        if (!commandNames.some((command_) => tokens.includes(command_))) continue;
+        if (!runsCommand(command, name, commandNames)) continue;
         if (!scripts.includes(scriptName)) scripts.push(scriptName);
       }
     }
@@ -1972,6 +2048,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       ...followed,
       scripts,
       bins,
+      commandNames: [...new Set(commandNames)],
       fingerprint: computeFingerprint(fileEntries),
       markers: allMarkers.filter((marker) => marker.package === name),
     };
@@ -2080,9 +2157,9 @@ export function formatText(map: DependencyMap, { maxFiles = 12 } = {}) {
     if (pkg.bins?.names) {
       lines.push(`  bin names: ${pkg.bins.names.join(", ") || "none"} (from ${pkg.bins.source})`);
     } else if (pkg.bins) {
-      const searched = pkg.name.replace(/^@[^/]+\//, "");
+      const searched = pkg.commandNames.map((name) => `"${name}"`).join(", ");
       lines.push(
-        `  bin names: unavailable (${pkg.bins.source} could not be read), so scripts were searched for "${searched}" only`,
+        `  bin names: unavailable (${pkg.bins.source} could not be read, and the lockfile and the known commands do not settle them), so scripts were searched for ${searched} only`,
       );
     }
     if (pkg.markers.length > 0) {

@@ -217,6 +217,7 @@ function factsOf(item: LabelledItem): Facts {
                 reexportFiles: [],
                 scripts: use.hasScripts ? files : [],
                 bins: null,
+                commandNames: [],
                 fingerprint: "",
                 markers: [],
               },

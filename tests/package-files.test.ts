@@ -23,7 +23,9 @@ const update = (name: string): Update => ({
 });
 
 function list(name: string, files: Record<string, string>, ecosystem = "npm") {
-  const root = projectFolder({ ...manifest(name), ...files });
+  // An installed package without commands, because most cases are about other gaps.
+  const installed = { [`node_modules/${name}/package.json`]: "{}" };
+  const root = projectFolder({ ...manifest(name), ...installed, ...files });
   const use = gatherUse({ root, ecosystem, updates: [update(name)], files: [] });
   const { files: found, gaps } = filesOf(name, use);
   // Every package with a configuration file has this gap, and most cases are about the others.
@@ -44,6 +46,50 @@ test("the list has the files that the map names, and no other", () => {
   });
   expect(files).toEqual(["a.js", "b.js", "c.js", "eslint.config.js", "package.json"]);
   expect(gaps).toEqual([]);
+});
+
+describe("the commands of a package that is not installed", () => {
+  const gap = "The commands of `devalue` are not known, so a package script can run it unnoticed.";
+  const lockfile = (field: string) =>
+    [
+      "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      devalue:",
+      "        specifier: 1\n        version: 1.0.0\n\npackages:\n",
+      "  typescript@7.0.2:\n    hasBin: true\n",
+      `  devalue@1.0.0:\n    resolution: {}\n${field}`,
+    ].join("\n");
+
+  test.each([
+    ["no lockfile", {}, [gap]],
+    ["a lockfile that says it has none", { "pnpm-lock.yaml": lockfile("") }, []],
+    [
+      "a lockfile that says it has some",
+      { "pnpm-lock.yaml": lockfile("    hasBin: true\n") },
+      [gap],
+    ],
+  ])("%s", (_name, files, expected) => {
+    const { gaps } = list("devalue", {
+      "a.js": 'import { parse } from "devalue";',
+      "node_modules/devalue/package.json": "",
+      ...files,
+    });
+    expect(gaps).toEqual(expected);
+  });
+
+  test("a script that runs the package under a known name", () => {
+    const { gaps, isHidden } = list("typescript", {
+      "package.json": JSON.stringify({
+        scripts: { build: "tsc" },
+        devDependencies: { typescript: "7" },
+      }),
+      "node_modules/typescript/package.json": "",
+      "a.js": 'import ts from "typescript";',
+    });
+    // Without a lockfile, the version is not known, so it can have other commands too.
+    expect({ gaps, isHidden }).toEqual({
+      gaps: [gap.replace("devalue", "typescript")],
+      isHidden: true,
+    });
+  });
 });
 
 describe("a file that exports the package again", () => {
@@ -250,7 +296,12 @@ describe("a file that exports the package again", () => {
   test("each package that one name holds has the gap", () => {
     for (const members of ["parse, merge", "merge, parse"]) {
       const source = `import { parse } from "devalue";\nimport { merge } from "other";\nconst api = { ${members} };\nexport { api };`;
-      const root = projectFolder({ ...manifest("devalue", "other"), "a.js": source });
+      const root = projectFolder({
+        ...manifest("devalue", "other"),
+        "node_modules/devalue/package.json": "{}",
+        "node_modules/other/package.json": "{}",
+        "a.js": source,
+      });
       const updates = ["devalue", "other"].map(update);
       const use = gatherUse({ root, ecosystem: "npm", updates, files: [] });
       for (const { name } of updates) {

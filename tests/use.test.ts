@@ -44,7 +44,7 @@ test("the recorded project imports parse in one file", () => {
   ]);
   expect(notes).toEqual([]);
   expect(limits).toEqual([
-    "Bin names were unavailable for `devalue`, because `node_modules` does not have the package. A script that runs it under another name is not found.",
+    "Bin names were unavailable for `devalue`, because `node_modules` does not have the package, and the lockfile and the list of known commands do not settle them. A script that runs it under another name is not found.",
   ]);
 });
 
