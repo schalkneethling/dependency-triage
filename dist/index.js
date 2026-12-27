@@ -2410,14 +2410,31 @@ const isFollowed = (file) => FOLLOWED_EXTENSIONS.has(extname(file)) || /^\.[\w-]
 const isLocalPath = (text) => /^\.{1,2}\/[^*{}\s]+$/.test(text);
 /** A text such as "test/setup.ts", which is a path only when it leads to a file of the project. */
 const isMaybePath = (text) => /^[^*{}\s:]+$/.test(text) && (text.includes("/") || FOLLOWED_EXTENSIONS.has(extname(text)));
-const IGNORE_KEYS = /* @__PURE__ */ new Set([
-	"exclude",
-	"globalIgnores",
-	"ignore",
-	"ignoreFiles",
-	"ignorePatterns",
-	"ignores"
-]);
+/** A key such as ignores, excludedFiles, or testPathIgnorePatterns. The tool does not load its value. */
+const isIgnoreKey = (key) => /ignore|exclude/i.test(key);
+/** Removes from YAML without comments what its keys such as ignorePatterns name. */
+function stripIgnoredYaml(source) {
+	const lastBracket = source.lastIndexOf("]");
+	let inline = "";
+	let end = 0;
+	for (const match of source.matchAll(/(?<![\w-])([\w-]+)["']?:[ \t]+(?=\S)/g)) {
+		if (match.index < end || !isIgnoreKey(match[1])) continue;
+		const start = match.index + match[0].length;
+		const close = source[start] === "[" && start < lastBracket ? source.indexOf("]", start) : -1;
+		inline += source.slice(end, match.index);
+		end = close >= 0 ? close + 1 : start + source.slice(start, start + 1e3).search(/[\s,\]}]|$/);
+	}
+	inline += source.slice(end);
+	let ignored = -1;
+	return inline.split(/\r?\n/).filter((line) => {
+		const column = line.search(/\S/);
+		const isInside = column > ignored || column === ignored && line[column] === "-";
+		if (ignored >= 0 && (column < 0 || isInside)) return false;
+		const [, before, key] = /^(\s*(?:-\s+)*)["']?(\w[\w-]*)["']?:\s*$/.exec(line) ?? [];
+		ignored = key && isIgnoreKey(key) ? before.length : -1;
+		return ignored < 0;
+	}).join("\n");
+}
 /** Finds the texts in a configuration that can be paths. `source` is code or JSON. */
 function findPathTexts(source, jsx) {
 	const tokens = lexScript(source, jsx);
@@ -2428,8 +2445,8 @@ function findPathTexts(source, jsx) {
 		const { kind, value } = tokens[index];
 		const open = isCode(tokens[index + 1], ":") ? index + 2 : index + 1;
 		const end = isCode(tokens[open], "(", "[", "{") ? closing.get(open) : void 0;
-		if (end !== void 0 && IGNORE_KEYS.has(value)) {
-			index = end;
+		if ((open === index + 2 ? isIgnoreKey(value) : value === "globalIgnores") && (end !== void 0 || tokens[open]?.kind === "string")) {
+			index = end ?? open;
 			continue;
 		}
 		if (end !== void 0 && value === "alias") aliasEnd = end;
@@ -2469,7 +2486,7 @@ function findLocalPaths(file, text, internalNames) {
 	}
 	else {
 		const isJson = extension === ".json" || /^\s*[{[]/.test(text);
-		paths.push(...isJson ? findPathTexts(stripComments(text, false), false) : text.replace(/(^|\s)#.*$/gm, "$1").split(/[\s"',[\]]+/));
+		paths.push(...isJson ? findPathTexts(stripComments(text, false), false) : stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1")).split(/[\s"',[\]]+/));
 	}
 	return {
 		imports,

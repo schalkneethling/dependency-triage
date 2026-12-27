@@ -230,7 +230,9 @@ describe("the local files of a configuration file", () => {
     ['ignores: ["./src/index.ts"], x: "./setup.ts"', ["setup.ts"]],
     ['"exclude": ["src/index.ts", ["setup.ts"]]', []],
     ['x: globalIgnores(["./src/index.ts"])', []],
-    ['ignore: "./setup.ts"', ["setup.ts"]],
+    ['ignore: "./src/index.ts", x: "./setup.ts"', ["setup.ts"]],
+    ['"testPathIgnorePatterns": ["./src/index.ts"], x: "./setup.ts"', ["setup.ts"]],
+    ['x: withIgnores(["./setup.ts"])', ["setup.ts"]],
     ['root: "src"', []],
     ['output: "./dist/a.js", x: "./node_modules/x/a.js"', []],
     ['name: "test/nothing", x: ["a", "b.ts"].join("/"), y: ")"', []],
@@ -288,6 +290,31 @@ describe("the local files of a configuration file", () => {
   ])("leave a gap when no file has the path %s", (code) => {
     expect(list("jest", { "jest.config.js": `x = ${code};` }).gaps).toHaveLength(1);
   });
+
+  test.each([
+    ["ignorePatterns:\n  - ./no.js\n\n  - ./no.js\nextends: ./yes.js\n"],
+    ["ignorePatterns:\n- ./no.js\nextends:\n- ./yes.js\n"],
+    ["ignorePatterns: ./no.js\nextends: ./yes.js\n"],
+    ["ignorePatterns: [./no.js,\n  ./no.js]\nextends: ./yes.js\n"],
+    ["overrides:\n  - excludedFiles: ./no.js\n    extends: ./yes.js\n"],
+    ["overrides:\n  - excludedFiles:\n      - ./no.js\n  - extends: ./yes.js\n"],
+    ["overrides: [{ excludedFiles: [./no.js], extends: ./yes.js }]\n"],
+    ["overrides: [{ excludedFiles: ./no.js, extends: ./yes.js }]\n"],
+    ['"ignorePatterns":\n  - "./no.js"\n"extends": "./yes.js"\n'],
+  ])("are not those that YAML excludes: %j", (yaml) => {
+    const { files } = list("eslint", { ".eslintrc.yml": yaml, "no.js": "", "yes.js": "" });
+    expect(files).toEqual([".eslintrc.yml", "package.json", "yes.js"]);
+  });
+
+  test.each(["exclude: [", "a", "-", " ", "- ", "exclude:\n", "a: ", '"'])(
+    "are found in seconds in YAML that repeats %j",
+    (part) => {
+      const yaml = part.repeat(Math.floor(900_000 / part.length));
+      const start = performance.now();
+      list("eslint", { ".eslintrc.yml": yaml });
+      expect(performance.now() - start).toBeLessThan(4_000);
+    },
+  );
 
   test("are found in a folder above the configuration file", () => {
     const { files } = list("stylelint", {
