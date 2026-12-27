@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { parse } from "yaml";
-import { triageProviders } from "../src/providers/index.ts";
+import { chooseModels, textProviders, triageProviders } from "../src/providers/index.ts";
 import { subq } from "../src/providers/triage/subq.ts";
 import type { TriageProvider } from "../src/providers/triage/types.ts";
 import { recordedItems, recordedSnap, snapBody, type SnapRequest } from "./support/snap.ts";
@@ -279,7 +279,7 @@ describe("the boundary of the providers", () => {
       const code = read(path);
       const imports = [...code.matchAll(/from "([^"]*providers\/[^"]*)"/g)].map(([, name]) => name);
       for (const name of imports) {
-        expect(name).toMatch(/providers\/(?:index|\w+\/types)\.ts$/);
+        expect(name).toMatch(/providers\/(?:index|types|\w+\/types)\.ts$/);
       }
       expect(code, path).not.toMatch(/subq\.ai|subq-snap|anthropic\.com|claude-/i);
     }
@@ -293,6 +293,44 @@ describe("the boundary of the providers", () => {
       expect(inputs["triage-provider"].description).toContain(id);
       expect(inputs).toHaveProperty(keyInput);
       expect(inputs[keyInput].default).toBeUndefined();
+    }
+    const textIds = textProviders.map(({ id }) => id);
+    expect(textIds).toContain(inputs["text-provider"].default);
+    for (const id of textIds) {
+      expect(inputs["text-provider"].description).toContain(id);
+    }
+  });
+
+  test("the inputs for the models go before the defaults of the provider", () => {
+    const provider = textProviders[0]!;
+    const { standard, escalated } = provider.models;
+    expect(chooseModels(provider, {})).toEqual({ standard, escalated });
+    expect(chooseModels(provider, { "INPUT_TEXT-MODEL": "a" })).toEqual({
+      standard: "a",
+      escalated,
+    });
+    expect(chooseModels(provider, { "INPUT_TEXT-MODEL-ESCALATED": "b" })).toEqual({
+      standard,
+      escalated: "b",
+    });
+  });
+
+  test("the Action has no Anthropic ID, and no default for the four inputs", () => {
+    const { inputs } = parse(read("action.yml"));
+    for (const id of ["federation-rule", "organization", "service-account", "workspace"]) {
+      expect(inputs[`anthropic-${id}-id`]).toBeDefined();
+      expect(inputs[`anthropic-${id}-id`].default).toBeUndefined();
+    }
+    const shipped = [
+      "action.yml",
+      ...globSync("{src,dist,examples}/**/*.*", { cwd: root }),
+      ...globSync(".github/workflows/*", { cwd: root }),
+    ];
+    expect(shipped.some((path) => path.startsWith("dist/"))).toBe(true);
+    for (const path of shipped) {
+      const text = read(path);
+      expect(text, path).not.toMatch(/(?:fdrl|svac|wrkspc)_\w/);
+      expect(text, path).not.toMatch(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/i);
     }
   });
 });

@@ -339,3 +339,86 @@ describe("a download that GitHub sends elsewhere", () => {
     expect(value.startsWith("x".repeat(1023))).toBe(true);
   });
 });
+
+describe("the options of a client", () => {
+  const client = (fetch: typeof globalThis.fetch, more = {}) =>
+    createHttpClient({ allowed: API, fetch, ...more });
+  const signal = new AbortController().signal;
+
+  test("maxRetries limits the tries, and 0 leaves them to the caller", async () => {
+    for (const maxRetries of [0, 1, 3]) {
+      const { fetch } = answers(status(500));
+      await settle(client(fetch, { maxRetries }).get(`${API}/x`, {}));
+      expect(fetch).toHaveBeenCalledTimes(maxRetries + 1);
+    }
+    const { fetch } = answers(status(500));
+    const attempt = () => client(fetch, { maxRetries: 0 }).get(`${API}/x`, {});
+    await settle(withRetries(attempt, signal, { maxRetries: 2 }));
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  test("timeoutMs replaces the 20 seconds", async () => {
+    const fetch = vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason));
+        }),
+    );
+    const start = Date.now();
+    const options = { timeoutMs: 120_000, maxRetries: 0 };
+    const { error } = await settle(client(fetch as never, options).get(`${API}/x`, {}));
+    expect(Date.now() - start).toBe(120_000);
+    expect(error!.message).toContain("120 seconds");
+  });
+
+  test("a signal ends a get, and the wait before its next try", async () => {
+    const abort = new AbortController();
+    const { fetch } = answers(status(500, { "retry-after": "100" }));
+    setTimeout(() => abort.abort(), 1_000);
+    const start = Date.now();
+    await settle(client(fetch).get(`${API}/x`, {}, abort.signal));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(Date.now() - start).toBe(1_000);
+  });
+
+  test("the headers of a question can change for each try", async () => {
+    const { fetch } = answers(status(500), status(200));
+    let count = 0;
+    const headers = async () => ({ authorization: `Bearer ${++count}` });
+    await settle(client(fetch).ask(`${API}/x`, headers, {}, () => "", signal));
+    const sent = fetch.mock.calls.map(([, init]) =>
+      new Headers(init!.headers).get("authorization"),
+    );
+    expect(sent).toEqual(["Bearer 1", "Bearer 2"]);
+  });
+
+  test("x-should-retry: false ends the tries of a question", async () => {
+    const { fetch } = answers(status(429, { "x-should-retry": "false", "retry-after": "1" }));
+    const { error } = await settle(client(fetch).ask(`${API}/x`, {}, {}, () => "", signal));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(error).toMatchObject({ status: 429 });
+  });
+
+  test.each([
+    [409, { "x-should-retry": "true" }, 5],
+    [409, {}, 1],
+    [500, { "x-should-retry": "false" }, 1],
+    [403, { "x-should-retry": "true" }, 1],
+  ])("a question that gets %i with %j is sent %i times", async (code, headers, times) => {
+    const { fetch } = answers(status(code, headers));
+    await settle(client(fetch).ask(`${API}/x`, {}, {}, () => "", signal));
+    expect(fetch).toHaveBeenCalledTimes(times);
+  });
+
+  test.each([
+    "https://api.openai.com/v1/messages",
+    "https://attacker.example/",
+    "http://api.anthropic.com/v1/messages",
+  ])("a client for Anthropic sends nothing to %s", async (address) => {
+    const { fetch } = answers(status(200));
+    const anthropic = createHttpClient({ allowed: "https://api.anthropic.com", fetch });
+    const { error } = await settle(anthropic.ask(address, {}, {}, () => "", signal));
+    expect(error).toBeInstanceOf(Error);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

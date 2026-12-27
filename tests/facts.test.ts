@@ -39,6 +39,7 @@ test("the recorded github-actions update", async () => {
     use: {
       packages: [],
       actions: [{ name: "actions/checkout", files: [".github/workflows/ci.yml"] }],
+      unreadFiles: [],
       workarounds: [],
     },
     notes: [`${noRelease} ${partly}`],

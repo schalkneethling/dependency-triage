@@ -1,11 +1,7 @@
-import { createHttpClient, HttpError } from "../../http.ts";
-import {
-  type Answers,
-  ProviderError,
-  type Questions,
-  type Tokens,
-  type TriageProvider,
-} from "./types.ts";
+import { createHttpClient } from "../../http.ts";
+import { count, isIn, isToken, parse, toProviderError } from "../answers.ts";
+import { ProviderError, type Tokens } from "../types.ts";
+import type { Answers, Questions, TriageProvider } from "./types.ts";
 
 // SubQ's Decisions API: https://docs.subq.ai/endpoints/decisions-api/
 
@@ -21,7 +17,7 @@ export const subq: TriageProvider = {
     const http = createHttpClient({ allowed: API, fetch });
     return async (state, questions, signal) => {
       // The error of `fetch` for a header with a line break quotes the whole header.
-      if (!/^[\x21-\x7e]+$/.test(key)) {
+      if (!isToken(key)) {
         throw new ProviderError(
           "auth",
           "it has a space, a line break, or another invalid character",
@@ -35,7 +31,7 @@ export const subq: TriageProvider = {
       try {
         body = await http.ask(`${API}/systemone`, headers, question, errorType, signal);
       } catch (error) {
-        throw toProviderError(error);
+        throw toProviderError(error, { auth: [401, 402, 403], "invalid-item": [400, 413, 422] });
       }
       const { answers, usage } = parse(body) ?? {};
       const tokens = { input: count(usage?.input_tokens), output: count(usage?.output_tokens) };
@@ -44,39 +40,10 @@ export const subq: TriageProvider = {
   },
 };
 
-function parse(body: string) {
-  try {
-    return JSON.parse(body);
-  } catch {
-    return undefined;
-  }
-}
-
 function errorType(body: string): string {
   const type: unknown = parse(body)?.detail?.error_type;
   return typeof type === "string" ? type.slice(0, 50) : "";
 }
-
-function toProviderError(error: unknown): ProviderError {
-  if (!(error instanceof HttpError)) {
-    // `fetch` throws a TypeError, whose message can quote the request. The others are our own.
-    const isOwn = error instanceof Error && !(error instanceof TypeError);
-    return new ProviderError("retryable", isOwn ? error.message : "the request failed");
-  }
-  const { status, type } = error;
-  const message = [status, type].filter(Boolean).join(", ");
-  if ([401, 402, 403].includes(status)) {
-    return new ProviderError("auth", message);
-  }
-  if ([400, 413, 422].includes(status)) {
-    return new ProviderError("invalid-item", message);
-  }
-  return new ProviderError("retryable", String(status));
-}
-
-const count = (value: unknown) => (isIn(value, Number.MAX_SAFE_INTEGER) ? value : 0);
-const isIn = (value: unknown, max: number): value is number =>
-  typeof value === "number" && value >= 0 && value <= max;
 
 /** Rejects the whole answer when one part does not have the documented form. */
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -85,7 +52,7 @@ function readAnswers<Q extends Questions>(questions: Q, answers: any, tokens: To
     const answer = answers?.[name];
     if (question.type === "noul") {
       if (!isIn(answer?.noul, 1)) {
-        throw new ProviderError("invalid-answer", name, tokens);
+        throw new ProviderError("invalid-answer", name, { tokens });
       }
       return [name, { noul: answer.noul }];
     }
@@ -96,7 +63,7 @@ function readAnswers<Q extends Questions>(questions: Q, answers: any, tokens: To
       !options.every((option) => isIn(probabilities?.[option], 1)) ||
       !isIn(confidence, 1)
     ) {
-      throw new ProviderError("invalid-answer", name, tokens);
+      throw new ProviderError("invalid-answer", name, { tokens });
     }
     return [name, { choice, probabilities, confidence }];
   });

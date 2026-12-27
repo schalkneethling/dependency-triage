@@ -8,6 +8,7 @@
  *     usage is NOT tracked and a targeted grep of those files is needed
  *   - config files and package.json scripts that appear to reference it, and where the
  *     bin names used to match those scripts came from
+ *   - the local files that those config files load, and what could not be followed
  *   - WORKAROUND markers in the comments of code, stylesheets, HTML, shell
  *     scripts, YAML, TOML, Python, Ruby, Dockerfiles, and .npmrc
  *   - a usage fingerprint that changes when files or imported symbols change
@@ -867,6 +868,41 @@ export function parseModuleReferences(source: string, jsx = true) {
   return references;
 }
 
+/** Whether the call at this index is the value of `const require`, which can have a type. */
+function isAssignedToRequire(tokens: Token[], index: number) {
+  let start = index;
+  while (isCode(tokens[start - 1], ".", "?.")) start -= 2; // module.createRequire
+  if (!isCode(tokens[start - 1], "=")) return false;
+  const declaration = tokens
+    .slice(0, start)
+    .findLastIndex((token) => isCode(token, "const", "let", "var", ","));
+  return isCode(tokens[start - 2], "require") || isCode(tokens[declaration + 1], "require");
+}
+
+/**
+ * Whether a module loads something that its source does not name, as in import(name),
+ * require.resolve(name), and import.meta.glob("*.js"), or with a function other than require that
+ * createRequire made. Expects comment-stripped source.
+ */
+export function hasComputedImport(source: string, jsx = true) {
+  const tokens = lexScript(source, jsx);
+  return tokens.some((token, index) => {
+    if (isCode(token, "createRequire")) {
+      return isCode(tokens[index + 1], "(") && !isAssignedToRequire(tokens, index);
+    }
+    if (!isCode(token, "import", "require")) return false;
+    if (isCode(tokens[index - 1], ".", "?.")) return false;
+    let next = index + 1;
+    while (isCode(tokens[next], ".", "?.")) {
+      if (isCode(tokens[next + 1], "glob")) return true;
+      next += 2;
+    }
+    if (!isCode(tokens[next], "(")) return false;
+    const isNamed = tokens[next + 1]?.kind === "string" && isCode(tokens[next + 2], ")", ",", "as");
+    return !isNamed;
+  });
+}
+
 const STYLE_RULES = ["@import", "@use", "@forward", "@plugin"];
 
 export function parseStyleReferences(source: string, lineComments = true) {
@@ -1223,6 +1259,205 @@ function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const RESOLVED_EXTENSIONS = [...CODE_EXTENSIONS, ...SFC_EXTENSIONS, ".json"];
+
+/** Finds the listed file that a path in another file leads to, as bundlers and Node.js do. */
+function resolveLocal(from: string, specifier: string, files: Set<string>) {
+  const path = posix.join(posix.dirname(from), specifier.replace(/[?#].*$/, "")).replace(/\/$/, "");
+  const candidates = [
+    path,
+    path.replace(/\.([cm]?)js(x?)$/, ".$1ts$2"), // TypeScript names the file that it writes
+    ...RESOLVED_EXTENSIONS.map((extension) => path + extension),
+    ...RESOLVED_EXTENSIONS.map((extension) => posix.join(path, `index${extension}`)),
+  ];
+  return candidates.find((candidate) => files.has(candidate));
+}
+
+const FOLLOWED_EXTENSIONS = new Set([...RESOLVED_EXTENSIONS, ".yaml", ".yml"]);
+// Only these are read as configuration, so a certificate or an image that a file names is not.
+const isFollowed = (file: string) =>
+  FOLLOWED_EXTENSIONS.has(extname(file)) || /^\.[\w-]+rc$/.test(basename(file));
+
+/** A text such as "./rules/a.js" that can be a file which a configuration loads, or one it writes. */
+const isLocalPath = (text: string) => /^\.{1,2}\/[^*{}\s]+$/.test(text);
+
+/** A text such as "test/setup.ts", which is a path only when it leads to a file of the project. */
+const isMaybePath = (text: string) =>
+  /^[^*{}\s:]+$/.test(text) && (text.includes("/") || FOLLOWED_EXTENSIONS.has(extname(text)));
+
+/** A key such as ignores, excludedFiles, or testPathIgnorePatterns. The tool does not load its value. */
+const isIgnoreKey = (key: string) => /ignore|exclude/i.test(key);
+
+/** Removes from YAML without comments what its keys such as ignorePatterns name. */
+function stripIgnoredYaml(source: string) {
+  // First the values on the line of the key, such as ./a.js and [./a.js, ./b.js].
+  const lastBracket = source.lastIndexOf("]");
+  let inline = "";
+  let end = 0;
+  for (const match of source.matchAll(/(?<![\w-])([\w-]+)["']?:[ \t]+(?=\S)/g)) {
+    if (match.index < end || !isIgnoreKey(match[1]!)) continue;
+    const start = match.index + match[0].length;
+    const close = source[start] === "[" && start < lastBracket ? source.indexOf("]", start) : -1;
+    inline += source.slice(end, match.index);
+    end = close >= 0 ? close + 1 : start + source.slice(start, start + 1_000).search(/[\s,\]}]|$/);
+  }
+  inline += source.slice(end);
+
+  let ignored = -1; // the column of the key whose lines are left out
+  return inline
+    .split(/\r?\n/)
+    .filter((line) => {
+      const column = line.search(/\S/);
+      const isInside = column > ignored || (column === ignored && line[column] === "-");
+      if (ignored >= 0 && (column < 0 || isInside)) return false;
+      const [, before, key] = /^(\s*(?:-\s+)*)["']?(\w[\w-]*)["']?:\s*$/.exec(line) ?? [];
+      ignored = key && isIgnoreKey(key) ? before!.length : -1;
+      return ignored < 0;
+    })
+    .join("\n");
+}
+
+/** Finds the texts in a configuration that can be paths. `source` is code or JSON. */
+function findPathTexts(source: string, jsx: boolean) {
+  const tokens = lexScript(source, jsx);
+  const closing = findClosings(tokens);
+  const texts: string[] = [];
+  let aliasEnd = -1;
+  for (let index = 0; index < tokens.length; index++) {
+    const { kind, value } = tokens[index]!;
+    const open = isCode(tokens[index + 1], ":") ? index + 2 : index + 1;
+    const end = isCode(tokens[open], "(", "[", "{") ? closing.get(open) : undefined;
+    const isIgnored = open === index + 2 ? isIgnoreKey(value) : value === "globalIgnores";
+    if (isIgnored && (end !== undefined || tokens[open]?.kind === "string")) {
+      index = end ?? open;
+      continue;
+    }
+    if (end !== undefined && value === "alias") aliasEnd = end;
+    if (end !== undefined && isCode(tokens[index], "join", "resolve")) {
+      // path.join(folder, "test", "setup.ts")
+      const parts = tokens.slice(open, end).filter((token) => token.kind === "string");
+      if (parts.length > 1) texts.push(`./${parts.map((part) => part.value).join("/")}`);
+    }
+    // An alias for a folder, such as "./src", loads nothing.
+    if (kind === "string" && (index > aliasEnd || extname(value))) texts.push(value);
+  }
+  return texts;
+}
+
+/** Maps the index of each opening bracket to the index of the one that closes it. */
+function findClosings(tokens: Token[]) {
+  const closing = new Map<number, number>();
+  const open: number[] = [];
+  for (const [index, token] of tokens.entries()) {
+    if (isCode(token, "(", "[", "{")) open.push(index);
+    else if (isCode(token, ")", "]", "}") && open.length > 0) closing.set(open.pop()!, index);
+  }
+  return closing;
+}
+
+/**
+ * Finds what a file loads. `imports` are certain, and null stands for one that the source does not
+ * name. `paths` are only texts that look like a path, as in plugins: ["./rules/a.js"].
+ */
+function findLocalPaths(file: string, text: string, internalNames: Set<unknown>) {
+  const extension = extname(file);
+  const imports: (string | null)[] = [];
+  const paths: string[] = [];
+  if (CODE_EXTENSIONS.has(extension) || SFC_EXTENSIONS.has(extension)) {
+    for (const script of findScripts(text, extension)) {
+      const jsx = canHoldJsx(extension, script.attributes);
+      const source = stripComments(script.text, jsx);
+      for (const { specifier } of parseModuleReferences(source, jsx)) {
+        const name = toPackageName(specifier);
+        const isLocal = name === null || internalNames.has(name); // also an alias such as #rules
+        // node:fs, bun:sqlite, or an address
+        if (isLocal && !/^(?!file:)[a-z][\w+.-]*:/i.test(specifier)) imports.push(specifier);
+      }
+      if (hasComputedImport(source, jsx)) imports.push(null);
+      paths.push(...findPathTexts(source, jsx));
+    }
+  } else {
+    const isJson = extension === ".json" || /^\s*[{[]/.test(text);
+    paths.push(
+      ...(isJson
+        ? findPathTexts(stripComments(text, false), false)
+        : stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1")).split(/[\s"',[\]]+/)),
+    );
+  }
+  return {
+    imports,
+    paths: paths
+      .map((path) => path.replace(/^<rootDir>\//, "./")) // Jest
+      .filter((path) => isLocalPath(path) || isMaybePath(path)),
+  };
+}
+
+// A configuration that loads more files than this is not followed to its end.
+const MAX_CONFIG_IMPORTS = 100;
+
+/**
+ * Follows the local files that configuration files load, because a custom lint rule or a local
+ * plugin often imports nothing from the package that runs it. What cannot be followed is listed,
+ * with an empty path when the source does not name it.
+ */
+function followConfigFiles(
+  root: string,
+  configFiles: string[],
+  files: Set<string>,
+  internalNames: Set<unknown>,
+  packageNames: Set<string>,
+) {
+  const followed = new Set(configFiles);
+  const data = new Set<string>();
+  const unfollowed = new Map<string, { file: string; path: string }>();
+  const skip = (file: string, path: string) => unfollowed.set(`${file}\n${path}`, { file, path });
+  // A Set visits what is added to it during the loop.
+  for (const file of followed) {
+    if (data.has(file)) continue;
+    const text = readText(root, file, []);
+    if (text === null) {
+      skip(file, "");
+      continue;
+    }
+    const { imports, paths } = findLocalPaths(file, text, internalNames);
+    const follow = (target: string, path: string) => {
+      if (!isFollowed(target)) return;
+      if (!followed.has(target) && followed.size >= MAX_CONFIG_IMPORTS) {
+        skip(file, path);
+        return;
+      }
+      // JSON that code loads, such as package.json, is not a configuration that loads more.
+      const isData = extname(target) === ".json" && CODE_EXTENSIONS.has(extname(file));
+      if (isData && !followed.has(target)) data.add(target);
+      // What was data for one file can be a configuration for another. Added again, it is visited.
+      if (!isData && data.delete(target)) followed.delete(target);
+      followed.add(target);
+    };
+    for (const path of imports) {
+      const target = path?.startsWith(".") ? resolveLocal(file, path, files) : undefined;
+      if (target) follow(target, path!);
+      else skip(file, path ?? "");
+    }
+    for (const path of paths) {
+      // Many tools start at the root of the project, not at the folder of the file.
+      const target = resolveLocal(file, path, files) ?? resolveLocal("", path, files);
+      // Without a file, the path of a script or a configuration is a gap. Another one is probably
+      // an output folder. Without "./", the path can also lead into a package.
+      const isOutput = path
+        .split("/")
+        .some((part) => part === "node_modules" || SKIPPED_DIRECTORIES.has(part));
+      const isLocal =
+        isLocalPath(path) || (path.includes("/") && !packageNames.has(toPackageName(path) ?? ""));
+      if (target) follow(target, path);
+      else if (isLocal && FOLLOWED_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
+    }
+  }
+  return {
+    configImports: [...followed].filter((file) => !configFiles.includes(file)).sort(),
+    unfollowedImports: [...unfollowed.values()],
+  };
+}
+
 export function buildMap({ root, packages }: { root?: string; packages?: string[] | null } = {}) {
   const absoluteRoot = resolve(root ?? process.cwd());
   if (!existsSync(absoluteRoot) || !statSync(absoluteRoot).isDirectory()) {
@@ -1251,7 +1486,10 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
   const requested = packages && packages.length > 0 ? new Set(packages) : null;
   const relevant = requested ?? new Set(declared.keys());
 
-  const usage = new Map<string, { files: Map<string, Set<string>>; subpaths: Set<string> }>();
+  const usage = new Map<
+    string,
+    { files: Map<string, Set<string>>; unnamedFiles: Set<string>; subpaths: Set<string> }
+  >();
   const allMarkers: (ReturnType<typeof parseMarkers>[number] & { file: string })[] = [];
 
   for (const file of files) {
@@ -1281,16 +1519,23 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       const name = toPackageName(specifier);
       if (!name || !relevant.has(name)) continue;
 
-      const entry = usage.get(name) ?? { files: new Map(), subpaths: new Set() };
+      const entry = usage.get(name) ?? {
+        files: new Map(),
+        unnamedFiles: new Set(),
+        subpaths: new Set(),
+      };
       usage.set(name, entry);
       const fileSymbols = entry.files.get(file) ?? new Set();
       entry.files.set(file, fileSymbols);
       for (const symbol of symbols) fileSymbols.add(symbol);
+      if (symbols.length === 0) entry.unnamedFiles.add(file);
       if (specifier !== name) entry.subpaths.add(specifier);
     }
   }
 
   const names = [...relevant].sort();
+  const listed = new Set(files);
+  const packageNames = new Set(declared.keys());
   const result = names.map((name) => {
     const entry = usage.get(name);
     const fileEntries = entry
@@ -1340,8 +1585,11 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
         .filter(({ symbols }) => symbols.some((symbol) => OPAQUE_SYMBOLS.has(symbol)))
         .map(({ file }) => file)
         .sort(),
+      // Such as import "x" and @import "x", after which any file can use what the package adds.
+      unnamedFiles: entry ? [...entry.unnamedFiles].sort() : [],
       subpaths: entry ? [...entry.subpaths].sort() : [],
       configFiles,
+      ...followConfigFiles(absoluteRoot, configFiles, listed, internalNames, packageNames),
       scripts,
       bins,
       fingerprint: computeFingerprint(fileEntries),

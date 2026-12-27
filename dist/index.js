@@ -1309,6 +1309,7 @@ function statedLevel(updateType = "") {
 *     usage is NOT tracked and a targeted grep of those files is needed
 *   - config files and package.json scripts that appear to reference it, and where the
 *     bin names used to match those scripts came from
+*   - the local files that those config files load, and what could not be followed
 *   - WORKAROUND markers in the comments of code, stylesheets, HTML, shell
 *     scripts, YAML, TOML, Python, Ruby, Dockerfiles, and .npmrc
 *   - a usage fingerprint that changes when files or imported symbols change
@@ -2062,6 +2063,34 @@ function parseModuleReferences(source, jsx = true) {
 	});
 	return references;
 }
+/** Whether the call at this index is the value of `const require`, which can have a type. */
+function isAssignedToRequire(tokens, index) {
+	let start = index;
+	while (isCode(tokens[start - 1], ".", "?.")) start -= 2;
+	if (!isCode(tokens[start - 1], "=")) return false;
+	const declaration = tokens.slice(0, start).findLastIndex((token) => isCode(token, "const", "let", "var", ","));
+	return isCode(tokens[start - 2], "require") || isCode(tokens[declaration + 1], "require");
+}
+/**
+* Whether a module loads something that its source does not name, as in import(name),
+* require.resolve(name), and import.meta.glob("*.js"), or with a function other than require that
+* createRequire made. Expects comment-stripped source.
+*/
+function hasComputedImport(source, jsx = true) {
+	const tokens = lexScript(source, jsx);
+	return tokens.some((token, index) => {
+		if (isCode(token, "createRequire")) return isCode(tokens[index + 1], "(") && !isAssignedToRequire(tokens, index);
+		if (!isCode(token, "import", "require")) return false;
+		if (isCode(tokens[index - 1], ".", "?.")) return false;
+		let next = index + 1;
+		while (isCode(tokens[next], ".", "?.")) {
+			if (isCode(tokens[next + 1], "glob")) return true;
+			next += 2;
+		}
+		if (!isCode(tokens[next], "(")) return false;
+		return !(tokens[next + 1]?.kind === "string" && isCode(tokens[next + 2], ")", ",", "as"));
+	});
+}
 const STYLE_RULES = [
 	"@import",
 	"@use",
@@ -2356,6 +2385,165 @@ function readBins(root, packageName) {
 function escapeRegExp(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+const RESOLVED_EXTENSIONS = [
+	...CODE_EXTENSIONS,
+	...SFC_EXTENSIONS,
+	".json"
+];
+/** Finds the listed file that a path in another file leads to, as bundlers and Node.js do. */
+function resolveLocal(from, specifier, files) {
+	const path = posix.join(posix.dirname(from), specifier.replace(/[?#].*$/, "")).replace(/\/$/, "");
+	return [
+		path,
+		path.replace(/\.([cm]?)js(x?)$/, ".$1ts$2"),
+		...RESOLVED_EXTENSIONS.map((extension) => path + extension),
+		...RESOLVED_EXTENSIONS.map((extension) => posix.join(path, `index${extension}`))
+	].find((candidate) => files.has(candidate));
+}
+const FOLLOWED_EXTENSIONS = /* @__PURE__ */ new Set([
+	...RESOLVED_EXTENSIONS,
+	".yaml",
+	".yml"
+]);
+const isFollowed = (file) => FOLLOWED_EXTENSIONS.has(extname(file)) || /^\.[\w-]+rc$/.test(basename(file));
+/** A text such as "./rules/a.js" that can be a file which a configuration loads, or one it writes. */
+const isLocalPath = (text) => /^\.{1,2}\/[^*{}\s]+$/.test(text);
+/** A text such as "test/setup.ts", which is a path only when it leads to a file of the project. */
+const isMaybePath = (text) => /^[^*{}\s:]+$/.test(text) && (text.includes("/") || FOLLOWED_EXTENSIONS.has(extname(text)));
+/** A key such as ignores, excludedFiles, or testPathIgnorePatterns. The tool does not load its value. */
+const isIgnoreKey = (key) => /ignore|exclude/i.test(key);
+/** Removes from YAML without comments what its keys such as ignorePatterns name. */
+function stripIgnoredYaml(source) {
+	const lastBracket = source.lastIndexOf("]");
+	let inline = "";
+	let end = 0;
+	for (const match of source.matchAll(/(?<![\w-])([\w-]+)["']?:[ \t]+(?=\S)/g)) {
+		if (match.index < end || !isIgnoreKey(match[1])) continue;
+		const start = match.index + match[0].length;
+		const close = source[start] === "[" && start < lastBracket ? source.indexOf("]", start) : -1;
+		inline += source.slice(end, match.index);
+		end = close >= 0 ? close + 1 : start + source.slice(start, start + 1e3).search(/[\s,\]}]|$/);
+	}
+	inline += source.slice(end);
+	let ignored = -1;
+	return inline.split(/\r?\n/).filter((line) => {
+		const column = line.search(/\S/);
+		const isInside = column > ignored || column === ignored && line[column] === "-";
+		if (ignored >= 0 && (column < 0 || isInside)) return false;
+		const [, before, key] = /^(\s*(?:-\s+)*)["']?(\w[\w-]*)["']?:\s*$/.exec(line) ?? [];
+		ignored = key && isIgnoreKey(key) ? before.length : -1;
+		return ignored < 0;
+	}).join("\n");
+}
+/** Finds the texts in a configuration that can be paths. `source` is code or JSON. */
+function findPathTexts(source, jsx) {
+	const tokens = lexScript(source, jsx);
+	const closing = findClosings(tokens);
+	const texts = [];
+	let aliasEnd = -1;
+	for (let index = 0; index < tokens.length; index++) {
+		const { kind, value } = tokens[index];
+		const open = isCode(tokens[index + 1], ":") ? index + 2 : index + 1;
+		const end = isCode(tokens[open], "(", "[", "{") ? closing.get(open) : void 0;
+		if ((open === index + 2 ? isIgnoreKey(value) : value === "globalIgnores") && (end !== void 0 || tokens[open]?.kind === "string")) {
+			index = end ?? open;
+			continue;
+		}
+		if (end !== void 0 && value === "alias") aliasEnd = end;
+		if (end !== void 0 && isCode(tokens[index], "join", "resolve")) {
+			const parts = tokens.slice(open, end).filter((token) => token.kind === "string");
+			if (parts.length > 1) texts.push(`./${parts.map((part) => part.value).join("/")}`);
+		}
+		if (kind === "string" && (index > aliasEnd || extname(value))) texts.push(value);
+	}
+	return texts;
+}
+/** Maps the index of each opening bracket to the index of the one that closes it. */
+function findClosings(tokens) {
+	const closing = /* @__PURE__ */ new Map();
+	const open = [];
+	for (const [index, token] of tokens.entries()) if (isCode(token, "(", "[", "{")) open.push(index);
+	else if (isCode(token, ")", "]", "}") && open.length > 0) closing.set(open.pop(), index);
+	return closing;
+}
+/**
+* Finds what a file loads. `imports` are certain, and null stands for one that the source does not
+* name. `paths` are only texts that look like a path, as in plugins: ["./rules/a.js"].
+*/
+function findLocalPaths(file, text, internalNames) {
+	const extension = extname(file);
+	const imports = [];
+	const paths = [];
+	if (CODE_EXTENSIONS.has(extension) || SFC_EXTENSIONS.has(extension)) for (const script of findScripts(text, extension)) {
+		const jsx = canHoldJsx(extension, script.attributes);
+		const source = stripComments(script.text, jsx);
+		for (const { specifier } of parseModuleReferences(source, jsx)) {
+			const name = toPackageName(specifier);
+			if ((name === null || internalNames.has(name)) && !/^(?!file:)[a-z][\w+.-]*:/i.test(specifier)) imports.push(specifier);
+		}
+		if (hasComputedImport(source, jsx)) imports.push(null);
+		paths.push(...findPathTexts(source, jsx));
+	}
+	else {
+		const isJson = extension === ".json" || /^\s*[{[]/.test(text);
+		paths.push(...isJson ? findPathTexts(stripComments(text, false), false) : stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1")).split(/[\s"',[\]]+/));
+	}
+	return {
+		imports,
+		paths: paths.map((path) => path.replace(/^<rootDir>\//, "./")).filter((path) => isLocalPath(path) || isMaybePath(path))
+	};
+}
+const MAX_CONFIG_IMPORTS = 100;
+/**
+* Follows the local files that configuration files load, because a custom lint rule or a local
+* plugin often imports nothing from the package that runs it. What cannot be followed is listed,
+* with an empty path when the source does not name it.
+*/
+function followConfigFiles(root, configFiles, files, internalNames, packageNames) {
+	const followed = new Set(configFiles);
+	const data = /* @__PURE__ */ new Set();
+	const unfollowed = /* @__PURE__ */ new Map();
+	const skip = (file, path) => unfollowed.set(`${file}\n${path}`, {
+		file,
+		path
+	});
+	for (const file of followed) {
+		if (data.has(file)) continue;
+		const text = readText(root, file, []);
+		if (text === null) {
+			skip(file, "");
+			continue;
+		}
+		const { imports, paths } = findLocalPaths(file, text, internalNames);
+		const follow = (target, path) => {
+			if (!isFollowed(target)) return;
+			if (!followed.has(target) && followed.size >= MAX_CONFIG_IMPORTS) {
+				skip(file, path);
+				return;
+			}
+			const isData = extname(target) === ".json" && CODE_EXTENSIONS.has(extname(file));
+			if (isData && !followed.has(target)) data.add(target);
+			if (!isData && data.delete(target)) followed.delete(target);
+			followed.add(target);
+		};
+		for (const path of imports) {
+			const target = path?.startsWith(".") ? resolveLocal(file, path, files) : void 0;
+			if (target) follow(target, path);
+			else skip(file, path ?? "");
+		}
+		for (const path of paths) {
+			const target = resolveLocal(file, path, files) ?? resolveLocal("", path, files);
+			const isOutput = path.split("/").some((part) => part === "node_modules" || SKIPPED_DIRECTORIES.has(part));
+			const isLocal = isLocalPath(path) || path.includes("/") && !packageNames.has(toPackageName(path) ?? "");
+			if (target) follow(target, path);
+			else if (isLocal && FOLLOWED_EXTENSIONS.has(extname(path)) && !isOutput) skip(file, path);
+		}
+	}
+	return {
+		configImports: [...followed].filter((file) => !configFiles.includes(file)).sort(),
+		unfollowedImports: [...unfollowed.values()]
+	};
+}
 function buildMap({ root, packages } = {}) {
 	const absoluteRoot = resolve(root ?? process.cwd());
 	if (!existsSync(absoluteRoot) || !statSync(absoluteRoot).isDirectory()) throw new Error(`Root directory does not exist: ${absoluteRoot}`);
@@ -2401,16 +2589,20 @@ function buildMap({ root, packages } = {}) {
 			if (!name || !relevant.has(name)) continue;
 			const entry = usage.get(name) ?? {
 				files: /* @__PURE__ */ new Map(),
+				unnamedFiles: /* @__PURE__ */ new Set(),
 				subpaths: /* @__PURE__ */ new Set()
 			};
 			usage.set(name, entry);
 			const fileSymbols = entry.files.get(file) ?? /* @__PURE__ */ new Set();
 			entry.files.set(file, fileSymbols);
 			for (const symbol of symbols) fileSymbols.add(symbol);
+			if (symbols.length === 0) entry.unnamedFiles.add(file);
 			if (specifier !== name) entry.subpaths.add(specifier);
 		}
 	}
 	const names = [...relevant].sort();
+	const listed = new Set(files);
+	const packageNames = new Set(declared.keys());
 	const result = names.map((name) => {
 		const entry = usage.get(name);
 		const fileEntries = entry ? [...entry.files.entries()].map(([file, symbols]) => ({
@@ -2438,8 +2630,10 @@ function buildMap({ root, packages } = {}) {
 			files: fileEntries.map(({ file }) => file).sort(),
 			symbols: Object.fromEntries(symbolCounts),
 			opaqueFiles: fileEntries.filter(({ symbols }) => symbols.some((symbol) => OPAQUE_SYMBOLS.has(symbol))).map(({ file }) => file).sort(),
+			unnamedFiles: entry ? [...entry.unnamedFiles].sort() : [],
 			subpaths: entry ? [...entry.subpaths].sort() : [],
 			configFiles,
+			...followConfigFiles(absoluteRoot, configFiles, listed, internalNames, packageNames),
 			scripts,
 			bins,
 			fingerprint: computeFingerprint(fileEntries),
@@ -2967,8 +3161,8 @@ function sourceOf(message, name) {
 	return address && repositoryUrl(address.slice(0, address.indexOf(")")));
 }
 // src/http.ts
-const TIMEOUT_MS = 2e4;
-const MAX_RETRIES = 4;
+const TIMEOUT_MS$1 = 2e4;
+const MAX_RETRIES$1 = 4;
 const BACKOFF_BASE_MS = 1e3;
 const BACKOFF_CAP_MS = 3e4;
 const MAX_RETRY_AFTER_MS = 12e4;
@@ -2977,6 +3171,8 @@ var HttpError = class extends Error {
 	status;
 	retryAfterMs;
 	location;
+	/** Anthropic says with this header whether another try can help. */
+	shouldRetry;
 	/** What `ask` read from the body. It is untrusted. */
 	type;
 	constructor(url, response, type = "") {
@@ -2985,6 +3181,7 @@ var HttpError = class extends Error {
 		this.status = response.status;
 		this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
 		this.location = response.headers.get("location");
+		this.shouldRetry = response.headers.get("x-should-retry");
 		this.type = type;
 	}
 };
@@ -2994,7 +3191,7 @@ var RefusedError = class extends Error {
 		super(`Request refused: ${reason}`);
 	}
 };
-function createHttpClient({ allowed, fetch }) {
+function createHttpClient({ allowed, fetch, timeoutMs = TIMEOUT_MS$1, maxRetries = MAX_RETRIES$1 }) {
 	const base = new URL(allowed);
 	if (base.protocol !== "https:") throw new Error(`${base.origin} must use https, because requests carry a token`);
 	const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
@@ -3007,8 +3204,8 @@ function createHttpClient({ allowed, fetch }) {
 	async function send(url, request, expected, read, signal) {
 		const abort = new AbortController();
 		const timer = setTimeout(() => {
-			abort.abort(/* @__PURE__ */ new Error(`${url.host} gave no answer within ${TIMEOUT_MS / 1e3} seconds`));
-		}, TIMEOUT_MS);
+			abort.abort(/* @__PURE__ */ new Error(`${url.host} gave no answer within ${timeoutMs / 1e3} seconds`));
+		}, timeoutMs);
 		try {
 			const response = await fetch(url, {
 				...request,
@@ -3030,13 +3227,13 @@ function createHttpClient({ allowed, fetch }) {
 		* with one for a repository that was renamed, and asks clients to follow it:
 		* https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#follow-redirects
 		*/
-		async get(address, headers) {
+		async get(address, headers, signal) {
 			const url = check(address);
 			const read = (from) => send(from, { headers }, "ok", async (response) => ({
 				body: await response.text(),
 				headers: response.headers
-			}));
-			return withRetries(async () => {
+			}), signal);
+			const attempt = async () => {
 				try {
 					return await read(url);
 				} catch (error) {
@@ -3049,7 +3246,8 @@ function createHttpClient({ allowed, fetch }) {
 					if (location === null || !URL.canParse(location, url.href)) throw error;
 					return read(check(new URL(location, url).href));
 				}
-			});
+			};
+			return withRetries(attempt, signal, { maxRetries });
 		},
 		/**
 		* Sends a change. Only a DELETE is sent again here. What another request should say can change
@@ -3068,7 +3266,7 @@ function createHttpClient({ allowed, fetch }) {
 			};
 			const attempt = () => send(url, request, "ok", (response) => response.body?.cancel());
 			if (method === "DELETE") {
-				await withRetries(attempt);
+				await withRetries(attempt, void 0, { maxRetries });
 				return;
 			}
 			try {
@@ -3080,25 +3278,33 @@ function createHttpClient({ allowed, fetch }) {
 		/**
 		* Sends a question to an API that takes it as a POST. It changes nothing there, so it is sent
 		* again as in `get`. `readType` finds the kind of an error in the body of the answer. `signal`
-		* ends the request, and the wait before the next one.
+		* ends the request, and the wait before the next one. `headers` can be a function, which is
+		* called for each request, because a token can expire during the wait.
 		*/
-		async ask(address, headers, question, readType, signal) {
+		async ask(address, headers, question, readType, signal, onRetry) {
 			const url = check(address);
-			const request = {
-				method: "POST",
-				headers: {
-					...headers,
-					"content-type": "application/json"
-				},
-				body: JSON.stringify(question)
-			};
+			const body = JSON.stringify(question);
 			const read = async (response) => {
 				if (response.ok) return response.text();
 				const body = await response.text().catch(() => "");
 				const error = new HttpError(url, response, readType(body));
 				throw error.status === 403 ? markFinal(error) : error;
 			};
-			return withRetries(() => send(url, request, "any", read, signal), signal);
+			const attempt = async () => {
+				const request = {
+					method: "POST",
+					headers: {
+						...typeof headers === "function" ? await headers() : headers,
+						"content-type": "application/json"
+					},
+					body
+				};
+				return send(url, request, "any", read, signal);
+			};
+			return withRetries(attempt, signal, {
+				maxRetries,
+				onRetry
+			});
 		},
 		/**
 		* Reads a file that the API keeps on another host, to which it answers with a redirect. The
@@ -3107,7 +3313,7 @@ function createHttpClient({ allowed, fetch }) {
 		*/
 		async download(address, headers, isAllowed) {
 			const url = check(address);
-			return withRetries(async () => {
+			const attempt = async () => {
 				const location = await send(url, { headers }, 302, async (response) => {
 					await response.body?.cancel();
 					return response.headers.get("location") ?? "";
@@ -3116,7 +3322,8 @@ function createHttpClient({ allowed, fetch }) {
 				const isPlain = target?.protocol === "https:" && !target.port && !target.username && !target.password;
 				if (!target || !isPlain || !isAllowed(target.hostname)) throw new RefusedError(`the redirect leads to ${target?.origin ?? "no address"}`);
 				return send(target, { headers: {} }, "ok", readEnd);
-			});
+			};
+			return withRetries(attempt, void 0, { maxRetries });
 		}
 	};
 }
@@ -3125,12 +3332,14 @@ function markFinal(error) {
 	if (error instanceof Error) finalErrors.add(error);
 	return error;
 }
-async function withRetries(attempt, signal) {
+/** `onRetry` is called right before each new try, and prevents it by returning false. */
+async function withRetries(attempt, signal, { maxRetries = MAX_RETRIES$1, onRetry } = {}) {
+	if (maxRetries === 0) return attempt();
 	for (let retries = 0;; retries++) try {
 		return await attempt();
 	} catch (error) {
-		const wait = retries < MAX_RETRIES ? retryDelay(error, retries) : null;
-		if (wait === null || !await sleep(wait, signal)) throw markFinal(error);
+		const wait = retries < maxRetries ? retryDelay(error, retries) : null;
+		if (wait === null || !await sleep(wait, signal) || onRetry?.() === false) throw markFinal(error);
 	}
 }
 /** Returns false when the signal ended the wait. */
@@ -3169,7 +3378,8 @@ const isRateLimit = (error) => error instanceof HttpError && (error.status === 4
 function retryDelay(error, retries) {
 	if (error instanceof RefusedError || error instanceof Error && finalErrors.has(error)) return null;
 	if (error instanceof HttpError) {
-		if (!isRateLimit(error) && error.status < 500) return null;
+		if (error.shouldRetry === "false") return null;
+		if (error.shouldRetry !== "true" && !isRateLimit(error) && error.status < 500) return null;
 		if (error.retryAfterMs !== null) return error.retryAfterMs <= MAX_RETRY_AFTER_MS ? error.retryAfterMs : null;
 	}
 	return Math.random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** retries);
@@ -3357,6 +3567,7 @@ function gatherUse({ root, ecosystem, updates, files }) {
 		...none,
 		workarounds,
 		actions: actions.filter(({ files }) => files.length > 0),
+		unreadFiles: map.skippedFiles.map(({ file }) => file).filter((file) => /\.ya?ml$/.test(file)),
 		limits: limitsOf(map, []),
 		notes: actions.filter(({ files }) => files.length === 0).map(({ name }) => unknown(name, "no workflow file that uses it was found in the checkout"))
 	};
@@ -3375,6 +3586,7 @@ function gatherUse({ root, ecosystem, updates, files }) {
 		actions: [],
 		workarounds,
 		isPartial: map.skippedFiles.length + map.skippedFolders.length > 0 || void 0,
+		unreadFiles: map.skippedFiles.map(({ file }) => file),
 		notes: map.packages.filter(({ name, declared }) => declared.length === 0 && direct.includes(name)).map(({ name }) => unknown(name, "no `package.json` in the checkout declares it")),
 		limits: limitsOf(map, packages)
 	};
@@ -3844,113 +4056,16 @@ function readData(comment) {
 		return {};
 	}
 }
-// src/providers/triage/types.ts
-/** The message says what happened, such as `503`. It can hold untrusted text, but never the key. */
-var ProviderError = class extends Error {
-	kind;
-	/** What an answer cost that was not valid. */
-	tokens;
-	constructor(kind, message, tokens = {
-		input: 0,
-		output: 0
-	}) {
-		super(message);
-		this.tokens = tokens;
-		this.name = "ProviderError";
-		this.kind = kind;
-	}
-};
-// src/providers/triage/subq.ts
-const API = "https://api.subq.ai/v1";
-const MODEL = "subq-snap-1.3";
-const subq$1 = {
-	id: "subq",
-	name: "SubQ",
-	model: MODEL,
-	keyInput: "subq-api-key",
-	connect({ key, fetch }) {
-		const http = createHttpClient({
-			allowed: API,
-			fetch
-		});
-		return async (state, questions, signal) => {
-			if (!/^[\x21-\x7e]+$/.test(key)) throw new ProviderError("auth", "it has a space, a line break, or another invalid character");
-			const question = {
-				model: MODEL,
-				store: false,
-				state,
-				questions
-			};
-			const headers = { authorization: `Bearer ${key}` };
-			let body;
-			try {
-				body = await http.ask(`${API}/systemone`, headers, question, errorType, signal);
-			} catch (error) {
-				throw toProviderError(error);
-			}
-			const { answers, usage } = parse(body) ?? {};
-			const tokens = {
-				input: count(usage?.input_tokens),
-				output: count(usage?.output_tokens)
-			};
-			return {
-				answers: readAnswers(questions, answers, tokens),
-				tokens
-			};
-		};
-	}
-};
-function parse(body) {
-	try {
-		return JSON.parse(body);
-	} catch {
-		return;
-	}
+// src/investigate.ts
+/**
+* Says why no text model looks at the release notes that need a closer look, as whole sentences for
+* the "Could not verify" section. Issue #15 adds the investigation itself.
+*/
+function investigationLimits({ items, total, isAllowed }, { findProblem }, env) {
+	const isSettled = items.length === total && items.every(({ result }) => result === "routine");
+	const problem = isAllowed && !isSettled ? findProblem(env) : "";
+	return problem ? [`No release note was compared with the code of the project, because ${problem}.`] : [];
 }
-function errorType(body) {
-	const type = parse(body)?.detail?.error_type;
-	return typeof type === "string" ? type.slice(0, 50) : "";
-}
-function toProviderError(error) {
-	if (!(error instanceof HttpError)) return new ProviderError("retryable", error instanceof Error && !(error instanceof TypeError) ? error.message : "the request failed");
-	const { status, type } = error;
-	const message = [status, type].filter(Boolean).join(", ");
-	if ([
-		401,
-		402,
-		403
-	].includes(status)) return new ProviderError("auth", message);
-	if ([
-		400,
-		413,
-		422
-	].includes(status)) return new ProviderError("invalid-item", message);
-	return new ProviderError("retryable", String(status));
-}
-const count = (value) => isIn(value, Number.MAX_SAFE_INTEGER) ? value : 0;
-const isIn = (value, max) => typeof value === "number" && value >= 0 && value <= max;
-/** Rejects the whole answer when one part does not have the documented form. */
-function readAnswers(questions, answers, tokens) {
-	const read = Object.entries(questions).map(([name, question]) => {
-		const answer = answers?.[name];
-		if (question.type === "noul") {
-			if (!isIn(answer?.noul, 1)) throw new ProviderError("invalid-answer", name, tokens);
-			return [name, { noul: answer.noul }];
-		}
-		const { choice, probabilities, confidence } = answer ?? {};
-		const options = Object.keys(question.criteria);
-		if (!options.includes(choice) || !options.every((option) => isIn(probabilities?.[option], 1)) || !isIn(confidence, 1)) throw new ProviderError("invalid-answer", name, tokens);
-		return [name, {
-			choice,
-			probabilities,
-			confidence
-		}];
-	});
-	return Object.fromEntries(read);
-}
-// src/providers/index.ts
-/** The adapters that the input `triage-provider` can choose. */
-const triageProviders = [subq$1];
 // src/runtime.ts
 /** Reads an input of action.yml. GitHub passes `config-path` as `INPUT_CONFIG-PATH`. */
 function getInput(env, name) {
@@ -3968,8 +4083,19 @@ function log(text) {
 }
 /** Shows an error on the run's page. The text is escaped, so it cannot end the command. */
 function logError(text) {
+	command("error", text);
+}
+/**
+* Tells the runner to show `***` in place of a secret from now on. The runner reads this line and
+* does not show the secret:
+* https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#masking-a-value-in-a-log
+*/
+function maskSecret(secret) {
+	command("add-mask", secret);
+}
+function command(name, text) {
 	const data = text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
-	console.log(`::error::${data}`);
+	console.log(`::${name}::${data}`);
 }
 function setOutputs(env, outputs) {
 	for (const [name, value] of Object.entries(outputs)) {
@@ -3983,6 +4109,383 @@ function writeSummary(env, markdown) {
 function append(file, text) {
 	if (file) appendFileSync(file, text);
 }
+// src/providers/types.ts
+/** The message says what happened, such as `503`. It can hold untrusted text, but never the key. */
+var ProviderError = class extends Error {
+	kind;
+	/** What an answer cost that was not valid. */
+	tokens;
+	/**
+	* What the report says instead of the general reason for the kind. It is Markdown that the
+	* adapter wrote, so it never holds text from an answer.
+	*/
+	reason;
+	/** Set when the provider got no request that can cost something, as when a sign-in failed. */
+	isFree;
+	constructor(kind, message, { tokens = {
+		input: 0,
+		output: 0
+	}, reason = "", isFree = false } = {}) {
+		super(message);
+		this.tokens = tokens;
+		this.name = "ProviderError";
+		this.kind = kind;
+		this.reason = reason;
+		this.isFree = isFree;
+	}
+};
+/** Says why there is no answer, as the end of a sentence that starts with "because". */
+function reasonOf({ kind, message, reason }, name) {
+	if (reason) return reason;
+	const detail = prose(message);
+	switch (kind) {
+		case "auth": return `${name} rejected the key (${detail})`;
+		case "retryable": return `${name} did not answer (${detail})`;
+		case "invalid-item": return `${name} refused the request (${detail})`;
+		case "invalid-answer": return `the answer of ${name} was not valid (${detail})`;
+	}
+}
+// src/providers/answers.ts
+/** Reads JSON, and gives `undefined` for anything else. */
+function parse(body) {
+	try {
+		return JSON.parse(body);
+	} catch {
+		return;
+	}
+}
+const isIn = (value, max) => typeof value === "number" && value >= 0 && value <= max;
+const count = (value) => isIn(value, Number.MAX_SAFE_INTEGER) ? value : 0;
+/**
+* Whether a header can hold the text. The error of `fetch` for a header with a line break quotes the
+* whole header, so nothing else may be sent as a key.
+*/
+const isToken = (value) => typeof value === "string" && /^[\x21-\x7e]+$/.test(value);
+/** `statuses` are those that have a meaning for the provider. Every other one is `retryable`. */
+function toProviderError(error, statuses) {
+	if (error instanceof ProviderError) return error;
+	if (!(error instanceof HttpError)) return new ProviderError("retryable", error instanceof Error && !(error instanceof TypeError) ? error.message : "the request failed");
+	const { status, type } = error;
+	for (const [kind, known] of Object.entries(statuses)) if (known.includes(status)) return new ProviderError(kind, [status, type].filter(Boolean).join(", "));
+	return new ProviderError("retryable", String(status));
+}
+// src/providers/text/federation.ts
+const API$1 = "https://api.anthropic.com";
+/** A token that is about to expire is replaced, so that it does not expire on the way. */
+const REFRESH_MS = 6e4;
+const HISTORY = "https://platform.claude.com/keys/workload-identity?tab=history";
+const SETUP = "https://github.com/schalkneethling/dependency-triage#step-2-let-one-workflow-use-your-anthropic-organization";
+const REQUIRED = {
+	federation_rule_id: "anthropic-federation-rule-id",
+	organization_id: "anthropic-organization-id"
+};
+const INPUTS = {
+	...REQUIRED,
+	service_account_id: "anthropic-service-account-id",
+	workspace_id: "anthropic-workspace-id"
+};
+const readIds = (env) => Object.fromEntries(Object.entries(INPUTS).flatMap(([field, input]) => {
+	const id = getInput(env, input);
+	return id ? [[field, id]] : [];
+}));
+function findProblem(env) {
+	const ids = readIds(env);
+	if (Object.keys(ids).length === 0) return `Anthropic federation is not configured. The [setup guide](${SETUP}) explains how to do that`;
+	const missing = Object.entries(REQUIRED).find(([field]) => !ids[field]);
+	if (missing) return `the input \`${missing[1]}\` is empty, and Anthropic federation needs it`;
+	return URL.canParse(env.ACTIONS_ID_TOKEN_REQUEST_URL ?? "") && isToken(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) ? "" : "the job does not have the permission `id-token: write`, which Anthropic federation needs";
+}
+/** Gives a function that returns the header for a request to Anthropic, with a token that works. */
+function createFederation({ env, fetch }) {
+	let accessToken = "";
+	let expiresAt = 0;
+	async function requestJwt(signal) {
+		const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+		url.searchParams.set("audience", API$1);
+		const github = createHttpClient({
+			allowed: url.origin,
+			fetch,
+			maxRetries: 0
+		});
+		const headers = { authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` };
+		const { body } = await github.get(url.href, headers, signal);
+		const jwt = parse(body)?.value;
+		if (!isToken(jwt)) throw markFinal(refused("GitHub sent no identity token"));
+		maskSecret(jwt);
+		return jwt;
+	}
+	async function authenticate(signal) {
+		const anthropic = createHttpClient({
+			allowed: API$1,
+			fetch,
+			maxRetries: 0
+		});
+		let hasJwt = false;
+		const attempt = async () => {
+			hasJwt = false;
+			const assertion = await requestJwt(signal);
+			hasJwt = true;
+			const grant = {
+				grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+				assertion,
+				...readIds(env)
+			};
+			return anthropic.ask(`${API$1}/v1/oauth/token`, {}, grant, () => "", signal);
+		};
+		let body;
+		try {
+			body = await withRetries(attempt, signal, { maxRetries: 3 });
+		} catch (error) {
+			throw explain$1(error, hasJwt);
+		}
+		const { access_token: token, expires_in: seconds } = parse(body) ?? {};
+		if (!isToken(token) || !isIn(seconds, Number.MAX_SAFE_INTEGER)) throw refused("the answer of Anthropic to the token exchange was not valid");
+		maskSecret(token);
+		accessToken = token;
+		expiresAt = Date.now() + seconds * 1e3;
+	}
+	return async (signal) => {
+		if (Date.now() >= expiresAt - REFRESH_MS) try {
+			await authenticate(signal);
+		} catch (error) {
+			throw markFinal(error);
+		}
+		return { authorization: `Bearer ${accessToken}` };
+	};
+}
+const refused = (reason) => new ProviderError("auth", reason, {
+	reason,
+	isFree: true
+});
+function explain$1(error, hasJwt) {
+	if (error instanceof ProviderError) return error;
+	const status = error instanceof HttpError ? error.status : 0;
+	if (!hasJwt) return status >= 400 && status < 500 && status !== 429 ? refused(`GitHub refused to sign an identity token (${status})`) : withReason(error, "GitHub did not sign an identity token");
+	if (status === 401) return refused(`the Anthropic federation rule refused this run. The [authentication history](${HISTORY}) shows why`);
+	if (status >= 400 && status < 500 && status !== 429) return refused(`Anthropic did not accept the token exchange (${status}). Check the four \`anthropic-\` inputs`);
+	return withReason(error, "Anthropic did not answer the token exchange");
+}
+function withReason(error, text) {
+	const { kind, message } = toProviderError(error, {});
+	return new ProviderError(kind, message, {
+		reason: error instanceof HttpError ? `${text} (${error.status})` : text,
+		isFree: true
+	});
+}
+// src/providers/text/anthropic.ts
+const TIMEOUT_MS = 12e4;
+const CONSOLE = "https://platform.claude.com";
+const anthropic = {
+	id: "anthropic",
+	name: "Claude",
+	models: {
+		standard: "claude-haiku-5-5",
+		escalated: "claude-sonnet-5-5"
+	},
+	findProblem,
+	connect({ env, fetch, models }) {
+		const http = createHttpClient({
+			allowed: API$1,
+			fetch,
+			timeoutMs: TIMEOUT_MS,
+			maxRetries: 3
+		});
+		const authorize = createFederation({
+			env,
+			fetch
+		});
+		return async ({ role, system, tools, isPrefixCacheable, messages, answer, maxTokens, signal, onRetry }) => {
+			const question = {
+				model: models[role],
+				max_tokens: maxTokens,
+				system: [{
+					type: "text",
+					text: system,
+					...isPrefixCacheable && { cache_control: { type: "ephemeral" } }
+				}],
+				...tools.length > 0 && { tools: tools.map(toTool) },
+				messages: messages.map(toMessage),
+				output_config: {
+					effort: "medium",
+					...answer && { format: {
+						type: "json_schema",
+						schema: answer
+					} }
+				}
+			};
+			const headers = async () => ({
+				...await authorize(signal),
+				"anthropic-version": "2026-10-21"
+			});
+			let body;
+			try {
+				body = await http.ask(`${API$1}/v1/messages`, headers, question, errorType$1, signal, onRetry);
+			} catch (error) {
+				throw explain(error, models[role]);
+			}
+			return readTurn(parse(body));
+		};
+	}
+};
+const toTool = ({ name, description, parameters }) => ({
+	name,
+	description,
+	strict: true,
+	input_schema: parameters
+});
+function toMessage(message) {
+	switch (message.from) {
+		case "action": return {
+			role: "user",
+			content: message.text
+		};
+		case "model": return {
+			role: "assistant",
+			content: message.turn.raw
+		};
+		case "tools": return {
+			role: "user",
+			content: message.results.map(({ id, text, isError }) => ({
+				type: "tool_result",
+				tool_use_id: id,
+				content: text,
+				...isError && { is_error: true }
+			}))
+		};
+	}
+}
+/** The code is more precise, such as `enforced_spend_limit_reached` for a `rate_limit_error`. */
+function errorType$1(body) {
+	const { type, details } = parse(body)?.error ?? {};
+	const known = details?.error_code ?? type;
+	return typeof known === "string" && /^[a-z_]{1,50}$/.test(known) ? known : "";
+}
+function explain(error, model) {
+	const status = error instanceof HttpError ? error.status : 0;
+	const reason = {
+		401: "Anthropic rejected the access token of this run (401)",
+		402: `Anthropic reports a problem with the billing of the organization (402). See the [Claude Console](${CONSOLE})`,
+		403: "Anthropic does not allow the service account to do this (403)",
+		404: "Anthropic does not know the model, or the organization cannot use it (404). Check the inputs `text-model` and `text-model-escalated`"
+	}[status];
+	if (reason) return new ProviderError("auth", `${status}, ${model}`, { reason });
+	return toProviderError(error, { "invalid-item": [
+		400,
+		413,
+		422
+	] });
+}
+const stopReasons = {
+	tool_use: "tool-calls",
+	end_turn: "end",
+	max_tokens: "max-tokens",
+	model_context_window_exceeded: "max-tokens",
+	refusal: "refusal"
+};
+function readTurn(answer) {
+	const { content, stop_reason: stop, usage } = answer ?? {};
+	const isCount = (value) => isIn(value, Number.MAX_SAFE_INTEGER);
+	if (!isCount(usage?.input_tokens) || !isCount(usage.output_tokens)) throw new ProviderError("invalid-answer", "it does not say how many tokens it used");
+	const tokens = {
+		input: usage.input_tokens + count(usage.cache_creation_input_tokens) + count(usage.cache_read_input_tokens),
+		output: usage.output_tokens
+	};
+	if (!Array.isArray(content)) throw new ProviderError("invalid-answer", "it has no content", { tokens });
+	const stopReason = typeof stop === "string" && Object.hasOwn(stopReasons, stop) ? stopReasons[stop] : void 0;
+	if (!stopReason) throw new ProviderError("invalid-answer", `stop reason: ${typeof stop === "string" ? stop.slice(0, 50) : "none"}`, { tokens });
+	const toolCalls = content.filter((block) => block?.type === "tool_use").map(({ id, name, input }) => ({
+		id,
+		name,
+		input
+	}));
+	const isCall = ({ id, name }) => typeof id === "string" && typeof name === "string";
+	if (!toolCalls.every(isCall) || stopReason === "tool-calls" && toolCalls.length === 0) throw new ProviderError("invalid-answer", "a tool call is not complete", { tokens });
+	return {
+		text: content.flatMap((block) => block?.type === "text" && typeof block.text === "string" ? [block.text] : []),
+		toolCalls,
+		stopReason,
+		tokens,
+		raw: content
+	};
+}
+// src/providers/triage/subq.ts
+const API = "https://api.subq.ai/v1";
+const MODEL = "subq-snap-1.3";
+function errorType(body) {
+	const type = parse(body)?.detail?.error_type;
+	return typeof type === "string" ? type.slice(0, 50) : "";
+}
+/** Rejects the whole answer when one part does not have the documented form. */
+function readAnswers(questions, answers, tokens) {
+	const read = Object.entries(questions).map(([name, question]) => {
+		const answer = answers?.[name];
+		if (question.type === "noul") {
+			if (!isIn(answer?.noul, 1)) throw new ProviderError("invalid-answer", name, { tokens });
+			return [name, { noul: answer.noul }];
+		}
+		const { choice, probabilities, confidence } = answer ?? {};
+		const options = Object.keys(question.criteria);
+		if (!options.includes(choice) || !options.every((option) => isIn(probabilities?.[option], 1)) || !isIn(confidence, 1)) throw new ProviderError("invalid-answer", name, { tokens });
+		return [name, {
+			choice,
+			probabilities,
+			confidence
+		}];
+	});
+	return Object.fromEntries(read);
+}
+// src/providers/index.ts
+/** The adapters that the input `triage-provider` can choose. */
+const triageProviders = [{
+	id: "subq",
+	name: "SubQ",
+	model: MODEL,
+	keyInput: "subq-api-key",
+	connect({ key, fetch }) {
+		const http = createHttpClient({
+			allowed: API,
+			fetch
+		});
+		return async (state, questions, signal) => {
+			if (!isToken(key)) throw new ProviderError("auth", "it has a space, a line break, or another invalid character");
+			const question = {
+				model: MODEL,
+				store: false,
+				state,
+				questions
+			};
+			const headers = { authorization: `Bearer ${key}` };
+			let body;
+			try {
+				body = await http.ask(`${API}/systemone`, headers, question, errorType, signal);
+			} catch (error) {
+				throw toProviderError(error, {
+					auth: [
+						401,
+						402,
+						403
+					],
+					"invalid-item": [
+						400,
+						413,
+						422
+					]
+				});
+			}
+			const { answers, usage } = parse(body) ?? {};
+			const tokens = {
+				input: count(usage?.input_tokens),
+				output: count(usage?.output_tokens)
+			};
+			return {
+				answers: readAnswers(questions, answers, tokens),
+				tokens
+			};
+		};
+	}
+}];
+/** The adapters that the input `text-provider` can choose. */
+const textProviders = [anthropic];
 // src/triage.ts
 const calibrated = { subq: { "subq-snap-1.3": {
 	"date": "2026-12-26",
@@ -4016,6 +4519,7 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 		model: provider.model,
 		total: all.length,
 		items: [],
+		isAllowed: true,
 		isUsed: false,
 		tokens: {
 			input: 0,
@@ -4027,10 +4531,12 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 	const notAnalyzed = (reason) => `The release notes were not analyzed, because ${reason}`;
 	if (all.length === 0) return result;
 	if (config.maxModelReviews === 0 || config.maxItems === 0) {
+		result.isAllowed = false;
 		result.limits.push(notAnalyzed("the configuration allows no use of a model."));
 		return result;
 	}
 	if (modelReviews >= config.maxModelReviews) {
+		result.isAllowed = false;
 		const limit = config.maxModelReviews === 1 ? "1 review" : `${config.maxModelReviews} reviews`;
 		result.notes.push(notAnalyzed(`this pull request reached its limit of ${limit} with a model (\`maxModelReviews\`).`));
 		return result;
@@ -4115,15 +4621,6 @@ function byTier({ releases, updates }) {
 	})));
 }
 const releasesPage = (source) => source?.startsWith("https://github.com/") ? `${source}/releases` : source;
-function reasonOf({ kind, message }, name) {
-	const detail = prose(message);
-	switch (kind) {
-		case "auth": return `${name} rejected the key (${detail})`;
-		case "retryable": return `${name} did not answer (${detail})`;
-		case "invalid-item": return `${name} refused the request (${detail})`;
-		case "invalid-answer": return `the answer of ${name} was not valid (${detail})`;
-	}
-}
 /**
 * Spike #2 measured these words, and one request for all questions about one item. Asked alone,
 * `breaking` missed an obvious breaking change (docs/spikes/2-snap.md).
@@ -4265,12 +4762,19 @@ async function review({ env, fetch, providers = triageProviders }) {
 			root
 		};
 	};
-	const run = async () => {
-		const provider = providers.find(({ id }) => id === getInput(env, "triage-provider"));
-		if (!provider) {
-			const known = providers.map(({ id }) => id).join(", ");
-			return fail("Configuration error", `triage-provider must be one of these: ${known}`);
+	/** Finds the adapter that an input names, and fails the run when there is none. */
+	const choose = (input, known) => {
+		const chosen = known.find(({ id }) => id === getInput(env, input));
+		if (!chosen) {
+			const ids = known.map(({ id }) => id).join(", ");
+			fail("Configuration error", `${input} must be one of these: ${ids}`);
 		}
+		return chosen;
+	};
+	const run = async () => {
+		const provider = choose("triage-provider", providers);
+		const textProvider = choose("text-provider", textProviders);
+		if (!provider || !textProvider) return;
 		const trigger = readTrigger(env.GITHUB_EVENT_NAME ?? "", JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? "", "utf8")), getInput(env, "pull-request"));
 		const stop = (reason) => {
 			outputs["skipped-reason"] = reason;
@@ -4283,7 +4787,10 @@ async function review({ env, fetch, providers = triageProviders }) {
 			token: getInput(env, "github-token"),
 			fetch
 		});
-		if (trigger.kind === "sweep") return sweep(github, provider);
+		if (trigger.kind === "sweep") return sweep(github, {
+			provider,
+			textProvider
+		});
 		const found = await findPullRequest(github, trigger);
 		if ("skip" in found) return stop(found.skip);
 		const { number, head } = found.pull;
@@ -4296,7 +4803,8 @@ async function review({ env, fetch, providers = triageProviders }) {
 		const finished = trigger.kind === "commit" ? trigger.finished : void 0;
 		const checkout = {
 			...readCheckout(),
-			provider
+			provider,
+			textProvider
 		};
 		const result = await reviewPull(github, found.pull, {
 			...checkout,
@@ -4309,14 +4817,14 @@ async function review({ env, fetch, providers = triageProviders }) {
 		if (await finish(github, number, result)) status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.readiness}. The report is in the pull request's comment and in the job summary.`;
 	};
 	/** Reviews every open pull request of Dependabot. A problem with one does not stop the others. */
-	const sweep = async (github, provider) => {
+	const sweep = async (github, adapters) => {
 		const pulls = await openPullRequests(github);
 		const text = `Open pull requests by Dependabot: ${pulls.length}.`;
 		summary.push(text);
 		log(text);
 		const checkout = {
 			...readCheckout(),
-			provider
+			...adapters
 		};
 		for (const { number } of pulls) {
 			summary.push(`### Pull request #${number}`);
@@ -4359,7 +4867,7 @@ async function review({ env, fetch, providers = triageProviders }) {
 		}
 	};
 	/** Reviews one pull request that passed the gate, unless its state says that there is no need. */
-	const reviewPull = async (github, pull, { config, root, provider, isManual, finished }) => {
+	const reviewPull = async (github, pull, { config, root, provider, textProvider, isManual, finished }) => {
 		const { number, head } = pull;
 		const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
 		if (checks === null) {
@@ -4386,6 +4894,7 @@ async function review({ env, fetch, providers = triageProviders }) {
 			config,
 			modelReviews: countModelReviews(listed)
 		});
+		triage$1.limits.push(...investigationLimits(triage$1, textProvider, env));
 		const engines = triage$1.isUsed ? [triage$1.model] : [];
 		const result = readiness(checks);
 		const report = renderComment({

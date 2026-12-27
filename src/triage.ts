@@ -1,13 +1,8 @@
 import type { Release } from "./core/release-notes.ts";
-import { codeSpan, prose, webLink } from "./core/text.ts";
+import { codeSpan, webLink } from "./core/text.ts";
 import type { Facts } from "./facts.ts";
-import {
-  type Answers,
-  type ChoiceAnswer,
-  ProviderError,
-  type Tokens,
-  type TriageProvider,
-} from "./providers/triage/types.ts";
+import type { Answers, ChoiceAnswer, TriageProvider } from "./providers/triage/types.ts";
+import { ProviderError, reasonOf, type Tokens } from "./providers/types.ts";
 import thresholdsFile from "./thresholds.json" with { type: "json" };
 
 // Asks a triage provider about each release note, and decides what its answers mean. The provider
@@ -45,6 +40,8 @@ export interface Triage {
   /** How many release notes there are, also those that were not triaged. */
   total: number;
   items: TriagedItem[];
+  /** Whether the configuration and the limit of the pull request let a model work. */
+  isAllowed: boolean;
   /** Whether the provider answered at least once, also when the answer was not valid. */
   isUsed: boolean;
   tokens: Tokens;
@@ -82,6 +79,7 @@ export async function triage({
     model: provider.model,
     total: all.length,
     items: [],
+    isAllowed: true,
     isUsed: false,
     tokens: { input: 0, output: 0 },
     notes: [],
@@ -92,10 +90,12 @@ export async function triage({
     return result;
   }
   if (config.maxModelReviews === 0 || config.maxItems === 0) {
+    result.isAllowed = false;
     result.limits.push(notAnalyzed("the configuration allows no use of a model."));
     return result;
   }
   if (modelReviews >= config.maxModelReviews) {
+    result.isAllowed = false;
     const limit = config.maxModelReviews === 1 ? "1 review" : `${config.maxModelReviews} reviews`;
     result.notes.push(
       notAnalyzed(
@@ -203,20 +203,6 @@ function byTier({ releases, updates }: Facts): Item[] {
 
 const releasesPage = (source: string | undefined) =>
   source?.startsWith("https://github.com/") ? `${source}/releases` : source;
-
-function reasonOf({ kind, message }: ProviderError, name: string): string {
-  const detail = prose(message);
-  switch (kind) {
-    case "auth":
-      return `${name} rejected the key (${detail})`;
-    case "retryable":
-      return `${name} did not answer (${detail})`;
-    case "invalid-item":
-      return `${name} refused the request (${detail})`;
-    case "invalid-answer":
-      return `the answer of ${name} was not valid (${detail})`;
-  }
-}
 
 /**
  * Spike #2 measured these words, and one request for all questions about one item. Asked alone,

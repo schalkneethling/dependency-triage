@@ -2,7 +2,7 @@
 
 A GitHub Action that helps you decide whether to merge a Dependabot update. Once every check on the pull request has finished, it reviews the update and posts one comment: whether the update is ready to merge, which changes could break your own code, which new additions could improve it, and which workarounds the update lets you remove.
 
-The Action is not released yet, so nobody has followed this guide from start to end. It describes the first release, `v0.1.0`. The Anthropic inputs arrive with [#14](https://github.com/schalkneethling/dependency-triage/issues/14). Until then, SubQ sorts the release notes, and nothing investigates them further.
+The Action is not released yet, so nobody has followed this guide from start to end. It describes the first release, `v0.1.0`. The connection to Anthropic exists, but no review uses it before [#15](https://github.com/schalkneethling/dependency-triage/issues/15). Until then, SubQ sorts the release notes, nothing investigates them further, and nothing is sent to Anthropic.
 
 ## Setup
 
@@ -166,7 +166,7 @@ GitHub Actions is free for public repositories. In a private repository, each jo
 GitHub's own API receives the comment. When you connect the two services, they receive:
 
 - **SubQ:** the names of the updated packages, each release note (at most 2,000 characters) with the heading above it, the names that your code imports from a package, whether you configure it or run it in a package script, and the descriptions in your [workaround markers](#workaround-markers). It does not receive the names of your files.
-- **Anthropic**, from [#14](https://github.com/schalkneethling/dependency-triage/issues/14) on: the same, the parts of files that the model asks to read, and the quoted lines of failed checks.
+- **Anthropic**, from [#15](https://github.com/schalkneethling/dependency-triage/issues/15) on: the same, the parts of files that the model asks to read, and the quoted lines of failed checks.
 
 ## Configuration
 
@@ -188,7 +188,36 @@ The Action reads an optional JSON file, `.github/dependency-triage.json`, from t
 
 When a key has the wrong type, the Action uses the default for that key, shows a configuration error in the job summary, and fails the run, whether or not it reviews the pull request. An unknown key or a missing file is only a warning in the job summary.
 
-The inputs and outputs are described in [action.yml](action.yml). [#14](https://github.com/schalkneethling/dependency-triage/issues/14) and [#15](https://github.com/schalkneethling/dependency-triage/issues/15) add the inputs and limits for Anthropic.
+The inputs and outputs are described in [action.yml](action.yml).
+
+### The inputs for Anthropic
+
+The example workflow passes the four IDs of [step 2](#step-2-let-one-workflow-use-your-anthropic-organization). They have no default.
+
+| Input                          | Needed                                                       |
+| ------------------------------ | ------------------------------------------------------------ |
+| `anthropic-federation-rule-id` | Yes                                                          |
+| `anthropic-organization-id`    | Yes                                                          |
+| `anthropic-service-account-id` | No. If you set it, it must be the account of the rule        |
+| `anthropic-workspace-id`       | Only when the federation rule allows more than one workspace |
+
+When an ID that is needed is empty, or the job does not have the permission `id-token: write`, the Action asks GitHub for no token and sends nothing to Anthropic. If a release note needs a closer look, the report says under "Could not verify" what is missing.
+
+Claude Haiku 5.5 looks at most packages, and Claude Sonnet 5.5 at the few that need a stronger model. `text-model` and `text-model-escalated` replace them with the ID of [another Claude model](https://platform.claude.com/docs/en/models/overview).
+
+### What Claude can do, and its limits
+
+Claude never gets a shell, the network, or the environment of the job. It can call three tools, and they only read:
+
+| Tool                 | What it reads                                    | Limit                   |
+| -------------------- | ------------------------------------------------ | ----------------------- |
+| `read_file`          | One file that has to do with the updated package | 80 lines in each call   |
+| `search_code`        | The same files, for a fixed text                 | 40 matches in each call |
+| `read_release_notes` | Release notes that the Action fetched before     | 20,000 characters       |
+
+The files that have to do with a package are those that import it, configure it, declare it, or have a [workaround marker](#workaround-markers) for it, and the local files that its configuration files load or name. Files whose name says that they often hold a secret, such as `.npmrc` and `secrets.json`, are left out, and so is a file that holds a private key. The Action cannot find every secret, so do not commit one.
+
+One review uses at most 400,000 input tokens and 30,000 output tokens, and the conversation about one package has at most 10 turns. A request that fails is sent again up to 3 times. The Action does not send a request when the most that it can cost does not fit into the rest. We found no statement from Anthropic on whether a failed request costs something, so each new try counts in full.
 
 ## The comment
 

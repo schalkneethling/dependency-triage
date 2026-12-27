@@ -86,17 +86,10 @@ describe("the example workflow", () => {
     expect(review.permissions["id-token"]).toBe("write");
   });
 
-  test("passes only inputs that the Action has, or that #14 adds", () => {
+  test("passes only inputs that the Action has", () => {
     const { inputs } = parse(read("action.yml"));
-    // Take a name off this list when action.yml declares it.
-    const planned = [
-      "anthropic-federation-rule-id",
-      "anthropic-organization-id",
-      "anthropic-service-account-id",
-      "anthropic-workspace-id",
-    ];
     const passed = Object.keys(review.steps[1].with);
-    expect(passed.filter((name) => !Object.hasOwn(inputs, name))).toEqual(planned);
+    expect(passed.filter((name) => !Object.hasOwn(inputs, name))).toEqual([]);
   });
 
   test("reads the Anthropic IDs from repository variables", () => {

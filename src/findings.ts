@@ -1,0 +1,152 @@
+import { fields, fits, type Fitting } from "./core/schema.ts";
+import { codeSpan } from "./core/text.ts";
+import type { Tools } from "./tools.ts";
+
+// What a text model says about each release note, and the checks on it. The model can be wrong, and
+// a release note can try to direct it, so a finding counts only as far as the tools support it.
+
+/** Spike #3 recorded that both models accept this schema. */
+export const findingsSchema = fields({
+  findings: {
+    type: "array",
+    items: fields({
+      itemId: { type: "string" },
+      kind: {
+        type: "string",
+        enum: ["breaking", "security", "deprecation", "feature", "fix", "routine"],
+      },
+      impact: {
+        type: "string",
+        enum: ["impacts", "does-not-impact", "unable-to-determine", "not-applicable"],
+      },
+      evidence: {
+        type: "array",
+        items: fields({ path: { type: "string" }, line: { type: "integer" } }),
+      },
+      searched: { type: "array", items: { type: "string" } },
+      explanation: { type: "string" },
+      workaround: {
+        anyOf: [
+          fields({
+            path: { type: "string" },
+            line: { type: "integer" },
+            confidence: { type: "string", enum: ["high", "medium", "low"] },
+          }),
+          { type: "null" },
+        ],
+      },
+    }),
+  },
+});
+
+type Said = Fitting<typeof findingsSchema>["findings"][number];
+
+export interface Finding extends Omit<Said, "impact"> {
+  /** The models use `does-not-impact` and `not-applicable` for the same thing. */
+  impact: "impacts" | "unable-to-determine" | "not-affected";
+}
+
+/**
+ * Checks the last answer of a model. Without findings, `problem` says why, as the end of a sentence
+ * that starts with "because". `notes` are whole sentences for the "Could not verify" section.
+ */
+export function readFindings(
+  answer: string,
+  {
+    name,
+    package: packageName,
+    itemIds,
+    tools,
+    isComplete,
+  }: {
+    /** The name of the provider. */
+    name: string;
+    package: string;
+    /** The release notes that the model got. */
+    itemIds: string[];
+    tools: Pick<Tools, "hasShown" | "hasSearched" | "findUnreadable">;
+    /** Whether the list names every file that has to do with the package. */
+    isComplete: boolean;
+  },
+): { findings: Finding[]; notes: string[] } | { findings: null; problem: string } {
+  const parsed = parse(answer);
+  if (!fits(findingsSchema, parsed)) {
+    return {
+      findings: null,
+      problem: `the findings of ${name} do not have the form that was asked for`,
+    };
+  }
+  const unreadable = tools.findUnreadable();
+  const isShown = ({ path, line }: { path: string; line: number }) => tools.hasShown(path, line);
+
+  const check = (said: Said): Finding => {
+    const evidence = said.evidence.filter(isShown);
+    const searched = said.searched.filter(tools.hasSearched);
+    return {
+      ...said,
+      evidence,
+      impact: judge(said.impact, {
+        hasEvidence: evidence.length > 0,
+        hasSearched: searched.length > 0,
+        isComplete: isComplete && unreadable.length === 0,
+      }),
+      searched,
+      workaround: said.workaround && isShown(said.workaround) ? said.workaround : null,
+    };
+  };
+
+  const known = parsed.findings.filter(({ itemId }) => itemIds.includes(itemId));
+  const label = codeSpan(packageName);
+  const unknown = parsed.findings.length - known.length;
+  const groups = Map.groupBy(known.map(check), ({ itemId }) => itemId);
+  const missing = new Set(itemIds).size - groups.size;
+  return {
+    // When a model says two things about one release note, the more serious one counts.
+    findings: [...groups.values()].map(
+      (group) => group.toSorted((a, b) => ranks[b.impact] - ranks[a.impact])[0]!,
+    ),
+    notes: [
+      ...unreadable.map((file) => `${label}: ${codeSpan(file)} could not be read by ${name}.`),
+      ...(unknown > 0
+        ? [
+            `${label}: ${unknown === 1 ? "one finding" : `${unknown} findings`} of ${name} ${unknown === 1 ? "was" : "were"} dropped, because no release note with that ID was sent.`,
+          ]
+        : []),
+      ...(missing > 0
+        ? [
+            `${label}: ${name} said nothing about ${missing === 1 ? "one release note" : `${missing} release notes`} that it was asked about.`,
+          ]
+        : []),
+    ],
+  };
+}
+
+const ranks = { "not-affected": 0, "unable-to-determine": 1, impacts: 2 };
+
+function judge(
+  impact: Said["impact"],
+  {
+    hasEvidence,
+    hasSearched,
+    isComplete,
+  }: { hasEvidence: boolean; hasSearched: boolean; isComplete: boolean },
+): Finding["impact"] {
+  switch (impact) {
+    case "impacts":
+      return hasEvidence ? "impacts" : "unable-to-determine";
+    case "does-not-impact":
+    case "not-applicable":
+      // A model that looked at nothing cannot know this.
+      return isComplete && (hasEvidence || hasSearched) ? "not-affected" : "unable-to-determine";
+    case "unable-to-determine":
+      return impact;
+  }
+}
+
+function parse(answer: string): unknown {
+  try {
+    return JSON.parse(answer);
+  } catch {
+    return undefined;
+  }
+}

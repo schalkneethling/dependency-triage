@@ -20,6 +20,28 @@ inputs:
     description: "The service that sorts the release notes. The only one is subq."
     required: false
     default: "subq"
+  anthropic-federation-rule-id:
+    description: "The ID of the Anthropic federation rule that trusts this workflow. It is not a secret, so store it as a variable. Without it, no release note is compared with the code of the project."
+    required: false
+  anthropic-organization-id:
+    description: "The ID of the Anthropic organization that pays for the requests. Federation needs it."
+    required: false
+  anthropic-service-account-id:
+    description: "The ID of the service account that the federation rule names. Anthropic does not require it."
+    required: false
+  anthropic-workspace-id:
+    description: "The ID of the Anthropic workspace for the requests. Anthropic requires it only when the federation rule allows more than one workspace."
+    required: false
+  text-provider:
+    description: "The service whose models look at the code of the project. The only one is anthropic."
+    required: false
+    default: "anthropic"
+  text-model:
+    description: "The ID of the model that looks at most packages. Empty means the default of the provider, which is Claude Haiku 5.5."
+    required: false
+  text-model-escalated:
+    description: "The ID of the model for the few packages that need a stronger one. Empty means the default of the provider, which is Claude Sonnet 5.5."
+    required: false
 outputs:
   readiness:
     description: "ready, not ready, or unknown. Empty when no review ran, and on a schedule, which can review several pull requests."
