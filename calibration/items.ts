@@ -219,6 +219,7 @@ function factsOf(item: LabelledItem): Facts {
                 scripts: use.hasScripts ? files : [],
                 bins: null,
                 commandNames: [],
+                runFiles: [],
                 fingerprint: "",
                 markers: [],
               },

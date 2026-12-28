@@ -645,6 +645,7 @@ describe("release notes and use", () => {
     scripts: [],
     bins: null,
     commandNames: [],
+    runFiles: [],
     fingerprint: "",
     markers: [],
     ...more,
@@ -684,6 +685,7 @@ describe("release notes and use", () => {
               opaqueFiles: ["1.ts"],
               configFiles: ["a.config.ts"],
               scripts: ["build", "dev"],
+              runFiles: ["ci.yml"],
             }),
             used("b", {}),
             used("@types/d", {}),
@@ -693,7 +695,7 @@ describe("release notes and use", () => {
         },
       }),
     ).toEqual([
-      "- `a`: 1 release note for `1.0.1`, `1.0.0`. Imported in 7 files: `1.ts`, `2.ts`, `3.ts`, `4.ts`, `5.ts` and 2 more. Imported names: `x`, `y`. 1 file can use every part of it, because the import does not name one. Configured in `a.config.ts`. Run by the package scripts `build`, `dev`.",
+      "- `a`: 1 release note for `1.0.1`, `1.0.0`. Imported in 7 files: `1.ts`, `2.ts`, `3.ts`, `4.ts`, `5.ts` and 2 more. Imported names: `x`, `y`. 1 file can use every part of it, because the import does not name one. Configured in `a.config.ts`. Run by the package scripts `build`, `dev`. Run in `ci.yml`.",
       "- `b`: No import, configuration file, or package script that uses it was found.",
       "- `@types/d`: It has only types, which code uses without an import.",
       "- `e`: 2 release notes for `1.0.1`. Used in 2 workflow files: `.github/workflows/ci.yml`, `action.yml`.",
@@ -841,6 +843,7 @@ describe("the triage of the release notes", () => {
                 scripts: [],
                 bins,
                 commandNames: [],
+                runFiles: [],
                 fingerprint: "",
                 markers: [],
                 ...more,
@@ -858,7 +861,7 @@ describe("the triage of the release notes", () => {
 
   test("a breaking change in a package without a known use should not impact the project", () => {
     expect(impact({})).toBe(
-      "No use of `a` was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows, shell scripts, and imports with a computed name, such as `import(name)`, were not searched.",
+      "No use of `a` was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as `import(name)`, and commands that code starts were not searched.",
     );
   });
 

@@ -959,6 +959,56 @@ function hasSecuritySentence(body, name, single) {
 function statedLevel(updateType = "") {
 	return /^version-update:semver-(major|minor|patch)$/.exec(updateType)?.[1] ?? "unknown";
 }
+// src/core/commands.ts
+const PACKAGE_MANAGERS = /* @__PURE__ */ new Set([
+	"npx",
+	"bunx",
+	"npm",
+	"pnpm",
+	"yarn",
+	"bun"
+]);
+const IS_INSTALL = /^(?:add|install|i|remove|uninstall|rm|update|up)$/;
+const IS_BEFORE_COMMAND = /^(?:--|(?:run|script|command|entrypoint|cmd):?|if|then|else|do|while|exec|sudo|nohup|time|timeout|env|xargs|shell|sh|bash|zsh|\w+=.*)$/i;
+const MAX_OPTIONS = 8;
+/** Whether a command starts at an index, as after `run:`, `sudo -E`, and `timeout -s KILL 60`. */
+function isAfterStart(words, index) {
+	for (let at = index - 1; at >= Math.max(0, index - 1 - MAX_OPTIONS); at -= 1) {
+		const word = words[at];
+		if (IS_BEFORE_COMMAND.test(word)) return true;
+		const isOption = /^-./.test(word);
+		const isValue = /^-[^=]+$/.test(words[at - 1] ?? "") || /^[\d.]+[smhd]?$/.test(word);
+		if (!isOption && !isValue) return false;
+	}
+	return false;
+}
+/**
+* Whether a workflow, a shell script, a Dockerfile, or a Makefile runs a tool. The name alone is not
+* enough, because it can be a common word, as in a step with the name "Open the next issue". `names`
+* are the names of its commands and of its package, because `npx` takes both.
+*/
+function isRunIn(text, names) {
+	const isTool = (word) => {
+		const name = word.replace(/(?<=.)@.*/, "");
+		return names.includes(name.startsWith("@") ? name : name.replace(/^.*\//, ""));
+	};
+	const action = new RegExp(`(?:^|[/-])(?:${names.map((name) => RegExp.escape(name)).join("|")})(?![\\w])`);
+	return text.split(/\r?\n/).some((line) => {
+		const [code] = line.split(/(?:^|\s)#/);
+		return code.replace(/^\s+(?:-?[@+][@+-]*\s*|-(?=[\w./]))|^\t\s*-\s+/, "").split(/[;&|()`!]+/).some((part) => {
+			const words = part.split(/[\s"',[\]{}]+/).filter(Boolean);
+			const manager = words.findIndex((word) => PACKAGE_MANAGERS.has(word));
+			const install = words.findIndex((word, at) => at > manager && IS_INSTALL.test(word));
+			return words.some((word, index) => {
+				const before = words[index - 1];
+				if (before === "uses:") return action.test(word);
+				if (!isTool(word)) return false;
+				const isListItem = before === "-" && index === 1 && words.length > 2;
+				return index === 0 || isListItem || manager !== -1 && manager < index && !(install !== -1 && install < index) || isAfterStart(words, index);
+			});
+		});
+	});
+}
 // src/core/known-commands.ts
 const known = new Map(Object.entries({
 	"@11ty/eleventy": {
@@ -2417,6 +2467,26 @@ function isMarkerFile(file) {
 	const name = basename(file);
 	return MARKER_EXTENSIONS.has(extname(file)) || MARKER_FILE_NAMES.has(name) || DOCKERFILE_VARIANT.test(name);
 }
+const RUNNER_EXTENSIONS = /* @__PURE__ */ new Set([
+	".yml",
+	".yaml",
+	".sh",
+	".bash",
+	".zsh"
+]);
+const RUNNER_FILE_NAMES = /* @__PURE__ */ new Set([
+	"Dockerfile",
+	"Containerfile",
+	"Makefile",
+	"makefile",
+	"GNUmakefile",
+	"Justfile",
+	"justfile"
+]);
+function isRunnerFile(file) {
+	const name = basename(file);
+	return RUNNER_EXTENSIONS.has(extname(file)) && !LOCKFILES.includes(name) || RUNNER_FILE_NAMES.has(name) || DOCKERFILE_VARIANT.test(name);
+}
 const SKIPPED_DIRECTORIES = /* @__PURE__ */ new Set([
 	"node_modules",
 	".git",
@@ -3827,6 +3897,22 @@ function runsCommand(script, name, commandNames) {
 		return commandNames.includes(command) || path.includes(`node_modules/${name}/`);
 	});
 }
+/** Reads the workflows, shell scripts, Dockerfiles, and Makefiles. */
+function readRunners(root, files, skippedFiles) {
+	return files.flatMap((file) => {
+		const isMaybeScript = extname(file) === "" && !isRunnerFile(file);
+		if (!isMaybeScript && !isRunnerFile(file)) return [];
+		const failures = [];
+		const text = readText(root, file, failures) ?? "";
+		const isRunner = !isMaybeScript || file.startsWith(".husky/") || text.startsWith("#!");
+		if (isRunner && !isMarkerFile(file)) skippedFiles.push(...failures);
+		return isRunner ? [{
+			file,
+			text
+		}] : [];
+	});
+}
+const runsTool = (text, names) => names.some((name) => text.includes(name)) && isRunIn(text, names);
 function escapeRegExp(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -3930,7 +4016,7 @@ function findLocalPaths(file, text, internalNames) {
 		paths.push(...findPathTexts(source, jsx));
 	}
 	else {
-		const isJson = extension === ".json" || /^\s*[{[]/.test(text);
+		const isJson = /^\.jsonc?$/.test(extension) || /^\s*[{[]/.test(text);
 		paths.push(...isJson ? findPathTexts(stripComments(text, false), false) : stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1")).split(/[\s"',[\]]+/));
 	}
 	return {
@@ -3999,17 +4085,28 @@ function followConfigFiles(root, configFiles, files, internalNames, packageNames
 	};
 }
 const VITEST_PACKAGES = /* @__PURE__ */ new Set(["vitest", "vite-plus"]);
-/** Finds the configuration files of a package, which can be in any folder. */
-function findConfigFiles(name, files) {
-	const baseName = escapeRegExp(name.replace(/^@[^/]+\//, ""));
+/**
+* Finds the configuration files of a package, which can be in any folder. `commandNames` are the
+* names of its commands. A data file such as firebase.json belongs to the tool that has the command
+* `firebase`, and not to the package `firebase`, which is a library.
+*/
+function findConfigFiles(name, commandNames, files) {
+	const baseName = [name.replace(/^@[^/]+\//, ""), ...commandNames].map(escapeRegExp).join("|");
 	const find = (names) => files.filter((file) => new RegExp(`^(?:${names})\\.[cm]?[jt]s$`).test(basename(file)));
-	const own = files.filter((file) => new RegExp(`^\\.${baseName}rc(?:\\..+)?$`).test(basename(file)));
-	if (!VITEST_PACKAGES.has(name)) return [...own, ...find(`${baseName}\\.config`)].sort();
+	const own = files.filter((file) => new RegExp(`^\\.(?:${baseName})rc(?:\\..+)?$`).test(basename(file)));
+	const folders = new Set(files.filter((file) => basename(file) === "package.json").map(posix.dirname));
+	const data = files.filter((file) => commandNames.length > 0 && folders.has(posix.dirname(file)) && basename(file) !== "package.json" && new RegExp(`^(?:${commandNames.map(escapeRegExp).join("|")})(?:\\.config)?\\.(?:jsonc?|toml|ya?ml)$`).test(basename(file)));
+	if (!VITEST_PACKAGES.has(name)) return [
+		...own,
+		...data,
+		...find(`(?:${baseName})\\.config`)
+	].sort();
 	const vitest = find("vitest\\.(?:config|workspace|projects)");
-	const folders = new Set(vitest.filter((file) => basename(file).startsWith("vitest.config.")).map(posix.dirname));
-	const vite = find("vite\\.config").filter((file) => !folders.has(posix.dirname(file)));
+	const vitestFolders = new Set(vitest.filter((file) => basename(file).startsWith("vitest.config.")).map(posix.dirname));
+	const vite = find("vite\\.config").filter((file) => !vitestFolders.has(posix.dirname(file)));
 	return [
 		...own,
+		...data,
 		...vitest,
 		...vite
 	].sort();
@@ -4079,6 +4176,7 @@ function buildMap({ root, packages } = {}) {
 	const listed = new Set(files);
 	const findLocked = createLockfileReader(absoluteRoot, listed);
 	const packageNames = new Set(declared.keys());
+	const runners = readRunners(absoluteRoot, files, skippedFiles);
 	const result = names.map((name) => {
 		const entry = usage.get(name);
 		const fileEntries = entry ? [...entry.files.entries()].map(([file, symbols]) => ({
@@ -4091,8 +4189,6 @@ function buildMap({ root, packages } = {}) {
 			symbolCounts.set(symbol, (symbolCounts.get(symbol) ?? 0) + 1);
 		}
 		const baseName = name.replace(/^@[^/]+\//, "");
-		const configFiles = findConfigFiles(name, files);
-		const followed = followConfigFiles(absoluteRoot, configFiles, listed, internalNames, packageNames);
 		const isRun = !name.startsWith("@types/");
 		let bins = isRun ? readBins(absoluteRoot, name) : null;
 		const commandNames = isRun ? [baseName, ...bins?.names ?? []] : [];
@@ -4106,6 +4202,9 @@ function buildMap({ root, packages } = {}) {
 			if (!runsCommand(command, name, commandNames)) continue;
 			if (!scripts.includes(scriptName)) scripts.push(scriptName);
 		}
+		const runNames = bins?.names ?? commandNames;
+		const configFiles = findConfigFiles(name, runNames, files);
+		const followed = followConfigFiles(absoluteRoot, configFiles, listed, internalNames, packageNames);
 		return {
 			name,
 			declared: declared.get(name) ?? [],
@@ -4118,6 +4217,7 @@ function buildMap({ root, packages } = {}) {
 			subpaths: entry ? [...entry.subpaths].sort() : [],
 			configFiles,
 			...followed,
+			runFiles: (runNames.length > 0 ? runners : []).filter(({ text }) => runsTool(text, [name, ...runNames])).map(({ file }) => file).sort(),
 			scripts,
 			bins,
 			commandNames: [...new Set(commandNames)],
@@ -4184,6 +4284,7 @@ function formatText(map, { maxFiles = 12 } = {}) {
 		if (pkg.subpaths.length > 0) lines.push(`  subpaths: ${pkg.subpaths.join(", ")}`);
 		if (pkg.configFiles.length > 0) lines.push(`  config files: ${pkg.configFiles.join(", ")}`);
 		if (pkg.scripts.length > 0) lines.push(`  package.json scripts: ${pkg.scripts.join(", ")}`);
+		if (pkg.runFiles.length > 0) lines.push(`  run in: ${pkg.runFiles.join(", ")}`);
 		if (pkg.bins?.names) lines.push(`  bin names: ${pkg.bins.names.join(", ") || "none"} (from ${pkg.bins.source})`);
 		else if (pkg.bins) {
 			const searched = pkg.commandNames.map((name) => `"${name}"`).join(", ");
@@ -5504,9 +5605,10 @@ function impactOf(name, { use }) {
 		used.files,
 		used.opaqueFiles,
 		used.configFiles,
-		used.scripts
+		used.scripts,
+		used.runFiles
 	].every((places) => places.length === 0))) return "Whether these affect the project was not checked:";
-	return used.bins?.names && !use.isPartial ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows, shell scripts, and imports with a computed name, such as \`import(name)\`, were not searched.` : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
+	return used.bins?.names && !use.isPartial ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, and commands that code starts were not searched.` : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
 }
 function needsACloserLook({ updates, lockfileOnly, notes, use }, triage) {
 	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade$1(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || use.workarounds.length > 0 || triage.notes.length > 0 || triage.items.some(({ result }) => result !== "routine");
@@ -5543,7 +5645,7 @@ function detailLines({ releases, use, updates }) {
 		return details.length > 0 ? [`- ${codeSpan(name)}: ${details.join(" ")}`] : [];
 	});
 }
-function useOf({ name, files, symbols, opaqueFiles, configFiles, scripts }) {
+function useOf({ name, files, symbols, opaqueFiles, configFiles, runFiles, scripts }) {
 	if (name.startsWith("@types/")) return "It has only types, which code uses without an import.";
 	const imported = Object.keys(symbols);
 	return [
@@ -5551,7 +5653,8 @@ function useOf({ name, files, symbols, opaqueFiles, configFiles, scripts }) {
 		imported.length > 0 ? `Imported names: ${codeSpans(imported)}.` : "",
 		opaqueFiles.length > 0 ? `${counted(opaqueFiles.length, "file")} can use every part of it, because the import does not name one.` : "",
 		configFiles.length > 0 ? `Configured in ${codeSpans(configFiles)}.` : "",
-		scripts.length > 0 ? `Run by the package scripts ${codeSpans(scripts)}.` : ""
+		scripts.length > 0 ? `Run by the package scripts ${codeSpans(scripts)}.` : "",
+		runFiles.length > 0 ? `Run in ${codeSpans(runFiles)}.` : ""
 	].filter(Boolean).join(" ") || "No import, configuration file, or package script that uses it was found.";
 }
 const counted = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -6010,12 +6113,13 @@ const IS_OUTPUT = /(?:^|\/)(?:dist|coverage|out|target|\.[^/]+)$/;
 function filesOf(name, use) {
 	const entries = use.packages.filter((entry) => entry.name === name);
 	const all = /* @__PURE__ */ new Set([
-		...entries.flatMap(({ declared, files, opaqueFiles, configFiles, configImports }) => [
+		...entries.flatMap(({ declared, files, opaqueFiles, configFiles, configImports, runFiles }) => [
 			...declared.map(({ manifest }) => manifest),
 			...files,
 			...opaqueFiles,
 			...configFiles,
-			...configImports
+			...configImports,
+			...runFiles
 		]),
 		...use.actions.filter((action) => action.name === name).flatMap(({ files }) => files),
 		...use.workarounds.filter((marker) => marker.package === name).map(({ file }) => file)
@@ -6025,7 +6129,7 @@ function filesOf(name, use) {
 	const label = codeSpan(name);
 	const isAction = use.actions.some((action) => action.name === name);
 	const hidden = [];
-	if (entries.some(({ configFiles, scripts }) => configFiles.length + scripts.length > 0)) hidden.push(`${label} has a configuration file or runs in a package script, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`);
+	if (entries.some(({ configFiles, scripts, runFiles }) => configFiles.length + scripts.length + runFiles.length > 0)) hidden.push(`${label} has a configuration file or runs in a script or a workflow, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`);
 	else if (entries.every(({ files }) => files.length === 0)) hidden.push(`No file that imports or configures ${label} was found.`);
 	return {
 		files: [...all].filter((file) => !isSecret(file)).sort(),
@@ -7141,7 +7245,8 @@ function describeUse(name, { use, ecosystem }) {
 		symbols.length > 0 ? `The project imports ${symbols.map((symbol) => `\`${symbol}\``).join(", ")} from this package.` : "",
 		used.opaqueFiles.length > 0 ? "The project imports the package as a whole." : "",
 		used.configFiles.length > 0 ? "The project has a configuration file for this package." : "",
-		used.scripts.length > 0 ? "The project runs this package in its package scripts." : ""
+		used.scripts.length > 0 ? "The project runs this package in its package scripts." : "",
+		used.runFiles.length > 0 ? "The project runs this package in its workflows or shell scripts." : ""
 	].filter(Boolean).join(" ") || "No code or configuration that uses this package was found.";
 }
 function decide(answers, { noul, choice }, { text }, workarounds) {
