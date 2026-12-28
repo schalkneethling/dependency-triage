@@ -343,6 +343,8 @@ describe("a file that exports the package again", () => {
     'import all from "devalue";\nlet type;\n({ type } = all);\nexport { type };',
     'import type from "devalue";\nexport { type };',
     'import all, { type Options } from "devalue";\nexport { all };',
+    // With type arguments, but not called
+    'import { parse, type Options } from "devalue";\nexport type { Options };\nexport const read = parse<string>;',
   ])("keeps the gap when it exports more than types: %s", (source) => {
     const { gaps, typeFiles } = list("devalue", { "all.ts": source });
     expect({ gaps, typeFiles }).toEqual({

@@ -1031,9 +1031,9 @@ const WORDS_BEFORE_NAME = "default declare async abstract function * class type 
 const STATEMENT_WORDS = ["const", "let", "var", "export", "import", "return"];
 
 /**
- * Reads what assignments and declarations pass on as it is: a and a.b, but not a(), a + 1, what a
- * function or a class does with a, or a type that is made from A, such as Partial<A>. It counts its steps, because the lists of a hostile file could each
- * be read many times.
+ * Reads what assignments and declarations pass on as it is: a, a.b, and a<string>, but not a(),
+ * a + 1, what a function or a class does with a, or a type that is made from A, such as Partial<A>.
+ * It counts its steps, because the lists of a hostile file could each be read many times.
  */
 function createValueReader(
   tokens: Token[],
@@ -1149,7 +1149,7 @@ function createValueReader(
         if (!isCode(tokens[at - 1], "?")) conditions++;
       } else if (isCode(token, ":") && conditions > 0) {
         conditions--;
-      } else if (isValue && isPassedOn(tokens, at)) {
+      } else if (isValue && isPassedOn(tokens, at, closeOfTypes)) {
         passedOn.push(at);
       }
     }
@@ -1245,7 +1245,7 @@ function createValueReader(
  * Whether the value at this index is only a name, a member of it, or a call of require or import,
  * and not a key or a condition: a in { b: a } and in a ?? b, but not in { a: b } or a ? b : c.
  */
-function isPassedOn(tokens: Token[], start: number) {
+function isPassedOn(tokens: Token[], start: number, closeOfTypes: (start: number) => number) {
   if (tokens[start]?.kind !== "word") return false;
   let end = start + 1;
   if (isCode(tokens[start], "require", "import") && isCode(tokens[end], "(")) end += 3;
@@ -1256,6 +1256,9 @@ function isPassedOn(tokens: Token[], start: number) {
     else if (isCode(tokens[end], "[") && isCode(tokens[end + 2], "]")) end += 3;
     else break;
   }
+  // a<string>, but not a<string>(b)
+  const types = closeOfTypes(end);
+  if (types !== -1) end = types + 1;
   const next = tokens[end];
   if (!next || next.kind === "word") return true;
   const following = tokens[end + 1];
