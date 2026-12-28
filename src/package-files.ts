@@ -27,12 +27,13 @@ export function filesOf(
 ): { files: string[]; gaps: string[]; typeFiles: string[] } {
   const entries = use.packages.filter((entry) => entry.name === name);
   const all = new Set([
-    ...entries.flatMap(({ declared, files, opaqueFiles, configFiles, configImports }) => [
+    ...entries.flatMap(({ declared, files, opaqueFiles, configFiles, configImports, runFiles }) => [
       ...declared.map(({ manifest }) => manifest),
       ...files,
       ...opaqueFiles,
       ...configFiles,
       ...configImports,
+      ...runFiles,
     ]),
     ...use.actions.filter((action) => action.name === name).flatMap(({ files }) => files),
     ...use.workarounds.filter((marker) => marker.package === name).map(({ file }) => file),
@@ -43,10 +44,15 @@ export function filesOf(
   const label = codeSpan(name);
   const isAction = use.actions.some((action) => action.name === name);
   const hidden: string[] = [];
-  if (entries.some(({ configFiles, scripts }) => configFiles.length + scripts.length > 0)) {
+  if (
+    entries.some(
+      ({ configFiles, scripts, runFiles }) =>
+        configFiles.length + scripts.length + runFiles.length > 0,
+    )
+  ) {
     // Also when a file imports it. A script can import Vite, and the pages that Vite builds do not.
     hidden.push(
-      `${label} has a configuration file or runs in a package script, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`,
+      `${label} has a configuration file or runs in a script or a workflow, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`,
     );
   } else if (entries.every(({ files }) => files.length === 0)) {
     // The map does not know every name of a configuration file, such as tsconfig.json.

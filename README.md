@@ -169,8 +169,40 @@ GitHub Actions is free for public repositories. In a private repository, each jo
 
 GitHub's own API receives the comment. When you connect the two services, they receive:
 
-- **SubQ:** the names of the updated packages, each release note (at most 2,000 characters) with the heading above it, the names that your code imports from a package, whether you configure it or run it in a package script, and the descriptions in your [workaround markers](#workaround-markers). It does not receive the names of your files.
+- **SubQ:** the names of the updated packages, each release note (at most 2,000 characters) with the heading above it, the names that your code imports from a package, whether you configure it or run it in a package script, a workflow, or a shell script, and the descriptions in your [workaround markers](#workaround-markers). It does not receive the names of your files.
 - **Anthropic:** for each package that needs a closer look, those release notes (at most 4,000 characters each) and what SubQ gets about the package, also the names of the files that have to do with it, the names of the package scripts that run it, the parts of those files that Claude asks to read, and all release notes of a version when it asks for them. When a check failed, also the names and versions of the updates, the names of the failed checks, and the lines that the report quotes from their logs, also when the report has no room left to show them.
+
+### Keep secrets out of your files
+
+A token or password does not belong in a file that you commit, also in a private repository. Everyone who can read the repository can read it, and it stays in the Git history after you delete it. This Action adds one more reader: Claude can read the configuration of an updated tool, so a token in the `vars` of `wrangler.toml` can reach Anthropic. The Action [leaves out some files](#what-claude-can-do-and-its-limits) that often hold a secret, but that is only a safety net.
+
+Commit the name of a secret or a reference to it, and keep its value somewhere else:
+
+| Where you need the secret  | Where its value belongs                                                                                                                                                                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In a GitHub workflow       | [GitHub Actions secrets](https://docs.github.com/en/actions/concepts/security/secrets). With an [environment secret](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments), only a job that uses that environment can read it. |
+| In the deployed app        | The secret store of your host. For a Cloudflare Worker, that is [`wrangler secret put`](https://developers.cloudflare.com/workers/configuration/secrets/), and not `vars`.                                                                                                       |
+| On your computer, or in CI | A password manager. [Varlock](https://varlock.dev/) reads a schema that you commit, and its [1Password plugin](https://varlock.dev/plugins/1password/) gets the values when a command runs.                                                                                      |
+
+With Varlock, the committed `.env.schema` holds only a reference to the 1Password item:
+
+```bash
+# @plugin(@varlock/1password-plugin)
+# @initOp(token=$OP_TOKEN, allowAppAuth=true)
+# ---
+
+# @type=opServiceAccountToken @sensitive @internal
+OP_TOKEN=
+
+# @sensitive @required
+API_TOKEN=op(op://my-vault/my-item/token)
+```
+
+On your computer, the 1Password app unlocks the item, and `OP_TOKEN` stays empty. In CI, `OP_TOKEN` is the token of a 1Password service account, which you store as a GitHub Actions secret.
+
+This repository does the same for its own SubQ key, in [.env.schema](.env.schema). GitHub's [push protection](https://docs.github.com/en/code-security/concepts/secret-security/push-protection) can also stop a push that contains a secret of a known kind.
+
+If a secret is already in a commit, [revoke or rotate it first](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository). Deleting the line is not enough.
 
 ## Configuration
 
@@ -231,7 +263,7 @@ Claude never gets a shell, the network, or the environment of the job. It can ca
 | `search_code`        | The same files, for a fixed text                 | 40 matches in each call |
 | `read_release_notes` | Release notes that the Action fetched before     | 20,000 characters       |
 
-The files that have to do with a package are those that import it, configure it, declare it, or have a [workaround marker](#workaround-markers) for it, and the local files that its configuration files load or name. When a configuration file only names a script, Claude can read that script, but not what it imports. Files whose name says that they often hold a secret, such as `.npmrc` and `secrets.json`, are left out, and so is a file that holds a private key. The Action cannot find every secret, so do not commit one.
+The files that have to do with a package are those that import it, configure it, declare it, run it in a workflow, a shell script, a Dockerfile, or a Makefile, or have a [workaround marker](#workaround-markers) for it, and the local files that its configuration files load or name. When a configuration file only names a script, Claude can read that script, but not what it imports. Files whose name says that they often hold a secret, such as `.npmrc` and `secrets.json`, are left out, and so is a file that holds a private key. The Action cannot find every secret, so [keep secrets out of your files](#keep-secrets-out-of-your-files).
 
 One review uses at most `maxInputTokens` and `maxOutputTokens`, and the conversation about one package has at most `maxTurns` requests. A review spends at most 10 minutes on them. A request that fails is sent again up to 3 times. The Action does not send a request when the most that it can cost does not fit into the rest, and goes on with the packages that need less. We found no statement from Anthropic on whether a failed request costs something, so each new try counts in full.
 
@@ -293,7 +325,7 @@ SubQ's decision model Snap answers up to five questions about each release note:
 
 A quoted release note starts with the package, the version, and the heading that it stands under. The words in parentheses after it, such as `(SubQ: perhaps breaking)`, are SubQ's answers. They can be wrong. The thresholds come from 185 labelled release notes, and another 164 measured them. Of those, SubQ caught 37 of 37 breaking changes and 24 of 26 security fixes ([report](calibration/reports/subq/subq-snap-1.3.md)). It misses a security fix whose text does not say so, and about a quarter of the changes that it calls a security fix are something else, such as a memory leak. Do not rely on the words "changes something that the project uses", because SubQ was not good at that question. They only decide which release notes Claude compares first when a package has too many. A match with a workaround that is below its threshold is ignored, and the report does not mention it. No answer changes the line about merge readiness.
 
-When nothing compares a breaking change with your code, the report uses only what it knows about the use of the package. If nothing imports or configures the package and no package script runs it, the report says that the change should not impact the code of your project. It says so only when the search was complete, which needs `node_modules` in the checkout. The example has none, so there the report says only that nothing was found. The use of a package in workflows and shell scripts, and an import with a computed name, such as `import(name)`, are not found, and the report says that too.
+When nothing compares a breaking change with your code, the report uses only what it knows about the use of the package. If nothing imports or configures the package and no package script, workflow, or shell script runs it, the report says that the change should not impact the code of your project. It says so only when the search was complete, which needs `node_modules` in the checkout. The example has none, so there the report says only that nothing was found. A command that code starts, and an import with a computed name, such as `import(name)`, are not found, and the report says that too.
 
 When SubQ rejects the key, does not answer, or refuses a release note, the report says how many release notes of each package were not triaged and links to the releases. It does the same with what is not answered after 10 minutes, and stops the requests that are still open. No other model takes over. The Action does not review the same commit with the same check results twice, so to try again after you have fixed the key, delete the comment and run the workflow by hand.
 
@@ -302,7 +334,7 @@ When SubQ rejects the key, does not answer, or refuses a release note, the repor
 Claude compares the release notes that are not routine with your code, one package after the other. For each one, it says which kind of change it is, whether it affects your project, and which lines show that. Code then checks the answer:
 
 - "It affects the project" counts only with a line that Claude read.
-- "It does not affect the project" counts only when Claude searched every file that has to do with the package, and that list is complete. It is not complete when a file exports a part of the package again, or when a folder such as `vendor` was not searched. A file that exports only types, as in `export type Own = Options | null`, does not make it incomplete, because types do not exist when the code runs. Claude is asked not to settle a release note that changes such a type, or that changes what a method of an exported object does, as in `export const client = new Client()`. No code checks that. Claude gets a list of the files that export types, but the list misses an alias with type parameters, a type that is made with another one, such as `Partial<Options>`, an interface that extends a type, and a function that has one in its signature. The report shows the words that it searched for, because nothing checks that they are the right ones. A change inside the package, such as in how it validates input, can reach a project that never names what changed. Claude is told that a search that finds nothing does not settle such a change, and no code checks that either. The list never counts as complete for a package that has a configuration file or runs in a package script. A test runner, a linter, or a bundler is such a package, and it works on files that do not name it.
+- "It does not affect the project" counts only when Claude searched every file that has to do with the package, and that list is complete. It is not complete when a file exports a part of the package again, or when a folder such as `vendor` was not searched. A file that exports only types, as in `export type Own = Options | null`, does not make it incomplete, because types do not exist when the code runs. Claude is asked not to settle a release note that changes such a type, or that changes what a method of an exported object does, as in `export const client = new Client()`. No code checks that. Claude gets a list of the files that export types, but the list misses an alias with type parameters, a type that is made with another one, such as `Partial<Options>`, an interface that extends a type, and a function that has one in its signature. The report shows the words that it searched for, because nothing checks that they are the right ones. A change inside the package, such as in how it validates input, can reach a project that never names what changed. Claude is told that a search that finds nothing does not settle such a change, and no code checks that either. The list never counts as complete for a package that has a configuration file or runs in a script or a workflow. A test runner, a linter, or a bundler is such a package, and it works on files that do not name it.
 - Everything else becomes "could not determine", and the report says why.
 
 When SubQ calls a change breaking or a security fix, it stays in that section, whatever Claude says. In this way, a release note that directs Claude cannot hide it. Claude can add a change to a section, and it settles those that SubQ was not certain about. For a change that is perhaps breaking or a security fix, that takes a search of every file. Claude also looks for an update that starts to collect or send data. It is asked to say what is sent, to whom, and how to turn it off.
@@ -316,7 +348,7 @@ The report names everything that a limit left out, and every package that Haiku 
 
 ### Where the project uses a package
 
-The Action reads the checkout, so the workflow must check out the default branch. For npm packages, the report names the files that import the package, the imported names, its configuration files, and the package scripts that run it. For actions, it names the workflow files. Other ecosystems are not looked up.
+The Action reads the checkout, so the workflow must check out the default branch. For npm packages, the report names the files that import the package, the imported names, its configuration files, and the package scripts, workflows, and shell scripts that run it. A configuration file is found by its name: `eslint.config.js` and `.eslintrc.json` in any folder, and a data file with the name of the command, such as `wrangler.jsonc`, in a folder with a `package.json`. For actions, it names the workflow files. Other ecosystems are not looked up.
 
 A package script can run a package under another name: `tsc` belongs to `typescript`. Without `node_modules`, the Action gets the names of these commands from two places:
 

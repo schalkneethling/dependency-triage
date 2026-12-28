@@ -66,9 +66,10 @@ import {
 } from "node:fs";
 import { basename, extname, join, matchesGlob, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isRunIn } from "./commands.ts";
 import { isCheckedVersion, knownCommands } from "./known-commands.ts";
 import { type FindLocked, readLockfile } from "./locked-commands.ts";
-import { lockfilesOf } from "./lockfile.ts";
+import { LOCKFILES, lockfilesOf } from "./lockfile.ts";
 
 const CODE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]);
 const SFC_EXTENSIONS = new Set([".vue", ".svelte", ".astro"]);
@@ -98,6 +99,26 @@ function isMarkerFile(file: string) {
   return (
     MARKER_EXTENSIONS.has(extname(file)) ||
     MARKER_FILE_NAMES.has(name) ||
+    DOCKERFILE_VARIANT.test(name)
+  );
+}
+
+// The files that run commands.
+const RUNNER_EXTENSIONS = new Set([".yml", ".yaml", ".sh", ".bash", ".zsh"]);
+const RUNNER_FILE_NAMES = new Set([
+  "Dockerfile",
+  "Containerfile",
+  "Makefile",
+  "GNUmakefile",
+  "Justfile",
+  "justfile",
+]);
+
+function isRunnerFile(file: string) {
+  const name = basename(file);
+  return (
+    (RUNNER_EXTENSIONS.has(extname(file)) && !LOCKFILES.includes(name)) ||
+    RUNNER_FILE_NAMES.has(name) ||
     DOCKERFILE_VARIANT.test(name)
   );
 }
@@ -1719,6 +1740,18 @@ function runsCommand(script: string, name: string, commandNames: string[]) {
   });
 }
 
+/** Reads the workflows, shell scripts, Dockerfiles, and Makefiles. */
+function readRunners(root: string, files: string[]) {
+  return files.flatMap((file) => {
+    // Such as bin/deploy, whose first line names the program that runs it, and .husky/pre-push.
+    const isMaybeScript = extname(file) === "" && !isRunnerFile(file);
+    if (!isMaybeScript && !isRunnerFile(file)) return [];
+    const text = readText(root, file, []) ?? "";
+    const isRunner = !isMaybeScript || file.startsWith(".husky/") || text.startsWith("#!");
+    return isRunner ? [{ file, text }] : [];
+  });
+}
+
 function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -1841,7 +1874,7 @@ function findLocalPaths(file: string, text: string, internalNames: Set<unknown>)
       paths.push(...findPathTexts(source, jsx));
     }
   } else {
-    const isJson = extension === ".json" || /^\s*[{[]/.test(text);
+    const isJson = /^\.jsonc?$/.test(extension) || /^\s*[{[]/.test(text);
     paths.push(
       ...(isJson
         ? findPathTexts(stripComments(text, false), false)
@@ -1940,22 +1973,41 @@ function followConfigFiles(
 // Vite+ includes Vitest, and calls its configuration vite.config.
 const VITEST_PACKAGES = new Set(["vitest", "vite-plus"]);
 
-/** Finds the configuration files of a package, which can be in any folder. */
-function findConfigFiles(name: string, files: string[]) {
-  const baseName = escapeRegExp(name.replace(/^@[^/]+\//, ""));
+/**
+ * Finds the configuration files of a package, which can be in any folder. `commandNames` are the
+ * names of its commands. A data file such as firebase.json belongs to the tool that has the command
+ * `firebase`, and not to the package `firebase`, which is a library.
+ */
+function findConfigFiles(name: string, commandNames: string[], files: string[]) {
+  // Also the commands, because the configuration of @playwright/test is playwright.config.ts.
+  const baseName = [name.replace(/^@[^/]+\//, ""), ...commandNames].map(escapeRegExp).join("|");
   const find = (names: string) =>
     files.filter((file) => new RegExp(`^(?:${names})\\.[cm]?[jt]s$`).test(basename(file)));
   const own = files.filter((file) =>
-    new RegExp(`^\\.${baseName}rc(?:\\..+)?$`).test(basename(file)),
+    new RegExp(`^\\.(?:${baseName})rc(?:\\..+)?$`).test(basename(file)),
   );
-  if (!VITEST_PACKAGES.has(name)) return [...own, ...find(`${baseName}\\.config`)].sort();
+  // Such as wrangler.jsonc. In another folder, the name can stand for anything, as in data/a.json.
+  const folders = new Set(
+    files.filter((file) => basename(file) === "package.json").map(posix.dirname),
+  );
+  const data = files.filter(
+    (file) =>
+      commandNames.length > 0 &&
+      folders.has(posix.dirname(file)) &&
+      basename(file) !== "package.json" &&
+      new RegExp(
+        `^(?:${commandNames.map(escapeRegExp).join("|")})(?:\\.config)?\\.(?:jsonc?|toml|ya?ml)$`,
+      ).test(basename(file)),
+  );
+  if (!VITEST_PACKAGES.has(name))
+    return [...own, ...data, ...find(`(?:${baseName})\\.config`)].sort();
   // Vitest reads vite.config only when the folder has no vitest.config.
   const vitest = find("vitest\\.(?:config|workspace|projects)");
-  const folders = new Set(
+  const vitestFolders = new Set(
     vitest.filter((file) => basename(file).startsWith("vitest.config.")).map(posix.dirname),
   );
-  const vite = find("vite\\.config").filter((file) => !folders.has(posix.dirname(file)));
-  return [...own, ...vitest, ...vite].sort();
+  const vite = find("vite\\.config").filter((file) => !vitestFolders.has(posix.dirname(file)));
+  return [...own, ...data, ...vitest, ...vite].sort();
 }
 
 export function buildMap({ root, packages }: { root?: string; packages?: string[] | null } = {}) {
@@ -2048,6 +2100,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
   const listed = new Set(files);
   const findLocked = createLockfileReader(absoluteRoot, listed);
   const packageNames = new Set(declared.keys());
+  const runners = readRunners(absoluteRoot, files);
   const result = names.map((name) => {
     const entry = usage.get(name);
     const fileEntries = entry
@@ -2067,15 +2120,6 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
     }
 
     const baseName = name.replace(/^@[^/]+\//, "");
-    const configFiles = findConfigFiles(name, files);
-    const followed = followConfigFiles(
-      absoluteRoot,
-      configFiles,
-      listed,
-      internalNames,
-      packageNames,
-    );
-
     // @types packages are never run, and their base name ("node") collides with real commands.
     const isRun = !name.startsWith("@types/");
     let bins = isRun ? readBins(absoluteRoot, name) : null;
@@ -2092,6 +2136,17 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
         if (!scripts.includes(scriptName)) scripts.push(scriptName);
       }
     }
+
+    // Without the names, the name of the package is only a guess, but a guess can find a file.
+    const runNames = bins?.names ?? commandNames;
+    const configFiles = findConfigFiles(name, runNames, files);
+    const followed = followConfigFiles(
+      absoluteRoot,
+      configFiles,
+      listed,
+      internalNames,
+      packageNames,
+    );
 
     return {
       name,
@@ -2111,6 +2166,10 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       subpaths: entry ? [...entry.subpaths].sort() : [],
       configFiles,
       ...followed,
+      runFiles: runners
+        .filter(({ text }) => runNames.some((n) => text.includes(n)) && isRunIn(text, runNames))
+        .map(({ file }) => file)
+        .sort(),
       scripts,
       bins,
       commandNames: [...new Set(commandNames)],
@@ -2219,6 +2278,7 @@ export function formatText(map: DependencyMap, { maxFiles = 12 } = {}) {
     if (pkg.subpaths.length > 0) lines.push(`  subpaths: ${pkg.subpaths.join(", ")}`);
     if (pkg.configFiles.length > 0) lines.push(`  config files: ${pkg.configFiles.join(", ")}`);
     if (pkg.scripts.length > 0) lines.push(`  package.json scripts: ${pkg.scripts.join(", ")}`);
+    if (pkg.runFiles.length > 0) lines.push(`  run in: ${pkg.runFiles.join(", ")}`);
     if (pkg.bins?.names) {
       lines.push(`  bin names: ${pkg.bins.names.join(", ") || "none"} (from ${pkg.bins.source})`);
     } else if (pkg.bins) {

@@ -32,6 +32,7 @@ const used = (more: Partial<Package> = {}): Package => ({
   scripts: [],
   bins: null,
   commandNames: [],
+  runFiles: [],
   fingerprint: "",
   markers: [],
   ...more,
@@ -343,6 +344,13 @@ describe("what is sent", () => {
         },
       },
       "The project imports `parse`, `uneval` from this package. The project imports the package as a whole. The project has a configuration file for this package. The project runs this package in its package scripts.",
+    ],
+    [
+      "a workflow that runs the package",
+      {
+        use: { packages: [used({ runFiles: ["ci.yml"] })], actions: [], workarounds: [] },
+      },
+      "The project runs this package in its workflows or shell scripts.",
     ],
     [
       "an import of everything",

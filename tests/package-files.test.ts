@@ -39,7 +39,7 @@ function list(name: string, files: Record<string, string>, ecosystem = "npm") {
   };
 }
 const worksOnFiles = (name: string) =>
-  `\`${name}\` has a configuration file or runs in a package script, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`;
+  `\`${name}\` has a configuration file or runs in a script or a workflow, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`;
 
 test("the list has the files that the map names, and no other", () => {
   const { files, gaps } = list("eslint", {
@@ -471,7 +471,11 @@ test("the files of another package, action, or workaround are not on the list", 
     { name: "x/b", files: ["b.yml"] },
   ];
   const none = { packages: [], workarounds: [], actions };
-  expect(filesOf("x/a", none)).toEqual({ files: ["a.yml"], gaps: [], typeFiles: [] });
+  expect(filesOf("x/a", none)).toEqual({
+    files: ["a.yml"],
+    gaps: [],
+    typeFiles: [],
+  });
   expect(filesOf("x/c", none).gaps).toHaveLength(1);
 });
 

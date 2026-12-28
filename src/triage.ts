@@ -295,6 +295,9 @@ function describeUse(name: string, { use, ecosystem }: Facts): string {
     used.opaqueFiles.length > 0 ? "The project imports the package as a whole." : "",
     used.configFiles.length > 0 ? "The project has a configuration file for this package." : "",
     used.scripts.length > 0 ? "The project runs this package in its package scripts." : "",
+    used.scripts.length === 0 && used.runFiles.length > 0
+      ? "The project runs this package in its workflows or shell scripts."
+      : "",
   ].filter(Boolean);
   return parts.join(" ") || "No code or configuration that uses this package was found.";
 }

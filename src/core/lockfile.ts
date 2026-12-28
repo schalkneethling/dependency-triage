@@ -32,7 +32,7 @@ export const foldersOf = (file: string) =>
     )
     .toReversed();
 
-const LOCKFILES = [
+export const LOCKFILES = [
   "pnpm-lock.yaml",
   "package-lock.json",
   "npm-shrinkwrap.json",

@@ -341,14 +341,14 @@ function impactOf(name: string, { use }: Facts): string {
   const isUnused =
     used !== undefined &&
     !name.startsWith("@types/") &&
-    [used.files, used.opaqueFiles, used.configFiles, used.scripts].every(
+    [used.files, used.opaqueFiles, used.configFiles, used.scripts, used.runFiles].every(
       (places) => places.length === 0,
     );
   if (!isUnused) {
     return "Whether these affect the project was not checked:";
   }
   return used.bins?.names && !use.isPartial
-    ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. Workflows, shell scripts, and imports with a computed name, such as \`import(name)\`, were not searched.`
+    ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, and commands that code starts were not searched.`
     : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
 }
 
@@ -418,6 +418,7 @@ function useOf({
   symbols,
   opaqueFiles,
   configFiles,
+  runFiles,
   scripts,
 }: Facts["use"]["packages"][number]): string {
   if (name.startsWith("@types/")) {
@@ -432,6 +433,7 @@ function useOf({
       : "",
     configFiles.length > 0 ? `Configured in ${codeSpans(configFiles)}.` : "",
     scripts.length > 0 ? `Run by the package scripts ${codeSpans(scripts)}.` : "",
+    runFiles.length > 0 ? `Run in ${codeSpans(runFiles)}.` : "",
   ].filter(Boolean);
   return (
     parts.join(" ") || "No import, configuration file, or package script that uses it was found."

@@ -583,6 +583,7 @@ describe("formatText", () => {
     scripts: [],
     bins: null,
     commandNames: [],
+    runFiles: [],
     fingerprint: "none",
     markers: [],
     ...overrides,

@@ -700,7 +700,7 @@ describe("the question", () => {
         },
       ],
       files: ["a.js", "package.json", "types.ts", "whole.js"],
-      gaps: [expect.stringContaining("runs in a package script")],
+      gaps: [expect.stringContaining("runs in a script or a workflow")],
       typesExportedAgainIn: ["types.ts"],
       importedNames: ["x", "Options"],
       importedAsWholeIn: ["whole.js"],
