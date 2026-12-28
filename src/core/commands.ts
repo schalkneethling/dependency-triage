@@ -39,9 +39,10 @@ export function isRunIn(text: string, names: string[]) {
   );
   return text.split(/\r?\n/).some((line) => {
     const [code] = line.split(/(?:^|\s)#/);
-    // A line of a Makefile can start with marks, as in "@-wrangler types". A dash with a space after it
-    // is a list item in YAML, and two dashes are an option.
-    const command = code!.replace(/^\s+(?:-?[@+][@+-]*\s*|-(?=[\w./]))/, "");
+    // A line of a Makefile can start with marks, as in "@-wrangler types". Two dashes are an option. A
+    // dash with a space after it is a list item in YAML, which does not allow a tab before it.
+    const marks = /^\s+(?:-?[@+][@+-]*\s*|-(?=[\w./]))|^\t\s*-\s+/;
+    const command = code!.replace(marks, "");
     return command.split(/[;&|()`!]+/).some((part) => {
       const words = part.split(/[\s"',[\]{}]+/).filter(Boolean);
       const manager = words.findIndex((word) => PACKAGE_MANAGERS.has(word));

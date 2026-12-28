@@ -995,7 +995,7 @@ function isRunIn(text, names) {
 	const action = new RegExp(`(?:^|[/-])(?:${names.map((name) => RegExp.escape(name)).join("|")})(?![\\w])`);
 	return text.split(/\r?\n/).some((line) => {
 		const [code] = line.split(/(?:^|\s)#/);
-		return code.replace(/^\s+(?:-?[@+][@+-]*\s*|-(?=[\w./]))/, "").split(/[;&|()`!]+/).some((part) => {
+		return code.replace(/^\s+(?:-?[@+][@+-]*\s*|-(?=[\w./]))|^\t\s*-\s+/, "").split(/[;&|()`!]+/).some((part) => {
 			const words = part.split(/[\s"',[\]{}]+/).filter(Boolean);
 			const manager = words.findIndex((word) => PACKAGE_MANAGERS.has(word));
 			const install = words.findIndex((word, at) => at > manager && IS_INSTALL.test(word));
