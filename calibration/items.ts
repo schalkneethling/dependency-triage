@@ -215,6 +215,7 @@ function factsOf(item: LabelledItem): Facts {
                 unfollowedImports: [],
                 unnamedFiles: [],
                 reexportFiles: [],
+                typeFiles: [],
                 scripts: use.hasScripts ? files : [],
                 bins: null,
                 commandNames: [],

@@ -28,6 +28,7 @@ const used = (more: Partial<Package> = {}): Package => ({
   unfollowedImports: [],
   unnamedFiles: [],
   reexportFiles: [],
+  typeFiles: [],
   scripts: [],
   bins: null,
   commandNames: [],

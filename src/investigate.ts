@@ -184,13 +184,13 @@ export async function investigate({
         );
       }
 
-      const { files, gaps } = filesOf(label, facts.use);
+      const { files, gaps, typeFiles } = filesOf(label, facts.use);
       const releases = facts.releases.filter((release) => release.package === label);
       const tools = createTools({ root, files, releases });
       const ids = new Map(items.map((item, index) => [`n${index + 1}`, item]));
       const outcome = await ask(role, {
         system: INVESTIGATE,
-        question: questionAbout(label, ids, { files, gaps }, facts),
+        question: questionAbout(label, ids, { files, gaps, typeFiles }, facts),
         answer: findingsSchema,
         tools,
         maxTurns: config.maxTurns,
@@ -274,7 +274,7 @@ const MAX_NAMES = 100;
 function questionAbout(
   name: string,
   items: Map<string, TriagedItem>,
-  { files, gaps }: ReturnType<typeof filesOf>,
+  { files, gaps, typeFiles }: ReturnType<typeof filesOf>,
   { updates, use }: Facts,
 ): string {
   const used = use.packages.find((entry) => entry.name === name);
@@ -295,6 +295,7 @@ function questionAbout(
       moreFiles: `${files.length - MAX_FILES}, which search_code finds with an empty list of paths`,
     }),
     gaps: gaps.slice(0, 20),
+    typesExportedAgainIn: typeFiles.slice(0, MAX_NAMES),
     importedNames: Object.keys(used?.symbols ?? {}).slice(0, MAX_NAMES),
     importedAsWholeIn: (used?.opaqueFiles ?? []).slice(0, MAX_NAMES),
     packageScripts: (used?.scripts ?? []).slice(0, MAX_NAMES),

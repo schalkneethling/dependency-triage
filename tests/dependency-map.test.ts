@@ -579,6 +579,7 @@ describe("formatText", () => {
     unfollowedImports: [],
     unnamedFiles: [],
     reexportFiles: [],
+    typeFiles: [],
     scripts: [],
     bins: null,
     commandNames: [],
@@ -962,7 +963,13 @@ describe("parseModuleReferences symbols", () => {
 
   it("reads a type that a module exports again", () => {
     assert.deepEqual(parseModuleReferences(`export type { b } from "a";`), [
-      { specifier: "a", symbols: ["b"], isExported: true },
+      { specifier: "a", symbols: ["b"], isTypeExported: true },
+    ]);
+  });
+
+  it("does not say that an empty list exports something", () => {
+    assert.deepEqual(parseModuleReferences(`export {} from "a";`), [
+      { specifier: "a", symbols: [] },
     ]);
   });
 

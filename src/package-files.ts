@@ -18,9 +18,13 @@ const IS_OUTPUT = /(?:^|\/)(?:dist|coverage|out|target|\.[^/]+)$/;
 /**
  * Lists the files that a model may read for one package: those that the dependency map names. `gaps`
  * are whole sentences about files that belong to the list and are not in it. With a gap, nobody can
- * say that an update does not affect the project.
+ * say that an update does not affect the project. `typeFiles` export only types of the package again.
+ * They are no gap, because a type does not exist when the code runs.
  */
-export function filesOf(name: string, use: Use): { files: string[]; gaps: string[] } {
+export function filesOf(
+  name: string,
+  use: Use,
+): { files: string[]; gaps: string[]; typeFiles: string[] } {
   const entries = use.packages.filter((entry) => entry.name === name);
   const all = new Set([
     ...entries.flatMap(({ declared, files, opaqueFiles, configFiles, configImports }) => [
@@ -81,5 +85,6 @@ export function filesOf(name: string, use: Use): { files: string[]; gaps: string
         .sort()
         .map((file) => `${codeSpan(file)} was left out, because it can hold a secret.`),
     ],
+    typeFiles: entries.flatMap(({ typeFiles }) => typeFiles),
   };
 }

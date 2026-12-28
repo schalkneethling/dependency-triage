@@ -27,10 +27,16 @@ function list(name: string, files: Record<string, string>, ecosystem = "npm") {
   const installed = { [`node_modules/${name}/package.json`]: "{}" };
   const root = projectFolder({ ...manifest(name), ...installed, ...files });
   const use = gatherUse({ root, ecosystem, updates: [update(name)], files: [] });
-  const { files: found, gaps } = filesOf(name, use);
+  const { files: found, gaps, typeFiles } = filesOf(name, use);
   // Every package with a configuration file has this gap, and most cases are about the others.
   const isHidden = gaps.includes(worksOnFiles(name));
-  return { root, files: found, isHidden, gaps: gaps.filter((gap) => gap !== worksOnFiles(name)) };
+  return {
+    root,
+    files: found,
+    isHidden,
+    gaps: gaps.filter((gap) => gap !== worksOnFiles(name)),
+    typeFiles,
+  };
 }
 const worksOnFiles = (name: string) =>
   `\`${name}\` has a configuration file or runs in a package script, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`;
@@ -101,7 +107,6 @@ describe("a file that exports the package again", () => {
     'export { read as load };\nimport { parse as read } from "devalue";',
     'import * as all from "devalue";\nexport default all;',
     'import devalue from "devalue";\nexport default devalue\nconst x = 1;',
-    'import type { Options } from "devalue";\nexport type { Options };',
     'module.exports = require("devalue");',
     'exports.devalue = 1; module.exports = require("devalue");',
     'exports.parse = require("devalue").parse;',
@@ -121,7 +126,6 @@ describe("a file that exports the package again", () => {
     'import type from "devalue";\nexport { type };',
     'import { type as kind } from "devalue";\nexport { kind };',
     'import all, { type Options } from "devalue";\nexport { x, all };',
-    'import { type Options } from "devalue";\nexport { Options as Own };',
     'var devalue = require("devalue");\nmodule.exports = devalue;',
     'import devalue from "devalue";\nlet { a, parse } = devalue;\nexport { parse };',
     'import devalue from "devalue";\nconst [first] = devalue;\nexport { first };',
@@ -205,7 +209,6 @@ describe("a file that exports the package again", () => {
     'import { parse } from "devalue";\nexport const x = { run: (): [a, b] => 1, parse };',
     'import { parse } from "devalue";\nexport const x = { run: (): ((a: 1) => { b: 1 }) => 1, parse };',
     'import { parse } from "devalue";\nexport abstract class A { run(): b; }\nA.parse = parse;',
-    'import devalue from "devalue";\nexport type Own = { a: devalue.Options };',
     'import { parse } from "devalue";\nexport const api = { run(a): Map<b, c> { return a; }, parse };',
     'import { parse } from "devalue";\nexport const api = { run: (a): b => a, parse };',
     // A choice between values
@@ -216,7 +219,6 @@ describe("a file that exports the package again", () => {
     'import { parse } from "devalue";\nexport const read = parse || own;',
     'import { parse } from "devalue";\nexport const read = fast ? parse : own;',
     'import { parse } from "devalue";\nexport const read = (parse);',
-    'import type { Options } from "devalue";\nexport type Own = Options | null;',
   ])("hides its use in other files: %s", (source) => {
     const { gaps } = list("devalue", { "all.js": source });
     expect(gaps).toEqual([
@@ -291,6 +293,64 @@ describe("a file that exports the package again", () => {
     'import { parse } from "devalue";\nexport { x };\nconst y = { parse };',
   ])("is not one that only uses it: %s", (source) => {
     expect(list("devalue", { "a.js": source }).gaps).toEqual([]);
+  });
+
+  test.each([
+    'import type { Options } from "devalue";\nexport type { Options };',
+    'import { type Options } from "devalue";\nexport { Options as Own };',
+    'import devalue from "devalue";\nexport type Own = { a: devalue.Options };',
+    'import type { Options } from "devalue";\nexport type Own = Options | null;',
+    'import { Options } from "devalue";\nexport type Own = Options;',
+    'export type { Options } from "devalue";',
+    'export { type Options } from "devalue";',
+    'export { type Options as Own, type Other } from "devalue";',
+    'export type * from "devalue";',
+    'export type * as all from "devalue";',
+    'import type all from "devalue";\nexport { all };',
+    'import type * as all from "devalue";\nexport default all;',
+    'import all, { type Options } from "devalue";\nexport { x, Options };',
+    'import { Options } from "devalue";\nexport { type Options };',
+    'import { Options } from "devalue";\nexport { x, type Options as Own };',
+    'import { Options } from "devalue";\nexport type { Options as Own };',
+    'import { Options } from "devalue";\ntype Own = Options;\nexport { Own };',
+    'import { Options } from "devalue";\ntype A = Options;\ntype B = { a: A };\nexport type C = B[] | A;',
+    'import { Options } from "devalue";\nexport declare type Own = Options;',
+    'export type Own = Options;\nimport { Options } from "devalue";',
+    'import type all = require("devalue");\nexport type Own = all.Options;',
+    'import typeof all from "devalue";\nexport { all };',
+    'export { type as as Own } from "devalue";',
+    'import { Options } from "devalue";\ntype Own =\n  Options;\nexport { Own };',
+    // The name of a type before a value, which is the default of a parameter
+    'import { parse } from "devalue";\nexport type Own = typeof parse;\nfunction f(a: Own = parse) {}',
+    // The same import, with a value that stays inside
+    'import { parse, Options } from "devalue";\nexport type Own = Options;\nexport const x = parse("[1]");',
+  ])("names a file that exports only types of it: %s", (source) => {
+    const { gaps, typeFiles } = list("devalue", { "all.ts": source });
+    expect({ gaps, typeFiles }).toEqual({ gaps: [], typeFiles: ["all.ts"] });
+  });
+
+  test.each([
+    'import { parse, Options } from "devalue";\nexport type Own = Options;\nexport { parse };',
+    'export { type Options, parse } from "devalue";',
+    'export { type } from "devalue";',
+    'export { type as kind } from "devalue";',
+    'import { type Options, parse } from "devalue";\nexport { type Options, parse };',
+    // One name for a type and a value
+    'import { Options, parse } from "devalue";\ntype Own = Options;\nconst Own = parse;\nexport { Own };',
+    // Not a type, because a line ends after the word type
+    'import { parse } from "devalue";\nlet read, type\nread = parse;\nexport { read };',
+    'import { parse } from "devalue";\nlet type;\ntype = parse;\nexport { type };',
+    'import all from "devalue";\nlet type;\n({ type } = all);\nexport { type };',
+    'import type from "devalue";\nexport { type };',
+    'import all, { type Options } from "devalue";\nexport { all };',
+    // With type arguments, but not called
+    'import { parse, type Options } from "devalue";\nexport type { Options };\nexport const read = parse<string>;',
+  ])("keeps the gap when it exports more than types: %s", (source) => {
+    const { gaps, typeFiles } = list("devalue", { "all.ts": source });
+    expect({ gaps, typeFiles }).toEqual({
+      gaps: [expect.stringContaining("exports a part of `devalue` again")],
+      typeFiles: [],
+    });
   });
 
   test("each package that one name holds has the gap", () => {
@@ -411,7 +471,7 @@ test("the files of another package, action, or workaround are not on the list", 
     { name: "x/b", files: ["b.yml"] },
   ];
   const none = { packages: [], workarounds: [], actions };
-  expect(filesOf("x/a", none)).toEqual({ files: ["a.yml"], gaps: [] });
+  expect(filesOf("x/a", none)).toEqual({ files: ["a.yml"], gaps: [], typeFiles: [] });
   expect(filesOf("x/c", none).gaps).toHaveLength(1);
 });
 
