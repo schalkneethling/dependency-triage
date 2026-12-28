@@ -65,7 +65,7 @@ These rules were written before the first live run, except the start at 0.6 for 
 
 - `low` for `breaking` and for `security` is the highest multiple of 0.05 at which at least 95% of the notes with that label have an answer of `low` or more.
 - `high` is the lowest multiple of 0.05 at which at least 90% of the notes with an answer of `high` or more have the label. It is at least 0.1 above `low`, because spike #2 found that the context of a question moves an answer by up to 0.1.
-- `touches_usage` follows the same rules, and only decides the words of the report.
+- `touches_usage` follows the same rules. It decides the words of the report, and which release notes Claude compares first when a package has too many.
 - `minConfidence` is the lowest multiple of 0.05, from 0.6, at which at least 90% of the answers with that confidence or more are right.
 - `low` is at most 0.9, so that there is room for the band. When no value of `high` or `minConfidence` is right often enough, it is 1, and the report names the question.
 - `fixed_workaround` uses every note that has a label for it. The other questions leave out the notes of the group `workaround`, because those repeat a note of another group.

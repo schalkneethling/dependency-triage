@@ -460,6 +460,18 @@ describe("the limits", () => {
     expect(notes).toEqual([expect.stringContaining("at most 1 package (`maxPackages`)")]);
   });
 
+  test("a release note that is left out does not ask for the stronger model", async () => {
+    const items = [
+      note("a", { text: "perhaps security", security: "uncertain" }),
+      note("a", { text: "used", touchesUsage: "yes" }),
+    ];
+    const { requests, roles, notes } = await run({ items, config: { maxCandidates: 1 } });
+    const { releaseNotes } = dataIn((requests[0]!.messages[0] as { text: string }).text);
+    expect(releaseNotes).toEqual([{ id: "n1", version: "1.0.1", text: "used" }]);
+    expect(roles).toEqual({ a: "standard" });
+    expect(notes).toEqual([expect.stringContaining("at most 1 of each package")]);
+  });
+
   test("the most urgent release notes of a package go first", async () => {
     const workaround = { file: "a.js", line: 1 } as TriagedItem["workaround"];
     const items = [
@@ -467,21 +479,51 @@ describe("the limits", () => {
       note("a", { text: "unclear", kind: "uncertain", result: "uncertain" }),
       note("a", { text: "workaround", workaround }),
       note("a", { text: "perhaps security", security: "uncertain" }),
+      note("a", { text: "used", touchesUsage: "yes" }),
       note("a", { text: "perhaps breaking", breaking: "uncertain" }),
       note("a", { text: "security", security: "yes" }),
       note("a", { text: "breaking", breaking: "yes" }),
     ];
-    const { requests, notes, findings } = await run({ items, config: { maxCandidates: 6 } });
+    const { requests, notes, findings } = await run({ items, config: { maxCandidates: 7 } });
     const { releaseNotes } = dataIn((requests[0]!.messages[0] as { text: string }).text);
     expect(releaseNotes).toEqual(
-      ["breaking", "security", "perhaps breaking", "perhaps security", "workaround", "unclear"].map(
-        (text, index) => ({ id: `n${index + 1}`, version: "1.0.1", text }),
-      ),
+      [
+        "breaking",
+        "security",
+        "perhaps breaking",
+        "used",
+        "perhaps security",
+        "workaround",
+        "unclear",
+      ].map((text, index) => ({ id: `n${index + 1}`, version: "1.0.1", text })),
     );
     expect(notes).toEqual([
-      "`a`: 1 release note was not compared with the code of the project, because a review compares at most 6 of each package (`maxCandidates`).",
+      "`a`: 1 release note was not compared with the code of the project, because a review compares at most 7 of each package (`maxCandidates`).",
     ]);
     expect([...findings.keys()].map(({ text }) => text)).not.toContain("feature");
+  });
+
+  test("of two equally urgent release notes, the one about something the project uses goes first", async () => {
+    const items = [
+      note("a", { text: "perhaps breaking", breaking: "uncertain" }),
+      note("a", { text: "perhaps breaking, used", breaking: "uncertain", touchesUsage: "yes" }),
+      note("a", { text: "security", security: "yes" }),
+      note("a", { text: "breaking", breaking: "yes" }),
+      note("a", { text: "breaking, perhaps used", breaking: "yes", touchesUsage: "uncertain" }),
+      note("a", { text: "security, used", security: "yes", touchesUsage: "yes" }),
+      note("a", { text: "breaking, used", breaking: "yes", touchesUsage: "yes" }),
+    ];
+    const { requests } = await run({ items });
+    const { releaseNotes } = dataIn((requests[0]!.messages[0] as { text: string }).text);
+    expect(releaseNotes.map(({ text }: { text: string }) => text)).toEqual([
+      "breaking, used",
+      "breaking",
+      "breaking, perhaps used",
+      "security, used",
+      "security",
+      "perhaps breaking, used",
+      "perhaps breaking",
+    ]);
   });
 
   test("routine release notes are not sent", async () => {

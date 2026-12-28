@@ -154,14 +154,19 @@ export async function investigate({
       }
     }
 
-    const chosen = packages.slice(0, config.maxPackages);
+    const chosen = packages.slice(0, config.maxPackages).map(([label, all]) => {
+      const items = all
+        .toSorted((a, b) => urgency(a) - urgency(b) || Number(isUsed(b)) - Number(isUsed(a)))
+        .slice(0, config.maxCandidates);
+      return { label, all, items };
+    });
     for (const [label, { length }] of packages.slice(config.maxPackages)) {
       const limit = config.maxPackages === 1 ? "1 package" : `${config.maxPackages} packages`;
       notInvestigated(label, length, `a review compares at most ${limit} (\`maxPackages\`)`);
     }
-    const hard = chosen.filter(([label, items]) => needsStrongerModel(label, items, facts));
-    const escalated = new Set(hard.slice(0, config.maxEscalations).map(([label]) => label));
-    for (const [label, all] of chosen) {
+    const hard = chosen.filter(({ label, items }) => needsStrongerModel(label, items, facts));
+    const escalated = new Set(hard.slice(0, config.maxEscalations).map(({ label }) => label));
+    for (const { label, all, items } of chosen) {
       const isEscalated = escalated.has(label);
       const role = isEscalated ? "escalated" : "standard";
       const reason = stopped.get(models[role]);
@@ -169,7 +174,6 @@ export async function investigate({
         notInvestigated(label, all.length, reason);
         continue;
       }
-      const items = all.toSorted((a, b) => urgency(a) - urgency(b)).slice(0, config.maxCandidates);
       notInvestigated(
         label,
         all.length - items.length,
@@ -178,7 +182,7 @@ export async function investigate({
       if (items.length === 0) {
         continue;
       }
-      if (!isEscalated && hard.some(([other]) => other === label)) {
+      if (!isEscalated && hard.some((other) => other.label === label)) {
         result.notes.push(
           `${codeSpan(label)}: ${codeSpan(models.standard)} compared it, and not the stronger ${codeSpan(models.escalated)}, because a review uses that for at most ${config.maxEscalations} packages (\`maxEscalations\`).`,
         );
@@ -253,12 +257,21 @@ function needsStrongerModel(name: string, items: TriagedItem[], { updates, use }
   );
 }
 
-/** The lower, the sooner it is compared when a package has too many release notes. */
-function urgency({ breaking, security, workaround, result }: TriagedItem): number {
+const isUsed = ({ touchesUsage }: TriagedItem) => touchesUsage === "yes";
+
+/**
+ * The lower, the sooner it is compared when a package has too many release notes. A change to
+ * something that the project uses goes before "perhaps a security fix", because that was right for
+ * only 1 of 10 labeled notes. That order is a choice, not a measurement: SubQ rarely says that a
+ * note changes something the project uses, and nearly all of those labeled notes are about devalue.
+ */
+function urgency(item: TriagedItem): number {
+  const { breaking, security, workaround, result } = item;
   const order = [
     breaking === "yes",
     security === "yes",
     breaking === "uncertain",
+    isUsed(item),
     security === "uncertain",
     workaround !== undefined,
     result === "uncertain",
