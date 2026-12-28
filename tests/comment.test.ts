@@ -951,18 +951,30 @@ describe("what Claude found", () => {
       ].join("\n\n"),
     );
     expect(report.split("\n")[0]).toMatch(
-      / Claude compared 3 release notes with the code of the project: 1 affects it, and 1 is not settled\.$/,
+      / Claude compared 3 release notes with the files that have to do with each package: 1 affects the project, and 1 is not settled\.$/,
     );
   });
 
   test.each<[string, Partial<Finding>[], string]>([
-    ["one", [{}], "1 release note with the code of the project: 1 affects it."],
-    ["two", [{}, {}], "2 release notes with the code of the project: 2 affect it."],
-    ["none", [unaffected], "1 release note with the code of the project: none affects it."],
+    [
+      "one",
+      [{}],
+      "1 release note with the files that have to do with each package: 1 affects the project.",
+    ],
+    [
+      "two",
+      [{}, {}],
+      "2 release notes with the files that have to do with each package: 2 affect the project.",
+    ],
+    [
+      "none",
+      [unaffected],
+      "1 release note with the files that have to do with each package: none was found to affect the project.",
+    ],
     [
       "a breaking change that Claude calls something else",
       [{ kind: "routine" }, { ...unknown, kind: "feature" }, { ...unknown, kind: "routine" }],
-      "3 release notes with the code of the project: 1 affects it, and 2 are not settled.",
+      "3 release notes with the files that have to do with each package: 1 affects the project, and 2 are not settled.",
     ],
   ])("the first sentence counts them: %s", (_case, all, sentence) => {
     const report = renderFindings(all.map((more, index) => [breaking(`x${index}`), more]));
@@ -1018,7 +1030,7 @@ describe("what Claude found", () => {
       [feature("New"), { kind: "feature" }],
       [feature("Changed"), { kind: "fix" }],
     ]);
-    expect(report.split("\n")[0]).toMatch(/2 release notes .+: 1 affects it\.$/);
+    expect(report.split("\n")[0]).toMatch(/2 release notes .+: 1 affects the project\.$/);
     expect(section(report, "New features worth considering")).not.toContain("Changed");
     expect(section(report, "Important or interesting changes")).toMatch(
       /^- .+Changed .+\n {2}This affects the project\./,
@@ -1039,7 +1051,9 @@ describe("what Claude found", () => {
       expect(section(report, title)).toContain("Drops sync");
       expect(section(report, title)).toContain(explanation);
       expect(section(report, "New features worth considering")).toBeUndefined();
-      expect(report.split("\n")[0]).toMatch(/none affects it, and 1 is not settled\.$/);
+      expect(report.split("\n")[0]).toMatch(
+        /none was found to affect the project, and 1 is not settled\.$/,
+      );
     },
   );
 
@@ -1297,7 +1311,9 @@ describe("what Claude found", () => {
             const name = JSON.stringify({ note, kind, impact, said });
             expect(report.split(explanation), name).toHaveLength(2);
             const isAffecting = /These affect the project:|This affects the project\./.test(report);
-            expect(report.split("\n")[0]!.includes("1 affects it"), name).toBe(isAffecting);
+            expect(report.split("\n")[0]!.includes("1 affects the project"), name).toBe(
+              isAffecting,
+            );
           }
         }
       }
