@@ -535,7 +535,7 @@ describe("the limits", () => {
     const long = { ...note("a"), text: "x".repeat(4_000) };
     const { requests, notes } = await run({
       items: [long, note("b")],
-      config: { maxInputTokens: 10_000 },
+      config: { maxInputTokens: 12_000 },
     });
     expect(requests.map(packageOf)).toEqual(["b"]);
     expect(notes).toEqual([expect.stringContaining("`a`: 1 release note was not compared")]);
@@ -640,6 +640,7 @@ describe("the question", () => {
     const items = [note("a", { heading: "Features", text: "x".repeat(4_001) })];
     const files = {
       "whole.js": 'import * as a from "a";\n// WORKAROUND(a): it is slow',
+      "types.ts": 'import type { Options } from "a";\nexport type Own = Options | null;',
       "package.json": JSON.stringify({ dependencies: { a: "1" }, scripts: { go: "a --fast" } }),
       "node_modules/a/package.json": JSON.stringify({ name: "a", version: "1.0.0", bin: "x.js" }),
     };
@@ -656,9 +657,10 @@ describe("the question", () => {
           isCutOff: true,
         },
       ],
-      files: ["a.js", "package.json", "whole.js"],
+      files: ["a.js", "package.json", "types.ts", "whole.js"],
       gaps: [expect.stringContaining("runs in a package script")],
-      importedNames: ["x"],
+      typesExportedAgainIn: ["types.ts"],
+      importedNames: ["x", "Options"],
       importedAsWholeIn: ["whole.js"],
       packageScripts: ["go"],
       workarounds: [{ path: "whole.js", line: 2, description: "it is slow" }],

@@ -772,14 +772,21 @@ function splitAtCommas(tokens: Token[]) {
   return parts.filter((part) => part.length > 0);
 }
 
+/** Whether { type a } has a modifier. { type } and { type as a } name something called type. */
+const hasTypeModifier = (part: Token[]) =>
+  isCode(part[0], "type") && part.length > 1 && !(part.length === 3 && isCode(part[1], "as"));
+
 /**
  * Reads the tokens between import or export and the specifier, as in
- * import type a, { b as c } from "d". Returns null when they are not that.
+ * import type a, { b as c } from "d". `isTypeOnly` says that all of it is types, which are gone when
+ * the module runs. Returns null when they are not that.
  */
 function parseImportClause(tokens: Token[], start: number) {
   let index = start;
   const symbols: string[] = [];
   let whole: string | null = null;
+  let hasValue = false;
+  let isTypeOnly = false;
   const isSpecifierNext = () =>
     isCode(tokens[index], "from") && tokens[index + 1]?.kind === "string";
 
@@ -790,6 +797,7 @@ function parseImportClause(tokens: Token[], start: number) {
   ) {
     index++;
     if (isSpecifierNext()) index--;
+    else isTypeOnly = isCode(tokens[start], "type", "typeof");
   }
   if (tokens[index]?.kind === "word") {
     whole = "default";
@@ -803,16 +811,19 @@ function parseImportClause(tokens: Token[], start: number) {
     while (close < tokens.length && !isCode(tokens[close], "{", "}")) close++;
     if (!isCode(tokens[close], "}")) return null;
     for (const part of splitAtCommas(tokens.slice(index + 1, close))) {
-      // { type a } has a modifier, but { type } and { type as a } import the name type.
-      const isModifier =
-        isCode(part[0], "type") && part.length > 1 && !(part.length === 3 && isCode(part[1], "as"));
-      symbols.push(part[isModifier ? 1 : 0].value);
+      const isType = hasTypeModifier(part);
+      if (!isType) hasValue = true;
+      symbols.push(part[isType ? 1 : 0].value);
     }
     index = close + 1;
   }
 
   if (!isSpecifierNext()) return null;
-  return { specifier: tokens[index + 1].value, symbols: whole ? [...symbols, whole] : symbols };
+  return {
+    specifier: tokens[index + 1].value,
+    symbols: whole ? [...symbols, whole] : symbols,
+    isTypeOnly: isTypeOnly || (!whole && !hasValue),
+  };
 }
 
 /**
@@ -841,17 +852,24 @@ function parseRequiredSymbols(
 
 /**
  * Expects comment-stripped source. `isExported` says that the module exports what it imports, so
- * another file can use the package without its name. In a component file, such as a .vue file, the
- * options of the default export that only the component uses do not count.
+ * another file can use the package without its name. `isTypeExported` says this of its types, as in
+ * export type a = b, which no longer exist when the module runs. In a component file, such as a .vue
+ * file, the options of the default export that only the component uses do not count.
  */
 export function parseModuleReferences(source: string, jsx = true, isComponent = false) {
-  const references: { specifier: string; symbols: string[]; isExported?: true }[] = [];
+  const references: {
+    specifier: string;
+    symbols: string[];
+    isExported?: true;
+    isTypeExported?: true;
+  }[] = [];
   type Reference = (typeof references)[number];
   // The reference that a name stands for, or a call of require or import at an index.
-  const bound = new Map<Key, Reference>();
+  const bound = new Map<Key, { reference: Reference; isType: boolean }>();
   // What each name can stand for. A name in two scopes counts as one, which can only add a gap.
-  const aliases = new Map<string, Key[][]>();
+  const aliases = new Map<string, { keys: Key[]; isType: boolean }[]>();
   const exported: Key[] = [];
+  const exportedTypes: Key[] = [];
   const tokens = lexScript(source, jsx);
   const open: number[] = [];
   const openings = new Map<number, number>();
@@ -867,23 +885,30 @@ export function parseModuleReferences(source: string, jsx = true, isComponent = 
   });
 
   const reader = createValueReader(tokens, openings, closings);
-  const assign = ({ names, isExported }: Target, passedOn: number[]) => {
+  const assign = ({ names, isExported }: Target, passedOn: number[], isType = false) => {
     const keys = passedOn.map((at) =>
       isCode(tokens[at], "require", "import") ? at : tokens[at].value,
     );
     if (isExported) for (const key of keys) exported.push(key);
     if (keys.length === 0) return;
+    // All names of one pattern share it.
+    const alias = { keys, isType };
     for (const name of names) {
       const known = aliases.get(name) ?? [];
       aliases.set(name, known);
-      known.push(keys);
+      known.push(alias);
     }
   };
+  // A line that ends after type starts no type, so there it is the name of a variable.
+  const isTypeAlias = (index: number) =>
+    isCode(tokens[index - 2], "type") &&
+    tokens[index - 1].kind === "word" &&
+    !/[\n\r\u2028\u2029]/.test(source.slice(tokens[index - 2].end, tokens[index - 1].start));
 
   tokens.forEach((token, index) => {
     if (isCode(token, "=")) {
       const target = reader.readTarget(index);
-      if (target) assign(target, reader.readValue(index + 1).passedOn);
+      if (target) assign(target, reader.readValue(index + 1).passedOn, isTypeAlias(index));
       return;
     }
     if (isCode(tokens[index - 1], ".", "?.")) return;
@@ -904,9 +929,7 @@ export function parseModuleReferences(source: string, jsx = true, isComponent = 
         const symbols = parseRequiredSymbols(tokens, index, openings);
         const reference: Reference = { specifier: tokens[index + 2].value, symbols };
         references.push(reference);
-        bound.set(index, reference);
-        // import a = require("b")
-        if (isCode(tokens[index - 3], "import")) bound.set(tokens[index - 2].value, reference);
+        bound.set(index, { reference, isType: false });
       }
     } else if (token.value === "import" && argument) {
       if (isCode(tokens[index + 3], ")", ",", "as")) {
@@ -915,45 +938,65 @@ export function parseModuleReferences(source: string, jsx = true, isComponent = 
           symbols: ["(dynamic)"],
         };
         references.push(reference);
-        bound.set(index, reference);
+        bound.set(index, { reference, isType: false });
       }
     } else if (token.value === "import" && next?.kind === "string") {
       references.push({ specifier: next.value, symbols: [] });
     } else {
       const clause = parseImportClause(tokens, index + 1);
-      if (clause && token.value === "export") {
-        references.push({ ...clause, isExported: true });
-      } else if (clause) {
-        const reference: Reference = clause;
+      if (clause) {
+        const { isTypeOnly, ...rest } = clause;
+        const reference: Reference = rest;
         references.push(reference);
-        for (const name of findLocalNames(tokens, index + 1)) bound.set(name, reference);
+        if (token.value === "export") {
+          // export {} from "a" only runs a.
+          if (reference.symbols.length > 0) markExported(reference, isTypeOnly);
+        } else {
+          for (const { name, isType } of findLocalNames(tokens, index + 1)) {
+            bound.set(name, { reference, isType: isTypeOnly || isType });
+          }
+        }
       } else if (token.value === "export") {
         if (isCode(next, "default")) {
           const { passedOn } = reader.readValue(index + 2, isComponent ? COMPONENT_OPTIONS : []);
           assign({ names: [], isExported: true }, passedOn);
         }
-        for (const name of reader.readExportedNames(index + 1)) exported.push(name);
+        for (const { name, isType } of reader.readExportedNames(index + 1)) {
+          (isType ? exportedTypes : exported).push(name);
+        }
       }
     }
   });
 
   // An import can stand below the code that uses it, so this needs the whole module.
-  const seen = new Set<Key | Key[]>();
-  for (let key = exported.pop(); key !== undefined; key = exported.pop()) {
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const reference = bound.get(key);
-    if (reference) reference.isExported = true;
-    for (const others of (typeof key === "string" && aliases.get(key)) || []) {
-      // All names of one pattern share a list.
-      if (seen.has(others)) continue;
-      seen.add(others);
-      for (const other of others) exported.push(other);
+  const follow = (names: Key[], isType: boolean) => {
+    const seen = new Set<unknown>();
+    for (let key = names.pop(); key !== undefined; key = names.pop()) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const found = bound.get(key);
+      if (found) markExported(found.reference, isType || found.isType);
+      for (const alias of (typeof key === "string" && aliases.get(key)) || []) {
+        if (seen.has(alias)) continue;
+        seen.add(alias);
+        // What a type is made from is only used as a type.
+        const others = alias.isType ? exportedTypes : names;
+        for (const other of alias.keys) others.push(other);
+      }
     }
-  }
+  };
+  follow(exported, false);
+  follow(exportedTypes, true);
   // What was not read could export any of them.
   if (reader.isExhausted()) for (const reference of references) reference.isExported = true;
   return references;
+}
+
+function markExported(
+  reference: { isExported?: true; isTypeExported?: true },
+  isType: boolean,
+): void {
+  reference[isType ? "isTypeExported" : "isExported"] = true;
 }
 
 /** A name, or the index of a call of require or import. */
@@ -963,12 +1006,17 @@ type Target = { names: string[]; isExported: boolean };
 
 /** The names that an import declares, given the index after import: b in { a as b }. */
 function findLocalNames(tokens: Token[], start: number) {
-  const names: string[] = [];
+  const names: { name: string; isType: boolean }[] = [];
+  let first = start;
   for (let at = start; tokens[at].kind !== "string" || !isCode(tokens[at - 1], "from"); at++) {
+    if (isCode(tokens[at - 1], "{", ",")) first = at;
     const isLast =
       isCode(tokens[at + 1], ",", "}") ||
       (isCode(tokens[at + 1], "from") && tokens[at + 2]?.kind === "string");
-    if (tokens[at].kind === "word" && isLast) names.push(tokens[at].value);
+    if (tokens[at].kind === "word" && isLast) {
+      const isType = hasTypeModifier(tokens.slice(first, at + 1));
+      names.push({ name: tokens[at].value, isType });
+    }
   }
   return names;
 }
@@ -1116,15 +1164,22 @@ function createValueReader(
      * Reads the local names that a module exports, given the index after export: a and b in
      * export { a, b as c }, and a in export default function a, export type a, and export import a.
      */
-    readExportedNames(start: number) {
-      let at = isCode(tokens[start], "type") ? start + 1 : start;
+    readExportedNames(start: number): { name: string; isType: boolean }[] {
+      const isTypeList = isCode(tokens[start], "type");
+      let at = isTypeList ? start + 1 : start;
       if (isCode(tokens[at], "{")) {
-        const names: string[] = [];
-        for (const end = closeOf(at); at < end && hasStep(); at++) {
-          // Not c in b as c, which is a name for other files.
-          if (tokens[at].kind === "word" && !isCode(tokens[at - 1], "as")) {
-            names.push(tokens[at].value);
+        const names: { name: string; isType: boolean }[] = [];
+        let part: Token[] = [];
+        for (const end = closeOf(at++); at <= end && hasStep(); at++) {
+          if (at < end && !isCode(tokens[at], ",")) {
+            part.push(tokens[at]);
+            continue;
           }
+          const isType = hasTypeModifier(part);
+          // Not c in b as c, which is a name for other files.
+          const name = part[isType ? 1 : 0];
+          if (name?.kind === "word") names.push({ name: name.value, isType: isTypeList || isType });
+          part = [];
         }
         return names;
       }
@@ -1132,7 +1187,9 @@ function createValueReader(
       while (isCode(tokens[at], ...WORDS_BEFORE_NAME)) at++;
       // export default a is a value, and not the declaration of a name.
       const isDeclared = at > start && !isCode(tokens[at - 1], "default");
-      return isDeclared && tokens[at]?.kind === "word" ? [tokens[at].value] : [];
+      return isDeclared && tokens[at]?.kind === "word"
+        ? [{ name: tokens[at].value, isType: isCode(tokens[at - 1], "type") }]
+        : [];
     },
 
     /** Reads every a = b in const a = b, { c, d: e }: Type = f, given the index after const. */
@@ -1932,6 +1989,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       files: Map<string, Set<string>>;
       unnamedFiles: Set<string>;
       reexportFiles: Set<string>;
+      typeFiles: Set<string>;
       subpaths: Set<string>;
     }
   >();
@@ -1961,7 +2019,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       references = parseStyleReferences(text, extension !== ".css");
     }
 
-    for (const { specifier, symbols, isExported } of references) {
+    for (const { specifier, symbols, isExported, isTypeExported } of references) {
       const name = toPackageName(specifier);
       if (!name || !relevant.has(name)) continue;
 
@@ -1969,6 +2027,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
         files: new Map(),
         unnamedFiles: new Set(),
         reexportFiles: new Set(),
+        typeFiles: new Set(),
         subpaths: new Set(),
       };
       usage.set(name, entry);
@@ -1977,6 +2036,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       for (const symbol of symbols) fileSymbols.add(symbol);
       if (symbols.length === 0) entry.unnamedFiles.add(file);
       if (isExported) entry.reexportFiles.add(file);
+      if (isTypeExported) entry.typeFiles.add(file);
       if (specifier !== name) entry.subpaths.add(specifier);
     }
   }
@@ -2043,6 +2103,8 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       unnamedFiles: entry ? [...entry.unnamedFiles].sort() : [],
       // Such as export * from "x", after which other files use the package without its name.
       reexportFiles: entry ? [...entry.reexportFiles].sort() : [],
+      // Those that export only types of it.
+      typeFiles: entry ? [...entry.typeFiles.difference(entry.reexportFiles)].sort() : [],
       subpaths: entry ? [...entry.subpaths].sort() : [],
       configFiles,
       ...followed,
