@@ -109,6 +109,7 @@ const RUNNER_FILE_NAMES = new Set([
   "Dockerfile",
   "Containerfile",
   "Makefile",
+  "makefile",
   "GNUmakefile",
   "Justfile",
   "justfile",
@@ -1741,16 +1742,22 @@ function runsCommand(script: string, name: string, commandNames: string[]) {
 }
 
 /** Reads the workflows, shell scripts, Dockerfiles, and Makefiles. */
-function readRunners(root: string, files: string[]) {
+function readRunners(root: string, files: string[], skippedFiles: SkippedFile[]) {
   return files.flatMap((file) => {
     // Such as bin/deploy, whose first line names the program that runs it, and .husky/pre-push.
     const isMaybeScript = extname(file) === "" && !isRunnerFile(file);
     if (!isMaybeScript && !isRunnerFile(file)) return [];
-    const text = readText(root, file, []) ?? "";
+    const failures: SkippedFile[] = [];
+    const text = readText(root, file, failures) ?? "";
     const isRunner = !isMaybeScript || file.startsWith(".husky/") || text.startsWith("#!");
+    // The search for markers has read the other files, and has named those that it could not read.
+    if (isRunner && !isMarkerFile(file)) skippedFiles.push(...failures);
     return isRunner ? [{ file, text }] : [];
   });
 }
+
+const runsTool = (text: string, names: string[]) =>
+  names.some((name) => text.includes(name)) && isRunIn(text, names);
 
 function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -2100,7 +2107,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
   const listed = new Set(files);
   const findLocked = createLockfileReader(absoluteRoot, listed);
   const packageNames = new Set(declared.keys());
-  const runners = readRunners(absoluteRoot, files);
+  const runners = readRunners(absoluteRoot, files, skippedFiles);
   const result = names.map((name) => {
     const entry = usage.get(name);
     const fileEntries = entry
@@ -2166,8 +2173,8 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       subpaths: entry ? [...entry.subpaths].sort() : [],
       configFiles,
       ...followed,
-      runFiles: runners
-        .filter(({ text }) => runNames.some((n) => text.includes(n)) && isRunIn(text, runNames))
+      runFiles: (runNames.length > 0 ? runners : [])
+        .filter(({ text }) => runsTool(text, [name, ...runNames]))
         .map(({ file }) => file)
         .sort(),
       scripts,

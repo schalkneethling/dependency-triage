@@ -4,7 +4,7 @@ import { filesOf } from "../src/package-files.ts";
 import { gatherUse } from "../src/use.ts";
 import { projectFolder } from "./support/project.ts";
 
-const names = ["wrangler", "wrangler2"];
+const names = ["wrangler", "wrangler2", "@a/tool"];
 
 describe("a workflow or a shell script", () => {
   test.each([
@@ -18,6 +18,23 @@ describe("a workflow or a shell script", () => {
     "node_modules/.bin/wrangler",
     "RUN wrangler types",
     "\t@wrangler types",
+    "\t-wrangler types",
+    "\t+wrangler types",
+    "\t@-wrangler types",
+    "\t-+@ wrangler types",
+    "logs := $(shell wrangler tail)",
+    "sudo -E wrangler deploy",
+    "sudo -u me wrangler deploy",
+    "RUN --network=none wrangler deploy",
+    "RUN --mount=type=cache,target=/x wrangler deploy",
+    "timeout -s KILL 60 wrangler deploy",
+    "timeout --signal=KILL 1.5m wrangler deploy",
+    "env -i A=1 B=2 wrangler deploy",
+    "sh -c 'wrangler deploy'",
+    'bash -lc "wrangler deploy"',
+    "npx @a/tool deploy",
+    "npx wrangler d1 remove x",
+    "npx @a/tool@1.0.0 deploy",
     "nohup wrangler dev &",
     'CMD ["wrangler", "dev"]',
     'ENTRYPOINT ["npx", "wrangler", "dev"]',
@@ -58,6 +75,17 @@ describe("a workflow or a shell script", () => {
     "onlyBuiltDependencies:\n  - wrangler",
     "branches: [main, wrangler]",
     "@wrangler/types",
+    "npx @other/wrangler",
+    "pnpm add wrangler",
+    "npm install -D wrangler",
+    "npm i -g @a/tool",
+    "vp preview \\\n  --wrangler",
+    "sudo -E echo use wrangler",
+    "run my-app wrangler",
+    "run my-app x wrangler",
+    "run v2 wrangler",
+    "run 2nd wrangler",
+    "RUN --network=none echo wrangler",
   ])("does not run it with %j", (text) => {
     expect(isRunIn(text, names)).toBe(false);
   });
@@ -123,13 +151,27 @@ describe("the files of a tool", () => {
     expect(list({ [file]: "" }).files).toContain(file);
   });
 
-  test.each(["Containerfile", "GNUmakefile", "justfile", "a.bash", "a.zsh", "a.yaml"])(
+  test.each(["Containerfile", "GNUmakefile", "makefile", "justfile", "a.bash", "a.zsh", "a.yaml"])(
     "include %s when it runs the tool",
     (file) => {
       expect(list({ [file]: "x:\n\twrangler tail" }).files).toContain(file);
       expect(list({ [file]: "x:\n\techo wrangler" }).files).not.toContain(file);
     },
   );
+
+  test("include a workflow that runs the tool under the name of its package", () => {
+    expect(list({ "a.yml": "run: npx @a/tool types" }, "@a/tool").files).toContain("a.yml");
+    const noCommand = { "node_modules/tool/package.json": "{}", "a.yml": "run: npx tool" };
+    expect(list(noCommand, "tool").files).not.toContain("a.yml");
+  });
+
+  test("are not complete when a file that can run it was not read", () => {
+    const large = "x".repeat(1024 * 1024 + 1);
+    const gap = "`Makefile` could not be searched.";
+    expect(list({ Makefile: large }).gaps.filter((text) => text === gap)).toHaveLength(1);
+    expect(list({ "a.yml": large }).gaps.filter((text) => text.includes("a.yml"))).toHaveLength(1);
+    expect(list({ program: large }).gaps.filter((text) => text.includes("program"))).toEqual([]);
+  });
 
   test("include the code that configures a package under the name of its command", () => {
     const files = { "wrangler.config.ts": "", ".wranglerrc.json": "", "other.config.ts": "" };
@@ -160,6 +202,9 @@ test("a tool that a workflow runs can work on files that do not name it, and a n
 test("a hostile text takes no long time", () => {
   const start = performance.now();
   for (const part of [
+    "-x wrangler ",
+    "sudo -x ",
+    "npm add ",
     "npm ",
     "wrangler ",
     "a_",

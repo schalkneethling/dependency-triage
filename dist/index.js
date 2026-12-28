@@ -968,25 +968,43 @@ const PACKAGE_MANAGERS = /* @__PURE__ */ new Set([
 	"yarn",
 	"bun"
 ]);
-const IS_BEFORE_COMMAND = /^(?:--|(?:run|script|command|entrypoint|cmd):?|if|then|else|do|while|exec|sudo|nohup|time|env|xargs|\w+=.*)$/i;
+const IS_INSTALL = /^(?:add|install|i|remove|uninstall|rm|update|up)$/;
+const IS_BEFORE_COMMAND = /^(?:--|(?:run|script|command|entrypoint|cmd):?|if|then|else|do|while|exec|sudo|nohup|time|timeout|env|xargs|shell|sh|bash|zsh|\w+=.*)$/i;
+const MAX_OPTIONS = 8;
+/** Whether a command starts at an index, as after `run:`, `sudo -E`, and `timeout -s KILL 60`. */
+function isAfterStart(words, index) {
+	for (let at = index - 1; at >= Math.max(0, index - 1 - MAX_OPTIONS); at -= 1) {
+		const word = words[at];
+		if (IS_BEFORE_COMMAND.test(word)) return true;
+		const isOption = /^-./.test(word);
+		const isValue = /^-[^=]+$/.test(words[at - 1] ?? "") || /^[\d.]+[smhd]?$/.test(word);
+		if (!isOption && !isValue) return false;
+	}
+	return false;
+}
 /**
 * Whether a workflow, a shell script, a Dockerfile, or a Makefile runs a tool. The name alone is not
-* enough, because it can be a common word, as in a step with the name "Open the next issue".
+* enough, because it can be a common word, as in a step with the name "Open the next issue". `names`
+* are the names of its commands and of its package, because `npx` takes both.
 */
 function isRunIn(text, names) {
-	const isTool = (word) => names.includes(word.replace(/^@|^.*\//, "").replace(/@.*/, ""));
+	const isTool = (word) => {
+		const name = word.replace(/(?<=.)@.*/, "");
+		return names.includes(name.startsWith("@") ? name : name.replace(/^.*\//, ""));
+	};
 	const action = new RegExp(`(?:^|[/-])(?:${names.map((name) => RegExp.escape(name)).join("|")})(?![\\w])`);
 	return text.split(/\r?\n/).some((line) => {
 		const [code] = line.split(/(?:^|\s)#/);
-		return code.split(/[;&|()`!]+/).some((part) => {
+		return code.replace(/^\s+(?:-?[@+][@+-]*\s*|-(?=[\w./]))/, "").split(/[;&|()`!]+/).some((part) => {
 			const words = part.split(/[\s"',[\]{}]+/).filter(Boolean);
 			const manager = words.findIndex((word) => PACKAGE_MANAGERS.has(word));
+			const install = words.findIndex((word, at) => at > manager && IS_INSTALL.test(word));
 			return words.some((word, index) => {
 				const before = words[index - 1];
 				if (before === "uses:") return action.test(word);
 				if (!isTool(word)) return false;
 				const isListItem = before === "-" && index === 1 && words.length > 2;
-				return before === void 0 || isListItem || IS_BEFORE_COMMAND.test(before) || manager !== -1 && manager < index || words[index - 2] === "timeout";
+				return index === 0 || isListItem || manager !== -1 && manager < index && !(install !== -1 && install < index) || isAfterStart(words, index);
 			});
 		});
 	});
@@ -2460,6 +2478,7 @@ const RUNNER_FILE_NAMES = /* @__PURE__ */ new Set([
 	"Dockerfile",
 	"Containerfile",
 	"Makefile",
+	"makefile",
 	"GNUmakefile",
 	"Justfile",
 	"justfile"
@@ -3879,17 +3898,21 @@ function runsCommand(script, name, commandNames) {
 	});
 }
 /** Reads the workflows, shell scripts, Dockerfiles, and Makefiles. */
-function readRunners(root, files) {
+function readRunners(root, files, skippedFiles) {
 	return files.flatMap((file) => {
 		const isMaybeScript = extname(file) === "" && !isRunnerFile(file);
 		if (!isMaybeScript && !isRunnerFile(file)) return [];
-		const text = readText(root, file, []) ?? "";
-		return !isMaybeScript || file.startsWith(".husky/") || text.startsWith("#!") ? [{
+		const failures = [];
+		const text = readText(root, file, failures) ?? "";
+		const isRunner = !isMaybeScript || file.startsWith(".husky/") || text.startsWith("#!");
+		if (isRunner && !isMarkerFile(file)) skippedFiles.push(...failures);
+		return isRunner ? [{
 			file,
 			text
 		}] : [];
 	});
 }
+const runsTool = (text, names) => names.some((name) => text.includes(name)) && isRunIn(text, names);
 function escapeRegExp(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -4153,7 +4176,7 @@ function buildMap({ root, packages } = {}) {
 	const listed = new Set(files);
 	const findLocked = createLockfileReader(absoluteRoot, listed);
 	const packageNames = new Set(declared.keys());
-	const runners = readRunners(absoluteRoot, files);
+	const runners = readRunners(absoluteRoot, files, skippedFiles);
 	const result = names.map((name) => {
 		const entry = usage.get(name);
 		const fileEntries = entry ? [...entry.files.entries()].map(([file, symbols]) => ({
@@ -4194,7 +4217,7 @@ function buildMap({ root, packages } = {}) {
 			subpaths: entry ? [...entry.subpaths].sort() : [],
 			configFiles,
 			...followed,
-			runFiles: runners.filter(({ text }) => runNames.some((n) => text.includes(n)) && isRunIn(text, runNames)).map(({ file }) => file).sort(),
+			runFiles: (runNames.length > 0 ? runners : []).filter(({ text }) => runsTool(text, [name, ...runNames])).map(({ file }) => file).sort(),
 			scripts,
 			bins,
 			commandNames: [...new Set(commandNames)],
@@ -7223,7 +7246,7 @@ function describeUse(name, { use, ecosystem }) {
 		used.opaqueFiles.length > 0 ? "The project imports the package as a whole." : "",
 		used.configFiles.length > 0 ? "The project has a configuration file for this package." : "",
 		used.scripts.length > 0 ? "The project runs this package in its package scripts." : "",
-		used.scripts.length === 0 && used.runFiles.length > 0 ? "The project runs this package in its workflows or shell scripts." : ""
+		used.runFiles.length > 0 ? "The project runs this package in its workflows or shell scripts." : ""
 	].filter(Boolean).join(" ") || "No code or configuration that uses this package was found.";
 }
 function decide(answers, { noul, choice }, { text }, workarounds) {

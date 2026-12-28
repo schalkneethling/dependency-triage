@@ -348,9 +348,13 @@ describe("what is sent", () => {
     [
       "a workflow that runs the package",
       {
-        use: { packages: [used({ runFiles: ["ci.yml"] })], actions: [], workarounds: [] },
+        use: {
+          packages: [used({ scripts: ["go"], runFiles: ["ci.yml"] })],
+          actions: [],
+          workarounds: [],
+        },
       },
-      "The project runs this package in its workflows or shell scripts.",
+      "The project runs this package in its package scripts. The project runs this package in its workflows or shell scripts.",
     ],
     [
       "an import of everything",
