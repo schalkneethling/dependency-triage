@@ -98,9 +98,12 @@ function investigationResult({ provider, findings }: Investigation): string {
   );
   const affecting = impacts.filter((impact) => impact === "impacts").length;
   const open = impacts.filter((impact) => impact === "unable-to-determine").length;
-  const affected = `${affecting || "none"} ${affecting > 1 ? "affect" : "affects"} it`;
+  const affected =
+    affecting === 0
+      ? "none was found to affect"
+      : `${affecting} ${affecting === 1 ? "affects" : "affect"}`;
   const rest = open > 0 ? `, and ${open} ${open === 1 ? "is" : "are"} not settled` : "";
-  return `${provider} compared ${counted(findings.size, "release note")} with the code of the project: ${affected}${rest}.`;
+  return `${provider} compared ${counted(findings.size, "release note")} with the files that have to do with each package: ${affected} the project${rest}.`;
 }
 
 const isBreaking = (item: TriagedItem, finding?: Finding) =>
