@@ -78,7 +78,7 @@ function splitCode(text) {
 	}];
 }
 const TARGET = String.raw`(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\])`;
-const IMAGE = new RegExp(String.raw`!\[(?:[^[\]]|\[[^[\]]*\])*\]${TARGET}?`, "g");
+const IMAGE$1 = new RegExp(String.raw`!\[(?:[^[\]]|\[[^[\]]*\])*\]${TARGET}?`, "g");
 const LINK$1 = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
 const HTML = /<!--[\s\S]*?--!?>|(?<!\w)<[a-z][^<>]*>|<\/[a-z][^<>]*>|<[a-z][\w-]*\s[^<>]*=[^<>]*>|<br\s*\/?>/gi;
 const ENTITIES$1 = {
@@ -90,7 +90,7 @@ const ENTITIES$1 = {
 	nbsp: " "
 };
 function plainWords$1(text) {
-	return withoutHtml(text.replace(IMAGE, "").replace(LINK$1, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp|nbsp);/g, (_entity, name) => ENTITIES$1[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
+	return withoutHtml(text.replace(IMAGE$1, "").replace(LINK$1, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp|nbsp);/g, (_entity, name) => ENTITIES$1[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
 }
 /** Repeats, because what is left of `<<b>img src=x>` is a tag again. */
 function withoutHtml(text) {
@@ -249,14 +249,14 @@ function nameList(checks) {
 	return rest > 0 ? `${names.join(", ")}, and ${rest} more` : names.join(", ");
 }
 // src/core/semver.ts
-const VERSION = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[\w.-]+)?(?:\+[\w.-]+)?$/;
+const VERSION$1 = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[\w.-]+)?(?:\+[\w.-]+)?$/;
 /**
 * Names the first part that differs between two versions. A part that only one of them has counts
 * as different, so `4` to `4.1` is `minor`. Equal or unreadable versions give `unknown`.
 */
 function semverLevel(from, to) {
-	const old = VERSION.exec(from);
-	const next = VERSION.exec(to);
+	const old = VERSION$1.exec(from);
+	const next = VERSION$1.exec(to);
 	if (!old || !next) return "unknown";
 	return [
 		"major",
@@ -273,7 +273,7 @@ const lastVersion = (range) => range.match(/\d[\w.+-]*/g)?.at(-1) ?? "";
 * withdrawn, all give false.
 */
 function isUpgrade$1(from, to) {
-	const [old, next] = [from, to].map((version) => VERSION.exec(lastVersion(version))?.slice(1, 4).map((part) => Number(part ?? 0)));
+	const [old, next] = [from, to].map((version) => VERSION$1.exec(lastVersion(version))?.slice(1, 4).map((part) => Number(part ?? 0)));
 	const index = old && next ? old.findIndex((part, position) => part !== next[position]) : -1;
 	return index !== -1 && old[index] < next[index];
 }
@@ -283,7 +283,7 @@ function isUpgrade$1(from, to) {
 * `7.0.1` equals `7`.
 */
 function compareVersions(version, reference) {
-	const [left, right] = [version, reference].map((text) => VERSION.exec(text));
+	const [left, right] = [version, reference].map((text) => VERSION$1.exec(text));
 	if (!left || !right) return null;
 	const numbers = left.slice(1, 4).map((part) => Number(part ?? 0));
 	const stated = right.slice(1, 4).filter((part) => part !== void 0);
@@ -4484,12 +4484,12 @@ function toRelease(name, { version, body }) {
 			text
 		});
 	}
-	const pointers = items.filter((item) => isPointer(item, name));
+	const pointers = items.filter((item) => namesNoChange(item, name));
 	return pointers.length === items.length ? {
 		package: name,
 		version,
 		items: [],
-		isElsewhere: !pointers.every(isDownload)
+		isElsewhere: pointers.some(leadsAway)
 	} : {
 		package: name,
 		version,
@@ -4498,23 +4498,37 @@ function toRelease(name, { version, body }) {
 	};
 }
 const wordsOf = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const IMAGE = new RegExp(`!${LINK.source}`, "g");
 const ADDRESS = /https?:\/\/[^\s<>]+/g;
-const hasAddress = (text) => text.replace(new RegExp(`!${LINK.source}`, "g"), "").search(ADDRESS) !== -1;
-/** The words of a text without the addresses of its links, and without versions such as `7.1`. */
-const plainWords = (text) => wordsOf(betweenTags(withoutTargets(text)).replace(ADDRESS, " ").replace(/\bCHANGELOG\.md\b/gi, "changelog").replace(/\bv?\d+(?:\.\d+)+(?:-[\w.]+)?/gi, " "));
+const VERSION = /\bv?\d+(?:\.\d+)+(?:[-+][\w.+-]+)?/gi;
+const CHANGELOG = /\bCHANGELOG\.md\b/gi;
+/** A relative link such as `[here](./notes.md)` leads to another page too, but an image does not. */
+const hasLink = (text) => {
+	const words = text.replace(IMAGE, "");
+	return LINK.test(words) || words.search(ADDRESS) !== -1;
+};
+/**
+* The words of a text without the addresses of its links, and without versions. Code is a name, so
+* `--diff` is not the word "diff". The text of an image counts, because it can name a change.
+*/
+const plainWords = (text) => wordsOf(betweenTags(withoutTargets(text.replace(IMAGE, (_image, label) => ` ${label} `))).replace(ADDRESS, " ").replace(VERSION, " ").replace(CHANGELOG, "changelog").replace(/`([^`]*)`/g, (_code, name) => /^\s*(?:changelog)?\s*$/.test(name) ? name : ` code ${name} `));
 const LEADING_WORDS = new Set("a about all alpha an and announcement announcing are at available be beta blog can changelog changed changes check complete detailed details diff downloads find for found full github here in information is learn link more new note notes npm of on or originally our out page please post rc read refer release released releases s see tag the these this to v version view visit was what you".split(" "));
 /**
-* Whether a note only leads to another page. One word that names a change is enough for a no, in the
-* text or in its heading: "Node 18 is no longer supported" can stand above "See the changelog".
+* Whether a note has only such words, the name of the package, and versions. One other word is enough
+* for a no, in the text or in its heading: "Node 18 is no longer supported" can stand above "See the
+* changelog".
 */
-function isPointer({ heading, text }, name) {
+function namesNoChange({ heading, text }, name) {
 	const known = new Set(wordsOf(name).split(" "));
-	const isKnown = (word) => word === "" || LEADING_WORDS.has(word) || known.has(word);
-	return (hasAddress(text) || /\b(?:announcement|blog|changelog|details|diff|downloads|information|notes?|post|releases)\b/.test(plainWords(text))) && plainWords(text).split(" ").every(isKnown) && plainWords(heading.replace(/\d{4}-\d\d-\d\d/g, "")).split(" ").every(isKnown);
+	return [text, heading.replace(/\d{4}-\d\d-\d\d/g, "")].every((part) => plainWords(part).split(" ").every((word) => word === "" || LEADING_WORDS.has(word) || known.has(word)));
 }
-const isDownload = ({ text }) => /\b(?:downloads|npm)\b/.test(plainWords(text)) && !/\b(?:announcement|blog|changelog|details|information|notes?)\b/.test(plainWords(text));
+/** Whether such a note leads to other notes, and not only to a download. */
+function leadsAway({ text }) {
+	const words = plainWords(text);
+	return /\b(?:announcement|announcing|blog|changelog|details|diff|information|notes?|post|releases)\b/.test(words) || !/\bdownloads\b|^npm$/.test(words) && (hasLink(text) || /\b(?:here|read|see)\b/.test(words));
+}
 /** "Release notes:" above the notes is only a label. With a link, or in a sentence, it leads away. */
-const announcesNotes = ({ text }) => /\b(?:release notes?|announcement|announcing)\b/.test(plainWords(text)) && (hasAddress(text) || plainWords(text).split(" ").length > 2);
+const announcesNotes = ({ text }) => /\b(?:release notes?|announcement|announcing)\b/.test(plainWords(text)) && (hasLink(text) || plainWords(text).split(" ").length > 2);
 const HEADING = /^ {0,3}(#{1,6})[ \t](.*)$/s;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const BULLET = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s(.*)$/s;

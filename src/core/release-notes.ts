@@ -179,10 +179,10 @@ export function toRelease(
     const id = `${name}@${version}#${hash}${count > 1 ? `-${count}` : ""}`;
     items.push({ id, heading, text });
   }
-  const pointers = items.filter((item) => isPointer(item, name));
+  const pointers = items.filter((item) => namesNoChange(item, name));
   // Next to other notes, a link stays a note, so that nothing is left out without a word.
   return pointers.length === items.length
-    ? { package: name, version, items: [], isElsewhere: !pointers.every(isDownload) }
+    ? { package: name, version, items: [], isElsewhere: pointers.some(leadsAway) }
     : { package: name, version, items, isElsewhere: pointers.some(announcesNotes) };
 }
 
@@ -194,16 +194,29 @@ const wordsOf = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+const IMAGE = new RegExp(`!${LINK.source}`, "g");
 const ADDRESS = /https?:\/\/[^\s<>]+/g;
-const hasAddress = (text: string) =>
-  text.replace(new RegExp(`!${LINK.source}`, "g"), "").search(ADDRESS) !== -1;
-/** The words of a text without the addresses of its links, and without versions such as `7.1`. */
+const VERSION = /\bv?\d+(?:\.\d+)+(?:[-+][\w.+-]+)?/gi;
+const CHANGELOG = /\bCHANGELOG\.md\b/gi;
+
+/** A relative link such as `[here](./notes.md)` leads to another page too, but an image does not. */
+const hasLink = (text: string) => {
+  const words = text.replace(IMAGE, "");
+  return LINK.test(words) || words.search(ADDRESS) !== -1;
+};
+/**
+ * The words of a text without the addresses of its links, and without versions. Code is a name, so
+ * `--diff` is not the word "diff". The text of an image counts, because it can name a change.
+ */
 const plainWords = (text: string) =>
   wordsOf(
-    betweenTags(withoutTargets(text))
+    betweenTags(withoutTargets(text.replace(IMAGE, (_image, label: string) => ` ${label} `)))
       .replace(ADDRESS, " ")
-      .replace(/\bCHANGELOG\.md\b/gi, "changelog")
-      .replace(/\bv?\d+(?:\.\d+)+(?:-[\w.]+)?/gi, " "),
+      .replace(VERSION, " ")
+      .replace(CHANGELOG, "changelog")
+      .replace(/`([^`]*)`/g, (_code, name: string) =>
+        /^\s*(?:changelog)?\s*$/.test(name) ? name : ` code ${name} `,
+      ),
   );
 
 // "See the changelog for details" needs no other words than these.
@@ -214,33 +227,36 @@ const LEADING_WORDS = new Set(
 );
 
 /**
- * Whether a note only leads to another page. One word that names a change is enough for a no, in the
- * text or in its heading: "Node 18 is no longer supported" can stand above "See the changelog".
+ * Whether a note has only such words, the name of the package, and versions. One other word is enough
+ * for a no, in the text or in its heading: "Node 18 is no longer supported" can stand above "See the
+ * changelog".
  */
-function isPointer({ heading, text }: Item, name: string): boolean {
+function namesNoChange({ heading, text }: Item, name: string): boolean {
   const known = new Set(wordsOf(name).split(" "));
-  const isKnown = (word: string) => word === "" || LEADING_WORDS.has(word) || known.has(word);
-  return (
-    (hasAddress(text) ||
-      /\b(?:announcement|blog|changelog|details|diff|downloads|information|notes?|post|releases)\b/.test(
-        plainWords(text),
-      )) &&
-    plainWords(text).split(" ").every(isKnown) &&
-    // The title of a release can have a date, as in "8.59.3 (2026-05-11)".
-    plainWords(heading.replace(/\d{4}-\d\d-\d\d/g, ""))
+  // The title of a release can have a date, as in "8.59.3 (2026-05-11)".
+  return [text, heading.replace(/\d{4}-\d\d-\d\d/g, "")].every((part) =>
+    plainWords(part)
       .split(" ")
-      .every(isKnown)
+      .every((word) => word === "" || LEADING_WORDS.has(word) || known.has(word)),
   );
 }
 
-const isDownload = ({ text }: Item) =>
-  /\b(?:downloads|npm)\b/.test(plainWords(text)) &&
-  !/\b(?:announcement|blog|changelog|details|information|notes?)\b/.test(plainWords(text));
+/** Whether such a note leads to other notes, and not only to a download. */
+function leadsAway({ text }: Item): boolean {
+  const words = plainWords(text);
+  return (
+    /\b(?:announcement|announcing|blog|changelog|details|diff|information|notes?|post|releases)\b/.test(
+      words,
+    ) ||
+    // Dependabot's HTML becomes text without the address, so "See here" has no link.
+    (!/\bdownloads\b|^npm$/.test(words) && (hasLink(text) || /\b(?:here|read|see)\b/.test(words)))
+  );
+}
 
 /** "Release notes:" above the notes is only a label. With a link, or in a sentence, it leads away. */
 const announcesNotes = ({ text }: Item) =>
   /\b(?:release notes?|announcement|announcing)\b/.test(plainWords(text)) &&
-  (hasAddress(text) || plainWords(text).split(" ").length > 2);
+  (hasLink(text) || plainWords(text).split(" ").length > 2);
 
 // With `s`, `.*` always reaches the end, so a long run of spaces is read only once.
 const HEADING = /^ {0,3}(#{1,6})[ \t](.*)$/s;

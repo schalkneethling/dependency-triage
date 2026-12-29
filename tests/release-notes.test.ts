@@ -214,6 +214,12 @@ describe("splitting notes into items", () => {
     "Read the blog post.",
     "See https://a.b/advisories/GHSA-xxxx-yyyy-zzzz",
     "## 8.59.3 (2026-05-11)\n\nSee [here](https://a.b).",
+    "See [here](./notes.md).",
+    "See here.",
+    "See what's new in Tool 7.1.0+build.2: https://a.b",
+    "See what's new in Tool 7.1.0-beta-build.2: https://a.b",
+    "See `CHANGELOG.md` for details.",
+    "Announcing npm 11.0.0: https://a.b",
   ])("a release that only leads to another page: %j", (body) => {
     expect(toRelease("tool", { version: "1.0.0", body })).toMatchObject({
       items: [],
@@ -225,6 +231,7 @@ describe("splitting notes into items", () => {
     "",
     "Downloads are available on [npm](https://a.b).",
     "Downloads are available on:\n\n- [npm](https://a.b)",
+    "Tool 7.1",
   ])("a release that has no notes and leads to none: %j", (body) => {
     expect(toRelease("tool", { version: "1.0.0", body })).toMatchObject({
       items: [],
@@ -252,6 +259,9 @@ describe("splitting notes into items", () => {
     "Downloads are no longer available on npm",
     "![Breaking: new config](https://a.b/x.png)",
     "42",
+    "New `--diff`",
+    "New `changes`",
+    "## New `--diff`\n\nSee the changelog",
     "## Node 18 is no longer supported\n\nSee the changelog",
     "## Security\n\nSee https://a.b/advisories/GHSA-1",
   ])("a release with one note that can name a change: %j", (body) => {
@@ -627,7 +637,7 @@ test("items that differ only in signs or in their heading are all kept", () => {
   const start = performance.now();
   const similar = Array.from(
     { length: 12_000 },
-    (_, index) => `- a${index.toString(2).replaceAll("0", "!").replaceAll("1", "?")}`,
+    (_, index) => `- x${index.toString(2).replaceAll("0", "!").replaceAll("1", "?")}`,
   );
   expect(toRelease("a", { version: "1", body: similar.join("\n") }).items).toHaveLength(12_000);
   expect(performance.now() - start).toBeLessThan(2_000);
