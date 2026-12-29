@@ -1848,6 +1848,85 @@ function findPathTexts(source: string, jsx: boolean) {
   return texts;
 }
 
+// Without an extension, such a file can also hold a token, as .sentryclirc does, so only these count.
+const RC_FILE =
+  /^\.(?:babel|commitlint|eslint|lintstaged|mocha|nyc|oxlint|postcss|prettier|release|stylelint|swc)rc$/;
+
+/**
+ * Whether a file is the configuration of some tool, by its name: .stylelintrc.json,
+ * stryker.config.json, tsconfig.build.json, .storybook/main.ts, or .changeset/config.json.
+ */
+const isConfigFile = (file: string) =>
+  /^(?:\.[\w-]+rc|[\w.-]+\.conf(?:ig)?|[tj]sconfig(?:\.[\w.-]+)?)\.(?:jsonc?|ya?ml|toml|[cm]?[jt]s)$/.test(
+    basename(file),
+  ) ||
+  RC_FILE.test(basename(file)) ||
+  /(?:^|\/)\.(?:changeset\/config\.json|storybook\/(?:main|preview)\.[cm]?[jt]sx?)$/.test(file);
+
+/** A key whose value a tool loads, such as plugins, testRunner, or jsxImportSource. */
+const isLoadingKey = (key: string) =>
+  /^(?:extends|types|jsxImportSource)$|(?:plugin|preset|addon|environment|reporter|runner|parser|changelog)s?$/i.test(
+    key,
+  );
+
+/**
+ * Finds the packages that a configuration names as a text. `loaded` are those that the tool itself
+ * loads, as in plugins: ["stylelint-order"]. The others can be anything, such as an entry of
+ * external, or a value that is only equal to the name of a package.
+ */
+function findNamedPackages(file: string, text: string) {
+  const extension = extname(file);
+  const named = new Set<string>();
+  const loaded = new Set<string>();
+  const add = (value: string, { isKey, isLoaded }: { isKey: boolean; isLoaded: boolean }) => {
+    const name = toPackageName(value);
+    // A key counts only as a whole, because "react/jsx-key" is the name of a rule.
+    if (!name || (isKey && name !== value)) return;
+    named.add(name);
+    if (isLoaded) loaded.add(name);
+  };
+  const addAll = (source: string, jsx: boolean) => {
+    const tokens = lexScript(source, jsx);
+    const closing = findClosings(tokens);
+    let loadedEnd = -1;
+    let hasShortNames = false;
+    for (let index = 0; index < tokens.length; index++) {
+      const { kind, value } = tokens[index]!;
+      const isKey = isCode(tokens[index + 1], ":");
+      const end = closing.get(index + 2) ?? index + 2;
+      if (isKey && isIgnoreKey(value)) {
+        index = end; // such as ignoreDependencies: ["a"]
+        continue;
+      }
+      if (isKey && isLoadingKey(value) && index > loadedEnd) {
+        loadedEnd = end;
+        hasShortNames = /^(?:extends|(?:js)?plugins?|presets?)$/i.test(value);
+      }
+      if (kind !== "string") continue;
+      // The plugin "react" of ESLint is eslint-plugin-react, and not react.
+      const isShort = hasShortNames && /^\w+\/?$/.test(value);
+      add(value, { isKey, isLoaded: index <= loadedEnd && !isShort });
+    }
+  };
+  if (CODE_EXTENSIONS.has(extension)) {
+    for (const script of findScripts(text, extension)) {
+      const jsx = canHoldJsx(extension, script.attributes);
+      addAll(stripComments(script.text, jsx), jsx);
+    }
+  } else if (/^\.jsonc?$/.test(extension) || (extension !== ".toml" && /^\s*[{[]/.test(text))) {
+    addAll(stripComments(text, false), false);
+  } else {
+    const source = stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1"));
+    for (const word of source.split(/[\s"',[\]{}]+/)) {
+      // The key of a value is not known here, so only a name that is no ordinary word is loaded.
+      const isKey = word.endsWith(":");
+      const value = word.replace(/:$/, "");
+      add(value, { isKey, isLoaded: !/^\w+$/.test(value) });
+    }
+  }
+  return { named, loaded };
+}
+
 /** Maps the index of each opening bracket to the index of the one that closes it. */
 function findClosings(tokens: Token[]) {
   const closing = new Map<number, number>();
@@ -2108,6 +2187,11 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
   const findLocked = createLockfileReader(absoluteRoot, listed);
   const packageNames = new Set(declared.keys());
   const runners = readRunners(absoluteRoot, files, skippedFiles);
+  const configurations = files.filter(isConfigFile).map((file) => {
+    // The search for markers has read the other files, and has named those that it could not read.
+    const text = readText(absoluteRoot, file, isMarkerFile(file) ? [] : skippedFiles);
+    return { file, ...findNamedPackages(file, text ?? "") };
+  });
   const result = names.map((name) => {
     const entry = usage.get(name);
     const fileEntries = entry
@@ -2173,6 +2257,14 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       subpaths: entry ? [...entry.subpaths].sort() : [],
       configFiles,
       ...followed,
+      // The configuration of another tool, such as .stylelintrc.json for stylelint-order.
+      namedFiles: isRun
+        ? configurations
+            // When code imports the package, a name that the tool does not load says nothing new.
+            .filter(({ named, loaded }) => (entry ? loaded : named).has(name))
+            .map(({ file }) => file)
+            .filter((file) => !configFiles.includes(file) && !entry?.files.has(file))
+        : [],
       runFiles: (runNames.length > 0 ? runners : [])
         .filter(({ text }) => runsTool(text, [name, ...runNames]))
         .map(({ file }) => file)
@@ -2284,6 +2376,7 @@ export function formatText(map: DependencyMap, { maxFiles = 12 } = {}) {
     }
     if (pkg.subpaths.length > 0) lines.push(`  subpaths: ${pkg.subpaths.join(", ")}`);
     if (pkg.configFiles.length > 0) lines.push(`  config files: ${pkg.configFiles.join(", ")}`);
+    if (pkg.namedFiles.length > 0) lines.push(`  named in: ${pkg.namedFiles.join(", ")}`);
     if (pkg.scripts.length > 0) lines.push(`  package.json scripts: ${pkg.scripts.join(", ")}`);
     if (pkg.runFiles.length > 0) lines.push(`  run in: ${pkg.runFiles.join(", ")}`);
     if (pkg.bins?.names) {

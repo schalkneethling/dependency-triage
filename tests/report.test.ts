@@ -26,7 +26,7 @@ test("the sections have a fixed order, and an empty one is left out", () => {
     "### Checks",
     "### Updates",
     "### Breaking changes",
-    "### New features worth considering",
+    "### New features",
     "### Workarounds that can be cleaned up",
     "### Could not verify",
   ]);
@@ -41,7 +41,7 @@ test("the headings that the first case leaves out", () => {
     readiness: READINESS,
   });
   expect(report.match(/^### .*/gm)).toEqual([
-    "### Lockfile changes the pull request does not name",
+    "### Lockfile changes",
     "### Important or interesting changes",
   ]);
 });

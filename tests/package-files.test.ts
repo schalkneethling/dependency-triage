@@ -899,3 +899,105 @@ describe("hasComputedImport", () => {
     expect(hasComputedImport(code)).toBe(false);
   });
 });
+
+describe("a package that the configuration of another tool names", () => {
+  const gap =
+    "The configuration of another tool names `a-plugin`, so it can work on files that do not name it.";
+
+  test.each([
+    [".stylelintrc.json", '{ "plugins": ["a-plugin"] }'],
+    [".stylelintrc", "plugins:\n  - a-plugin # sorts"],
+    [".stylelintrc.yml", "extends: a-plugin/recommended"],
+    [".stylelintrc", '\n{ "plugins": ["a-plugin"] }'],
+    [".babelrc.json", '// comment\n{ "presets": ["a-plugin"] }'],
+    ["stryker.config.json", '{ // names\n "plugins": ["a-plugin"] }'],
+    ["tsconfig.build.json", '{ "compilerOptions": { "types": ["a-plugin/client"] } }'],
+    ["vitest.config.ts", 'export default { test: { environment: "a-plugin" } };'],
+    ["postcss.config.js", 'module.exports = { plugins: { "a-plugin": {} } };'],
+    ["wdio.conf.ts", 'export const config = { services: [["a-plugin", {}]] };'],
+    [".storybook/main.ts", 'export default { addons: ["a-plugin"] };'],
+    ["packages/x/.changeset/config.json", '{ "changelog": ["a-plugin", {}] }'],
+  ])("%s", (file, text) => {
+    const { files, gaps } = list("a-plugin", { [file]: text });
+    expect(files).toEqual([file, "package.json"].sort());
+    expect(gaps).toEqual([gap]);
+  });
+
+  test.each([
+    ["the name of a rule", ".eslintrc.json", '{ "rules": { "a-plugin/key": "error" } }'],
+    ["the name of a rule in YAML", ".eslintrc.yml", "rules:\n  a-plugin/key: error"],
+    ["a longer name", ".eslintrc.json", '{ "plugins": ["a-plugin-b", "@x/a-plugin"] }'],
+    ["a comment", "eslint.config.js", '// "a-plugin"\nexport default [];'],
+    [
+      "an ignored package",
+      "knip.config.ts",
+      'export default { ignoreDependencies: ["a-plugin"] };',
+    ],
+    ["an ignored package in YAML", ".kniprc.yml", "ignoreDependencies:\n  - a-plugin"],
+    ["data", "data.json", '["a-plugin"]'],
+    ["the output of a tool", "tsconfig.tsbuildinfo", '{ "a": ["a-plugin"] }'],
+    [
+      "a file that can hold a token",
+      ".sentryclirc",
+      '[auth]\ntoken=1\n[defaults]\nproject="a-plugin"',
+    ],
+    ["the configuration of Docker", ".docker/config.json", '{ "credsStore": "a-plugin" }'],
+  ])("%s does not count", (_case, file, text) => {
+    const { files, gaps } = list("a-plugin", { [file]: text });
+    expect(files).toEqual(["package.json"]);
+    expect(gaps).toEqual(["No file that imports or configures `a-plugin` was found."]);
+  });
+
+  test.each([
+    ["react", ".oxlintrc.json", '{ "plugins": ["react"] }'],
+    ["react", ".eslintrc.json", '{ "settings": { "react": { "version": "detect" } } }'],
+    ["react", ".eslintrc.yml", "plugins:\n  - react"],
+    ["zod", "vite.config.ts", 'export default { external: ["zod"], plugins: [] };'],
+    [
+      "zod",
+      "vite.config.js",
+      'export default { plugins: [{ a: (id) => id.startsWith("zod/") }] };',
+    ],
+    ["vue", "vite.config.ts", 'export default { plugins: [] }; export const NAMES = ["vue"];'],
+    ["a-b", "tsconfig.json", '{ "paths": { "a-b": ["./src/index.ts"] } }'],
+  ])("%s, which code imports, is not loaded by %s: %s", (name, file, text) => {
+    const { files, gaps } = list(name, { [file]: text, "a.ts": `import { a } from "${name}";` });
+    expect(files).toEqual(["a.ts", "package.json"]);
+    expect(gaps).toEqual([]);
+  });
+
+  test.each([
+    ["@x/a-plugin", ".stylelintrc.json", '{ "rules": {}, "plugins": [["@x/a-plugin", {}]] }'],
+    ["stylelint-order", ".stylelintrc.yml", "plugins:\n  - stylelint-order"],
+    ["preact", "tsconfig.json", '{ "compilerOptions": { "jsxImportSource": "preact" } }'],
+    ["jsdom", "vitest.config.ts", 'export default { test: { environment: "jsdom" } };'],
+  ])("%s, which code imports, is loaded by %s", (name, file, text) => {
+    const { files, gaps } = list(name, { [file]: text, "a.ts": `import { a } from "${name}";` });
+    expect(files).toEqual([file, "a.ts", "package.json"].sort());
+    expect(gaps).toEqual([gap.replace("a-plugin", name)]);
+  });
+
+  test("a configuration that is too large is named as not searched", () => {
+    const text = `{ "plugins": ["a-plugin"] }${" ".repeat(1_100_000)}`;
+    const { gaps } = list("a-plugin", {
+      ".xrc.json": text,
+      "a.ts": 'import { a } from "a-plugin";',
+    });
+    expect(gaps).toEqual(["`.xrc.json` could not be searched."]);
+  });
+
+  test("an option with the name of a package does not count", () => {
+    const { files } = list("debug", { "a.config.js": "export default { debug: true, a: debug };" });
+    expect(files).toEqual(["package.json"]);
+  });
+
+  test("its own configuration, an import, and types do not count again", () => {
+    const named = (name: string, files: Record<string, string>) => {
+      const root = projectFolder({ ...manifest(name), ...files });
+      return buildMap({ root, packages: [name] }).packages[0]!.namedFiles;
+    };
+    expect(named("eslint", { "eslint.config.js": 'export default ["eslint"];' })).toEqual([]);
+    expect(named("a", { "b.config.js": 'import a from "a"; export default ["a"];' })).toEqual([]);
+    expect(named("@types/node", { "x.config.json": '["@types/node"]' })).toEqual([]);
+  });
+});

@@ -294,6 +294,9 @@ function describeUse(name: string, { use, ecosystem }: Facts): string {
       : "",
     used.opaqueFiles.length > 0 ? "The project imports the package as a whole." : "",
     used.configFiles.length > 0 ? "The project has a configuration file for this package." : "",
+    used.namedFiles.length > 0
+      ? "The configuration of another tool in the project names this package."
+      : "",
     used.scripts.length > 0 ? "The project runs this package in its package scripts." : "",
     used.runFiles.length > 0
       ? "The project runs this package in its workflows or shell scripts."

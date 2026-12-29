@@ -27,14 +27,17 @@ export function filesOf(
 ): { files: string[]; gaps: string[]; typeFiles: string[] } {
   const entries = use.packages.filter((entry) => entry.name === name);
   const all = new Set([
-    ...entries.flatMap(({ declared, files, opaqueFiles, configFiles, configImports, runFiles }) => [
-      ...declared.map(({ manifest }) => manifest),
-      ...files,
-      ...opaqueFiles,
-      ...configFiles,
-      ...configImports,
-      ...runFiles,
-    ]),
+    ...entries.flatMap(
+      ({ declared, files, opaqueFiles, configFiles, configImports, namedFiles, runFiles }) => [
+        ...declared.map(({ manifest }) => manifest),
+        ...files,
+        ...opaqueFiles,
+        ...configFiles,
+        ...configImports,
+        ...namedFiles,
+        ...runFiles,
+      ],
+    ),
     ...use.actions.filter((action) => action.name === name).flatMap(({ files }) => files),
     ...use.workarounds.filter((marker) => marker.package === name).map(({ file }) => file),
   ]);
@@ -53,6 +56,11 @@ export function filesOf(
     // Also when a file imports it. A script can import Vite, and the pages that Vite builds do not.
     hidden.push(
       `${label} has a configuration file or runs in a script or a workflow, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`,
+    );
+  } else if (entries.some(({ namedFiles }) => namedFiles.length > 0)) {
+    // Such as a plugin that Stylelint loads.
+    hidden.push(
+      `The configuration of another tool names ${label}, so it can work on files that do not name it.`,
     );
   } else if (entries.every(({ files }) => files.length === 0)) {
     // The map does not know every name of a configuration file, such as tsconfig.json.

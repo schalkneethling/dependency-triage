@@ -575,6 +575,7 @@ describe("formatText", () => {
     opaqueFiles: [],
     subpaths: [],
     configFiles: [],
+    namedFiles: [],
     configImports: [],
     unfollowedImports: [],
     unnamedFiles: [],

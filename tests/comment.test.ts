@@ -142,9 +142,7 @@ describe("the recorded cases", () => {
     expect(quoted).toContain("  postcss@8.5.31 was published at");
     // The three logs differ only in times, so the lines are quoted once.
     expect(report.match(/```text/g)).toHaveLength(1);
-    expect(report).toContain(
-      "`postcss@8.5.31` is a lockfile change that the pull request does not name.",
-    );
+    expect(report).toContain("`postcss@8.5.31` changes only in the lockfile.");
     for (const name of ["test", "Unit tests and typecheck", "Production build"]) {
       expect(report).toContain(
         `[\`${name}\`](https://github.com/schalkneethling/schalkneethling.com/actions/runs/`,
@@ -173,7 +171,7 @@ describe("the recorded cases", () => {
     expect(report).not.toContain("### ");
     expect(report).toContain("`devalue`: `5.9.0` to `5.9.3` (patch, development)");
     expect(report).toContain(
-      "The lockfile also changes 31 packages that the pull request does not name, of which 12 are new.",
+      "The lockfile also has changes to 31 packages that Dependabot does not list, of which 12 are new.",
     );
     expect(report).toContain("What the release notes say was not analyzed, so read them");
     expect(report).toContain(
@@ -310,7 +308,7 @@ describe("the brief form", () => {
       "- `a`: `1.0.0` to `1.0.1` (patch, development)\n- `b`: `1.0.0` to `1.1.0` (minor, development)",
     );
     expect(report).toContain(
-      "The lockfile also changes 1 package that the pull request does not name, of which 1 is new.",
+      "The lockfile also has changes to 1 package that Dependabot does not list, of which 1 is new.",
     );
   });
 });
@@ -422,10 +420,10 @@ describe("the checks section", () => {
           updates: [update("a", { to: "2.0.0" })],
           lockfileOnly: [{ name: "@x/b", removed: [], added: ["3.0.0"] }],
         },
-      }).match(/^`.*` is (one|a lockfile).*$/gm);
+      }).match(/^`.*` (is one|changes only).*$/gm);
     expect(named("a@2.0.0 and (@x/b@3.0.0)")).toEqual([
       "`a@2.0.0` is one of the updates.",
-      "`@x/b@3.0.0` is a lockfile change that the pull request does not name.",
+      "`@x/b@3.0.0` changes only in the lockfile.",
     ]);
     // Parts of other names and versions.
     expect(named("ba@2.0.0 a@2.0.01 a@2.0.0-rc.1 @x/a@2.0.0 a@2.0.0.1 y@x/b@3.0.0")).toBeNull();
@@ -563,7 +561,8 @@ describe("the updates", () => {
       { name: "gone", removed: ["1.0.0"], added: [] },
       { name: "two", removed: ["1.0.0", "2.0.0"], added: ["2.0.1"] },
     ];
-    expect(sections({ lockfileOnly }, "Lockfile changes the pull request does not name")).toEqual([
+    expect(sections({ lockfileOnly }, "Lockfile changes")).toEqual([
+      "Dependabot does not list these changes in the pull request:",
       "- `@x/*` (2 packages): added `1.0.0`\n- `gone`: removed `1.0.0`\n- `two`: `1.0.0` and `2.0.0` to `2.0.1`",
     ]);
   });
@@ -637,6 +636,7 @@ describe("release notes and use", () => {
     opaqueFiles: [],
     subpaths: [],
     configFiles: [],
+    namedFiles: [],
     configImports: [],
     unfollowedImports: [],
     unnamedFiles: [],
@@ -685,6 +685,7 @@ describe("release notes and use", () => {
               symbols: { x: 1, y: 2 },
               opaqueFiles: ["1.ts"],
               configFiles: ["a.config.ts"],
+              namedFiles: [".brc", "c.config.json"],
               scripts: ["build", "dev"],
               runFiles: ["ci.yml"],
             }),
@@ -696,8 +697,8 @@ describe("release notes and use", () => {
         },
       }),
     ).toEqual([
-      "- `a`: 1 release note for `1.0.1`, `1.0.0`. Imported in 7 files: `1.ts`, `2.ts`, `3.ts`, `4.ts`, `5.ts` and 2 more. Imported names: `x`, `y`. 1 file can use every part of it, because the import does not name one. Configured in `a.config.ts`. Run by the package scripts `build`, `dev`. Run in `ci.yml`.",
-      "- `b`: No import, configuration file, or package script that uses it was found.",
+      "- `a`: 1 release note for `1.0.1`, `1.0.0`. Imported in 7 files: `1.ts`, `2.ts`, `3.ts`, `4.ts`, `5.ts` and 2 more. Imported names: `x`, `y`. 1 file can use every part of it, because the import does not name one. Configured in `a.config.ts`. Named in `.brc`, `c.config.json`. Run by the package scripts `build`, `dev`. Run in `ci.yml`.",
+      "- `b`: It was not found in an import, a configuration file, a package script, or a workflow, but the search does not know every way to use a package.",
       "- `@types/d`: It has only types, which code uses without an import.",
       "- `e`: 2 release notes for `1.0.1`. Used in 2 workflow files: `.github/workflows/ci.yml`, `action.yml`.",
     ]);
@@ -841,9 +842,7 @@ describe("the triage of the release notes", () => {
     expect(section(report, "Important or interesting changes")).toBe(
       "- `a` `1.0.1`: One (SubQ: breaking, a security fix, a new feature).\n- `a` `1.0.1`: Two (SubQ: perhaps breaking, a security fix, changes something that the project uses).",
     );
-    expect(section(report, "New features worth considering")).toBe(
-      "- `a` `1.0.1`: Eight (SubQ: a new feature).",
-    );
+    expect(section(report, "New features")).toBe("- `a` `1.0.1`: Eight (SubQ: a new feature).");
     expect(section(report, "Could not verify")).toBe(
       "- Five.\n- Six.\n\nSubQ could not settle these release notes, so read them yourself:\n\n- `a` `1.0.1`: Three (SubQ: perhaps a security fix, a new feature).\n- `a` `1.0.1`: Four (SubQ: the kind of change is not clear, only its start was read).",
     );
@@ -873,6 +872,7 @@ describe("the triage of the release notes", () => {
                 opaqueFiles: [],
                 subpaths: [],
                 configFiles: [],
+                namedFiles: [],
                 configImports: [],
                 unfollowedImports: [],
                 unnamedFiles: [],
@@ -899,7 +899,7 @@ describe("the triage of the release notes", () => {
 
   test("a breaking change in a package without a known use should not impact the project", () => {
     expect(impact({})).toBe(
-      "No use of `a` was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as `import(name)`, and commands that code starts were not searched.",
+      "No use of `a` was found, so these should not impact the code of this project: nothing was found that imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as `import(name)`, short names in a configuration, such as `react` for `eslint-plugin-react`, the configuration of a tool inside `package.json`, and commands that code starts were not searched.",
     );
   });
 
@@ -934,6 +934,7 @@ describe("the triage of the release notes", () => {
     ["files", { files: ["x.ts"] }],
     ["opaque imports", { opaqueFiles: ["x.ts"] }],
     ["a configuration file", { configFiles: ["a.config.ts"] }],
+    ["the configuration of another tool", { namedFiles: [".stylelintrc.json"] }],
     ["scripts", { scripts: ["build"] }],
     ["types, which need no import", {}, "@types/a"],
   ])("a package with %s can be affected", (_case, more, name) => {
@@ -1044,7 +1045,7 @@ describe("what Claude found", () => {
     (kind) => {
       const report = renderFindings([[breaking("Gone"), { ...unaffected, kind }]]);
       expect(section(report, "Breaking changes")).toContain("Gone");
-      expect(section(report, "New features worth considering")).toBeUndefined();
+      expect(section(report, "New features")).toBeUndefined();
     },
   );
 
@@ -1072,7 +1073,7 @@ describe("what Claude found", () => {
       [feature("Changed"), { kind: "fix" }],
     ]);
     expect(report.split("\n")[0]).toMatch(/2 release notes .+: 1 affects the project\.$/);
-    expect(section(report, "New features worth considering")).not.toContain("Changed");
+    expect(section(report, "New features")).not.toContain("Changed");
     expect(section(report, "Important or interesting changes")).toMatch(
       /^- .+Changed .+\n {2}This affects the project\./,
     );
@@ -1091,7 +1092,7 @@ describe("what Claude found", () => {
       const title = question === "breaking" ? "Breaking changes" : "Could not verify";
       expect(section(report, title)).toContain("Drops sync");
       expect(section(report, title)).toContain(explanation);
-      expect(section(report, "New features worth considering")).toBeUndefined();
+      expect(section(report, "New features")).toBeUndefined();
       expect(report.split("\n")[0]).toMatch(
         /none was found to affect the project, and 1 is not settled\.$/,
       );
@@ -1141,7 +1142,7 @@ describe("what Claude found", () => {
         "- `a` `1.0.1`: Fixed a hole (SubQ: a security fix).\n  This affects the project. Claude: Replace `parse()` with `read()`. See `src/a.ts:3`.",
       ].join("\n\n"),
     );
-    expect(section(report, "New features worth considering")).toBeUndefined();
+    expect(section(report, "New features")).toBeUndefined();
   });
 
   test("the note of wrangler 4.110.0 says what is sent, to whom, and how to turn it off", () => {
@@ -1162,7 +1163,7 @@ describe("what Claude found", () => {
       /^Claude says that these collect or send data that they did not before:\n\n- `wrangler` `4\.110\.0`/,
     );
     expect(important).toContain(`Claude: ${explanation}`);
-    expect(section(report, "New features worth considering")).toBeUndefined();
+    expect(section(report, "New features")).toBeUndefined();
   });
 
   test("what only Claude sees goes into the section for it", () => {
@@ -1171,7 +1172,7 @@ describe("what Claude found", () => {
       [unsure("New"), { ...unaffected, kind: "feature" }],
     ]);
     expect(section(report, "Important or interesting changes")).toMatch(/^- `a` `1\.0\.1`: Old/);
-    expect(section(report, "New features worth considering")).toContain("New");
+    expect(section(report, "New features")).toContain("New");
     expect(report.split("`1.0.1`: New")).toHaveLength(2);
   });
 
@@ -1224,7 +1225,7 @@ describe("what Claude found", () => {
       [feature("Open")],
       [feature("Useful"), { ...unaffected, kind: "feature", explanation: "It is faster." }],
     ]);
-    expect(section(report, "New features worth considering")).toBe(
+    expect(section(report, "New features")).toBe(
       [
         "Claude found code that could use these:",
         "- `a` `1.0.1`: Useful (SubQ: a new feature).\n  Claude: It is faster. See `src/a.ts:3`.",

@@ -22,10 +22,10 @@ const headings = {
   brief: "",
   checks: "Checks",
   updates: "Updates",
-  lockfile: "Lockfile changes the pull request does not name",
+  lockfile: "Lockfile changes",
   breaking: "Breaking changes",
   important: "Important or interesting changes",
-  features: "New features worth considering",
+  features: "New features",
   workarounds: "Workarounds that can be cleaned up",
   notes: "Could not verify",
 };
