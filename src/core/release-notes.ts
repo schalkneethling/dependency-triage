@@ -13,7 +13,7 @@ export interface Release {
   package: string;
   version: string;
   items: { id: string; heading: string; text: string }[];
-  /** The notes, or a part of them, are on another page. The release only leads there. */
+  /** The notes, or a part of them, are on another page. */
   isElsewhere: boolean;
 }
 
@@ -159,7 +159,6 @@ export function toRelease(
   { version, body }: { version: string; body: string },
 ): Release {
   const items: Release["items"] = [];
-  const pointers: { words: string; isAddress: boolean }[] = [];
   const counts = new Map<string, number>();
   const seen = new Set<string>();
   for (const { heading, text } of splitNotes(body)) {
@@ -171,11 +170,6 @@ export function toRelease(
       continue;
     }
     seen.add(key);
-    if (isPointer(text) && !namesChange(heading, name)) {
-      const words = wordsOf(withoutAddresses(text));
-      pointers.push({ words, isAddress: words === "" && ADDRESS.test(withoutTargets(text)) });
-      continue;
-    }
     const hash = createHash("sha256")
       .update(wordsOf(withoutTargets(text)))
       .digest("hex")
@@ -185,15 +179,14 @@ export function toRelease(
     const id = `${name}@${version}#${hash}${count > 1 ? `-${count}` : ""}`;
     items.push({ id, heading, text });
   }
-  const isElsewhere = pointers.some(
-    ({ words, isAddress }) =>
-      isAddress ||
-      /\b(?:release notes|announcement)\b/.test(words) ||
-      // Next to real notes, a link to the changelog only repeats them.
-      (items.length === 0 && /\b(?:changelog|details|information|more|releases)\b/.test(words)),
-  );
-  return { package: name, version, items, isElsewhere };
+  const pointers = items.filter((item) => isPointer(item, name));
+  // Next to other notes, a link stays a note, so that nothing is left out without a word.
+  return pointers.length === items.length
+    ? { package: name, version, items: [], isElsewhere: !pointers.every(isDownload) }
+    : { package: name, version, items, isElsewhere: pointers.some(announcesNotes) };
 }
+
+type Item = Release["items"][number];
 
 const wordsOf = (text: string) =>
   text
@@ -201,40 +194,53 @@ const wordsOf = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-const ADDRESS = /https?:\/\/[^\s<>]+/;
-/** Leaves out the addresses of links, and those that stand in the text. */
-const withoutAddresses = (text: string) =>
-  betweenTags(withoutTargets(text)).replace(new RegExp(ADDRESS, "g"), "");
+const ADDRESS = /https?:\/\/[^\s<>]+/g;
+const hasAddress = (text: string) =>
+  text.replace(new RegExp(`!${LINK.source}`, "g"), "").search(ADDRESS) !== -1;
+/** The words of a text without the addresses of its links, and without versions such as `7.1`. */
+const plainWords = (text: string) =>
+  wordsOf(
+    betweenTags(withoutTargets(text))
+      .replace(ADDRESS, " ")
+      .replace(/\bCHANGELOG\.md\b/gi, "changelog")
+      .replace(/\bv?\d+(?:\.\d+)+(?:-[\w.]+)?/gi, " "),
+  );
 
+// "See the changelog for details" needs no other words than these.
 const LEADING_WORDS = new Set(
-  "a about all an announcement are at available be blog can changelog changed changes check complete detailed details diff downloads find for found full github here in information is more notes npm of on or our out page please post read refer release releases s see the these this to version view visit what you".split(
+  "a about all alpha an and announcement announcing are at available be beta blog can changelog changed changes check complete detailed details diff downloads find for found full github here in information is learn link more new note notes npm of on or originally our out page please post rc read refer release released releases s see tag the these this to v version view visit was what you".split(
     " ",
   ),
 );
 
-/** Whether a text has only words that a sentence such as "See the changelog for details" needs. */
-const namesNoChange = (text: string) =>
-  wordsOf(withoutAddresses(text).replace(/\bCHANGELOG\.md\b/gi, "changelog"))
-    .split(" ")
-    .every((word) => word === "" || LEADING_WORDS.has(word));
-
 /**
- * Whether a text only leads to another page. One word that names a change is enough for a no.
+ * Whether a note only leads to another page. One word that names a change is enough for a no, in the
+ * text or in its heading: "Node 18 is no longer supported" can stand above "See the changelog".
  */
-const isPointer = (text: string) =>
-  (/https?:\/\//.test(text) ||
-    /\b(?:changelog|details|diff|downloads|information|notes|releases)\b/i.test(text)) &&
-  namesNoChange(text);
-
-/**
- * Whether a heading can name a change, as "Node 18 is no longer supported" does. The title of a
- * release does not: it has only the name of the package and a version, as in "TypeScript 7.1 Beta".
- */
-function namesChange(heading: string, name: string): boolean {
-  const title = new Set([...wordsOf(name).split(" "), "alpha", "beta", "rc", "v"]);
-  const words = wordsOf(heading.replace(/\d+/g, " ")).split(" ");
-  return !namesNoChange(words.filter((word) => !title.has(word)).join(" "));
+function isPointer({ heading, text }: Item, name: string): boolean {
+  const known = new Set(wordsOf(name).split(" "));
+  const isKnown = (word: string) => word === "" || LEADING_WORDS.has(word) || known.has(word);
+  return (
+    (hasAddress(text) ||
+      /\b(?:announcement|blog|changelog|details|diff|downloads|information|notes?|post|releases)\b/.test(
+        plainWords(text),
+      )) &&
+    plainWords(text).split(" ").every(isKnown) &&
+    // The title of a release can have a date, as in "8.59.3 (2026-05-11)".
+    plainWords(heading.replace(/\d{4}-\d\d-\d\d/g, ""))
+      .split(" ")
+      .every(isKnown)
+  );
 }
+
+const isDownload = ({ text }: Item) =>
+  /\b(?:downloads|npm)\b/.test(plainWords(text)) &&
+  !/\b(?:announcement|blog|changelog|details|information|notes?)\b/.test(plainWords(text));
+
+/** "Release notes:" above the notes is only a label. With a link, or in a sentence, it leads away. */
+const announcesNotes = ({ text }: Item) =>
+  /\b(?:release notes?|announcement|announcing)\b/.test(plainWords(text)) &&
+  (hasAddress(text) || plainWords(text).split(" ").length > 2);
 
 // With `s`, `.*` always reaches the end, so a long run of spaces is read only once.
 const HEADING = /^ {0,3}(#{1,6})[ \t](.*)$/s;

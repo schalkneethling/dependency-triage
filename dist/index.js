@@ -35,7 +35,7 @@ const MAX_READ = 4 * MAX_PROSE;
 function prose(markdown, limit = MAX_PROSE) {
 	const isCut = markdown.length > MAX_READ;
 	const read = markdown.slice(0, MAX_READ);
-	const safe = splitCode(visible(isCut ? withoutOpenEnd(read) : read).replace(/[\s\u0085]+/g, " ").trim()).map((part) => part.isCode ? codeSpan(part.text) : plainWords(part.text)).join("").replace(/ {2,}/g, " ").trim();
+	const safe = splitCode(visible(isCut ? withoutOpenEnd(read) : read).replace(/[\s\u0085]+/g, " ").trim()).map((part) => part.isCode ? codeSpan(part.text) : plainWords$1(part.text)).join("").replace(/ {2,}/g, " ").trim();
 	const start = /^(?:[-+=]+|\d+[.)])(?= |$)/.exec(safe)?.[0] ?? "";
 	const line = start ? codeSpan(start) + safe.slice(start.length) : safe;
 	return cutSafe(inertInRawText(line), limit, isCut);
@@ -89,7 +89,7 @@ const ENTITIES$1 = {
 	amp: "&",
 	nbsp: " "
 };
-function plainWords(text) {
+function plainWords$1(text) {
 	return withoutHtml(text.replace(IMAGE, "").replace(LINK$1, "$1").replace(/<(https?:[^<>\s]+)>/gi, "$1")).replace(/&(lt|gt|quot|#39|amp|nbsp);/g, (_entity, name) => ENTITIES$1[name]).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/[^ ]+/g, safeWord);
 }
 /** Repeats, because what is left of `<<b>img src=x>` is a tag again. */
@@ -4468,21 +4468,12 @@ const withoutTargets = (text) => text.replace(new RegExp(`!${LINK.source}`, "g")
 */
 function toRelease(name, { version, body }) {
 	const items = [];
-	const pointers = [];
 	const counts = /* @__PURE__ */ new Map();
 	const seen = /* @__PURE__ */ new Set();
 	for (const { heading, text } of splitNotes(body)) {
 		const key = `${heading}\n${text}`.toLowerCase().replace(/[\s`*_]+/g, " ").trim();
 		if (seen.has(key)) continue;
 		seen.add(key);
-		if (isPointer(text) && !namesChange(heading, name)) {
-			const words = wordsOf(withoutAddresses(text));
-			pointers.push({
-				words,
-				isAddress: words === "" && ADDRESS.test(withoutTargets(text))
-			});
-			continue;
-		}
 		const hash = createHash("sha256").update(wordsOf(withoutTargets(text))).digest("hex").slice(0, 8);
 		const count = (counts.get(hash) ?? 0) + 1;
 		counts.set(hash, count);
@@ -4493,39 +4484,37 @@ function toRelease(name, { version, body }) {
 			text
 		});
 	}
-	return {
+	const pointers = items.filter((item) => isPointer(item, name));
+	return pointers.length === items.length ? {
+		package: name,
+		version,
+		items: [],
+		isElsewhere: !pointers.every(isDownload)
+	} : {
 		package: name,
 		version,
 		items,
-		isElsewhere: pointers.some(({ words, isAddress }) => isAddress || /\b(?:release notes|announcement)\b/.test(words) || items.length === 0 && /\b(?:changelog|details|information|more|releases)\b/.test(words))
+		isElsewhere: pointers.some(announcesNotes)
 	};
 }
 const wordsOf = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-const ADDRESS = /https?:\/\/[^\s<>]+/;
-/** Leaves out the addresses of links, and those that stand in the text. */
-const withoutAddresses = (text) => betweenTags(withoutTargets(text)).replace(new RegExp(ADDRESS, "g"), "");
-const LEADING_WORDS = new Set("a about all an announcement are at available be blog can changelog changed changes check complete detailed details diff downloads find for found full github here in information is more notes npm of on or our out page please post read refer release releases s see the these this to version view visit what you".split(" "));
-/** Whether a text has only words that a sentence such as "See the changelog for details" needs. */
-const namesNoChange = (text) => wordsOf(withoutAddresses(text).replace(/\bCHANGELOG\.md\b/gi, "changelog")).split(" ").every((word) => word === "" || LEADING_WORDS.has(word));
+const ADDRESS = /https?:\/\/[^\s<>]+/g;
+const hasAddress = (text) => text.replace(new RegExp(`!${LINK.source}`, "g"), "").search(ADDRESS) !== -1;
+/** The words of a text without the addresses of its links, and without versions such as `7.1`. */
+const plainWords = (text) => wordsOf(betweenTags(withoutTargets(text)).replace(ADDRESS, " ").replace(/\bCHANGELOG\.md\b/gi, "changelog").replace(/\bv?\d+(?:\.\d+)+(?:-[\w.]+)?/gi, " "));
+const LEADING_WORDS = new Set("a about all alpha an and announcement announcing are at available be beta blog can changelog changed changes check complete detailed details diff downloads find for found full github here in information is learn link more new note notes npm of on or originally our out page please post rc read refer release released releases s see tag the these this to v version view visit was what you".split(" "));
 /**
-* Whether a text only leads to another page. One word that names a change is enough for a no.
+* Whether a note only leads to another page. One word that names a change is enough for a no, in the
+* text or in its heading: "Node 18 is no longer supported" can stand above "See the changelog".
 */
-const isPointer = (text) => (/https?:\/\//.test(text) || /\b(?:changelog|details|diff|downloads|information|notes|releases)\b/i.test(text)) && namesNoChange(text);
-/**
-* Whether a heading can name a change, as "Node 18 is no longer supported" does. The title of a
-* release does not: it has only the name of the package and a version, as in "TypeScript 7.1 Beta".
-*/
-function namesChange(heading, name) {
-	const title = /* @__PURE__ */ new Set([
-		...wordsOf(name).split(" "),
-		"alpha",
-		"beta",
-		"rc",
-		"v"
-	]);
-	const words = wordsOf(heading.replace(/\d+/g, " ")).split(" ");
-	return !namesNoChange(words.filter((word) => !title.has(word)).join(" "));
+function isPointer({ heading, text }, name) {
+	const known = new Set(wordsOf(name).split(" "));
+	const isKnown = (word) => word === "" || LEADING_WORDS.has(word) || known.has(word);
+	return (hasAddress(text) || /\b(?:announcement|blog|changelog|details|diff|downloads|information|notes?|post|releases)\b/.test(plainWords(text))) && plainWords(text).split(" ").every(isKnown) && plainWords(heading.replace(/\d{4}-\d\d-\d\d/g, "")).split(" ").every(isKnown);
 }
+const isDownload = ({ text }) => /\b(?:downloads|npm)\b/.test(plainWords(text)) && !/\b(?:announcement|blog|changelog|details|information|notes?)\b/.test(plainWords(text));
+/** "Release notes:" above the notes is only a label. With a link, or in a sentence, it leads away. */
+const announcesNotes = ({ text }) => /\b(?:release notes?|announcement|announcing)\b/.test(plainWords(text)) && (hasAddress(text) || plainWords(text).split(" ").length > 2);
 const HEADING = /^ {0,3}(#{1,6})[ \t](.*)$/s;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const BULLET = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s(.*)$/s;
@@ -5447,8 +5436,8 @@ function verdictOf({ value, reason }) {
 function triageResult({ provider, total, items }, { releases }) {
 	const elsewhere = releases.filter(({ isElsewhere }) => isElsewhere).length;
 	if (total === 0) return elsewhere === 0 ? "No release notes were found." : "The release notes are on another page, which was not read, so read them before you merge.";
-	if (items.length === 0) return "What the release notes say was not analyzed, so read them before you merge.";
 	const linked = elsewhere === 0 ? "" : ` ${counted(elsewhere, "release")} ${elsewhere === 1 ? "links" : "link"} to notes on another page, which was not read, so read those before you merge.`;
+	if (items.length === 0) return `What the release notes say was not analyzed, so read them before you merge.${linked}`;
 	const open = items.filter(({ result }) => result !== "routine").length;
 	const found = open === 0 ? `${provider} found only routine changes in the ${counted(items.length, "release note")} that it read.` : `Of the ${counted(items.length, "release note")} that ${provider} read, ${open} ${open === 1 ? "needs" : "need"} a closer look.`;
 	const rest = total - items.length;

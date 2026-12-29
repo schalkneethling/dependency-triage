@@ -77,13 +77,13 @@ function triageResult({ provider, total, items }: Triage, { releases }: Facts): 
       ? "No release notes were found."
       : "The release notes are on another page, which was not read, so read them before you merge.";
   }
-  if (items.length === 0) {
-    return "What the release notes say was not analyzed, so read them before you merge.";
-  }
   const linked =
     elsewhere === 0
       ? ""
       : ` ${counted(elsewhere, "release")} ${elsewhere === 1 ? "links" : "link"} to notes on another page, which was not read, so read those before you merge.`;
+  if (items.length === 0) {
+    return `What the release notes say was not analyzed, so read them before you merge.${linked}`;
+  }
   const open = items.filter(({ result }) => result !== "routine").length;
   const found =
     open === 0

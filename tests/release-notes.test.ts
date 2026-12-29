@@ -198,18 +198,38 @@ describe("splitting notes into items", () => {
   });
 
   test.each([
-    ["Please refer to [CHANGELOG.md](https://a.b/CHANGELOG.md) for details.", true],
-    ["See GitHub Releases for more information.", true],
-    ["For release notes, check out the [release announcement](https://a.b/c).", true],
-    ["Release notes: https://a.b/c/\n\nDownloads are available on [npm](https://a.b).", true],
-    ["https://a.b/c/\n\nDownloads are available on npm.", true],
-    ["\u{1F517} [Changelog](https://a.b/CHANGELOG.md#395)", true],
-    // These name no other page with notes.
-    ["Downloads are available on [npm](https://a.b).", false],
-    ["![Release notes chart](https://a.b/chart.png)", false],
-    ["", false],
-  ])("a release that says nothing itself: %j", (body, isElsewhere) => {
-    expect(toRelease("a", { version: "1.0.0", body })).toMatchObject({ items: [], isElsewhere });
+    "Please refer to [CHANGELOG.md](https://a.b/CHANGELOG.md) for details.",
+    "Please refer to CHANGELOG.md for details.",
+    "See GitHub Releases for more information.",
+    "For release notes, check out the [release announcement](https://a.b/c).",
+    "Release notes: https://a.b/c/\n\nDownloads are available on [npm](https://a.b).",
+    "https://a.b/c/\n\nDownloads are available on npm.",
+    "https://a.b/c/\n\nThis tag was originally released at: https://a.b/d",
+    "[diff](https://a.b/compare/3.6.2...3.7.0)\n\n\u{1F517} [Release note](https://a.b/3.7.0)",
+    "diff\n\n\u{1F517} Release note",
+    "\u{1F517} Changelog",
+    "See the [3.0 release notes](https://a.b/3).",
+    "Announcing Tool 7.1: https://a.b",
+    "See what's new in Tool 7.1-beta.2: https://a.b",
+    "Read the blog post.",
+    "See https://a.b/advisories/GHSA-xxxx-yyyy-zzzz",
+    "## 8.59.3 (2026-05-11)\n\nSee [here](https://a.b).",
+  ])("a release that only leads to another page: %j", (body) => {
+    expect(toRelease("tool", { version: "1.0.0", body })).toMatchObject({
+      items: [],
+      isElsewhere: true,
+    });
+  });
+
+  test.each([
+    "",
+    "Downloads are available on [npm](https://a.b).",
+    "Downloads are available on:\n\n- [npm](https://a.b)",
+  ])("a release that has no notes and leads to none: %j", (body) => {
+    expect(toRelease("tool", { version: "1.0.0", body })).toMatchObject({
+      items: [],
+      isElsewhere: false,
+    });
   });
 
   test("the notes of TypeScript 7.1.2, as Dependabot quotes them", () => {
@@ -222,37 +242,37 @@ describe("splitting notes into items", () => {
     });
   });
 
-  test("a link next to notes hides none of them", () => {
-    const read = (body: string) => {
-      const { items, isElsewhere } = toRelease("a", { version: "1.0.0", body });
-      return { texts: items.map(({ text }) => text), isElsewhere };
-    };
-    const link = "[Changelog](https://a.b/CHANGELOG.md)";
-    expect(read(`- Fix x\n\n${link}`)).toEqual({ texts: ["Fix x"], isElsewhere: false });
-    // Here, the release says itself that its notes are on another page.
-    const announced = "For release notes, check out the [announcement](https://a.b/c).";
-    expect(read(`${announced}\n\n- Fix x`)).toEqual({ texts: ["Fix x"], isElsewhere: true });
-    expect(read("https://a.b/c\n\n- Fix x")).toEqual({ texts: ["Fix x"], isElsewhere: true });
-    // A heading can hold the change.
-    expect(read("## Node 18 is no longer supported\n\nSee the changelog")).toEqual({
-      texts: ["See the changelog"],
-      isElsewhere: false,
-    });
-    expect(read("## What's changed in 2.0.1 (2026-12-01)\n\nSee the changelog")).toEqual({
-      texts: [],
-      isElsewhere: true,
-    });
-    // One word that such a sentence does not need is enough to keep the text.
-    for (const text of [
-      "See the release notes for the removed options.",
-      "Read the changelog: Node 20 is required.",
-      "Fix for https://a.b/advisories/GHSA-1",
-      "[Remove `x`](https://a.b/pull/1)",
-      "Downloads are no longer available on npm",
-      "42",
-    ]) {
-      expect(read(text)).toEqual({ texts: [text], isElsewhere: false });
-    }
+  // One word that such a sentence does not need is enough, in the text or in its heading.
+  test.each([
+    "See the release notes for the removed options.",
+    "Read the changelog: Node 20 is required.",
+    "Fix for https://a.b/advisories/GHSA-1",
+    "[Remove `x`](https://a.b/pull/1)",
+    "[#12](https://a.b/pull/12)",
+    "Downloads are no longer available on npm",
+    "![Breaking: new config](https://a.b/x.png)",
+    "42",
+    "## Node 18 is no longer supported\n\nSee the changelog",
+    "## Security\n\nSee https://a.b/advisories/GHSA-1",
+  ])("a release with one note that can name a change: %j", (body) => {
+    const { items, isElsewhere } = toRelease("tool", { version: "1.0.0", body });
+    expect(items).toHaveLength(1);
+    expect(isElsewhere).toBe(false);
+  });
+
+  test.each([
+    ["[Changelog](https://a.b/CHANGELOG.md)", false],
+    ["More information: https://a.b/advisories/GHSA-1", false],
+    ["https://a.b/video", false],
+    ["Release notes:", false],
+    // Here, the release says that its notes are on another page.
+    ["For release notes, check out the [announcement](https://a.b/c).", true],
+    ["For release notes, check out the release announcement.", true],
+    ["Release notes: https://a.b/c", true],
+  ])("next to other notes, a link stays a note: %j", (link, isElsewhere) => {
+    const release = toRelease("tool", { version: "1.0.0", body: `${link}\n\n- Fix x` });
+    expect(release.items.map(({ text }) => text)).toEqual([link, "Fix x"]);
+    expect(release.isElsewhere).toBe(isElsewhere);
   });
 
   test("the same text twice is one item", () => {
