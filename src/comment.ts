@@ -31,7 +31,7 @@ export function renderComment({
   const limits = [...facts.limits, ...triage.limits, ...investigation.notes];
   if (readiness.value === "ready" && !needsACloserLook(facts, triage)) {
     return renderReport({
-      verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${triageResult(triage)}`,
+      verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${triageResult(triage, facts)}`,
       sections: { brief: briefBlocks({ ...facts, limits }, checks ?? []) },
       readiness: line,
     });
@@ -39,7 +39,7 @@ export function renderComment({
   const notes = [...facts.notes, ...triage.notes, ...limits].map((note) => `- ${note}`);
   const { breaking, important, features, unsettled } = noteBlocks(facts, triage, investigation);
   return renderReport({
-    verdict: [verdictOf(readiness), triageResult(triage), investigationResult(investigation)]
+    verdict: [verdictOf(readiness), triageResult(triage, facts), investigationResult(investigation)]
       .filter(Boolean)
       .join(" "),
     sections: {
@@ -70,12 +70,19 @@ function verdictOf({ value, reason }: Readiness): string {
 }
 
 /** Says how much of the release notes was triaged, and what that found. */
-function triageResult({ provider, total, items }: Triage): string {
+function triageResult({ provider, total, items }: Triage, { releases }: Facts): string {
+  const elsewhere = releases.filter(({ isElsewhere }) => isElsewhere).length;
   if (total === 0) {
-    return "No release notes were found.";
+    return elsewhere === 0
+      ? "No release notes were found."
+      : "The release notes are on another page, which was not read, so read them before you merge.";
   }
+  const linked =
+    elsewhere === 0
+      ? ""
+      : ` ${counted(elsewhere, "release")} ${elsewhere === 1 ? "links" : "link"} to notes on another page, which was not read, so read those before you merge.`;
   if (items.length === 0) {
-    return "What the release notes say was not analyzed, so read them before you merge.";
+    return `What the release notes say was not analyzed, so read them before you merge.${linked}`;
   }
   const open = items.filter(({ result }) => result !== "routine").length;
   const found =
@@ -83,9 +90,7 @@ function triageResult({ provider, total, items }: Triage): string {
       ? `${provider} found only routine changes in the ${counted(items.length, "release note")} that it read.`
       : `Of the ${counted(items.length, "release note")} that ${provider} read, ${open} ${open === 1 ? "needs" : "need"} a closer look.`;
   const rest = total - items.length;
-  return rest === 0
-    ? found
-    : `${found} Read the other ${rest === 1 ? "one" : rest} before you merge.`;
+  return `${found}${rest === 0 ? "" : ` Read the other ${rest === 1 ? "one" : rest} before you merge.`}${linked}`;
 }
 
 /** Says how much of that was compared with the code. */

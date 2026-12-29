@@ -195,6 +195,7 @@ function factsOf(item: LabelledItem): Facts {
         package: name,
         version: item.version,
         items: [{ id: item.id, heading: item.heading, text: item.text }],
+        isElsewhere: false,
       },
     ],
     sources: new Map(),

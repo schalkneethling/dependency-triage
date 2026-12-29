@@ -364,6 +364,8 @@ The Action collects the release notes after the old version, up to and including
 
 A repository can hold several packages. The Action uses the releases that name the package. When none does, it uses those that have only a version, as Dependabot does, and these can describe another package of the repository. When the releases have another name, the report says so.
 
+Some releases have no notes of their own and only link to another page, for example to a changelog or a blog post. The Action does not read that page. The first sentences of the report say so, and "Could not verify" names those releases.
+
 Release notes are text that the authors of a package write, so they never decide which repository is read. For an npm package, that is the repository that the installed `package.json` names, or, when `node_modules` is not in the checkout or that file names no usable repository, the one that Dependabot's commit message names. For an action, it is the action's own repository. When the pull request links to another repository, its notes are not used, and the report says so.
 
 ### What SubQ says about the release notes

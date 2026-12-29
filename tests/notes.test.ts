@@ -264,6 +264,19 @@ describe("gaps", () => {
     expect(result.notes).toEqual(["These releases of `devalue` have no notes: `5.9.3`, `5.9.2`."]);
   });
 
+  test("releases that only link to their notes", async () => {
+    const link = "Please refer to [CHANGELOG.md](https://github.com/a/b/c.md) for details.";
+    const listed = [release("v5.9.3", ""), release("v5.9.2", link), release("v5.9.1", link)];
+    const result = await gather({
+      [path("sveltejs/devalue")]: json([...listed, release("v5.9.0")]),
+    });
+    expect(result.versions).toEqual(three);
+    expect(result.notes).toEqual([
+      "These releases of `devalue` link to notes on another page, which was not read: `5.9.2`, `5.9.1`.",
+      "These releases of `devalue` have no notes: `5.9.3`.",
+    ]);
+  });
+
   test("a new version that is a range or a commit", async () => {
     const updates = [update("devalue", "<2", "<3"), update("devalue", "", "")];
     const result = await gather({}, { updates });

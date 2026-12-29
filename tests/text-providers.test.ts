@@ -587,7 +587,9 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
               Response.json(response.body),
         ),
       });
-      const releases = [{ package: "@fixture/tiny-serializer", version: "3.0.0", items }];
+      const releases = [
+        { package: "@fixture/tiny-serializer", version: "3.0.0", items, isElsewhere: false },
+      ];
       const tools = createTools({
         root: projectFolder(recordedFiles),
         files: Object.keys(recordedFiles),

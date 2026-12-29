@@ -41,6 +41,7 @@ describe("the recorded releases of devalue", () => {
           text: "8b2a456: fix: reject out-of-bounds indices",
         },
       ],
+      isElsewhere: false,
     });
     const ids = fromApi.flatMap(({ items }) => items.map(({ id }) => id));
     expect(new Set(ids).size).toBe(11);
@@ -194,6 +195,94 @@ describe("splitting notes into items", () => {
     expect(texts("See the **Full Changelog**: it has more")).toHaveLength(1);
     expect(texts("**Full Changelog**: x\nand more")).toHaveLength(1);
     expect(texts("- 42\n- ...")).toEqual(["42"]);
+  });
+
+  test.each([
+    "Please refer to [CHANGELOG.md](https://a.b/CHANGELOG.md) for details.",
+    "Please refer to CHANGELOG.md for details.",
+    "See GitHub Releases for more information.",
+    "For release notes, check out the [release announcement](https://a.b/c).",
+    "Release notes: https://a.b/c/\n\nDownloads are available on [npm](https://a.b).",
+    "https://a.b/c/\n\nDownloads are available on npm.",
+    "https://a.b/c/\n\nThis tag was originally released at: https://a.b/d",
+    "[diff](https://a.b/compare/3.6.2...3.7.0)\n\n\u{1F517} [Release note](https://a.b/3.7.0)",
+    "diff\n\n\u{1F517} Release note",
+    "\u{1F517} Changelog",
+    "See the [3.0 release notes](https://a.b/3).",
+    "Announcing Tool 7.1: https://a.b",
+    "See what's new in Tool 7.1-beta.2: https://a.b",
+    "Read the blog post.",
+    "See https://a.b/advisories/GHSA-xxxx-yyyy-zzzz",
+    "## 8.59.3 (2026-05-11)\n\nSee [here](https://a.b).",
+    "See [here](./notes.md).",
+    "See here.",
+    "See what's new in Tool 7.1.0+build.2: https://a.b",
+    "See what's new in Tool 7.1.0-beta-build.2: https://a.b",
+    "See `CHANGELOG.md` for details.",
+    "Announcing npm 11.0.0: https://a.b",
+  ])("a release that only leads to another page: %j", (body) => {
+    expect(toRelease("tool", { version: "1.0.0", body })).toMatchObject({
+      items: [],
+      isElsewhere: true,
+    });
+  });
+
+  test.each([
+    "",
+    "Downloads are available on [npm](https://a.b).",
+    "Downloads are available on:\n\n- [npm](https://a.b)",
+    "Tool 7.1",
+  ])("a release that has no notes and leads to none: %j", (body) => {
+    expect(toRelease("tool", { version: "1.0.0", body })).toMatchObject({
+      items: [],
+      isElsewhere: false,
+    });
+  });
+
+  test("the notes of TypeScript 7.1.2, as Dependabot quotes them", () => {
+    const page = "https://devblogs.microsoft.com/typescript/announcing-typescript-7-1";
+    const downloads = "Downloads are available on npm.";
+    const body = `${downloads}\n\n## TypeScript 7.1.1 RC\n\nRelease notes: ${page}-rc/\n\n${downloads}\n\n## TypeScript 7.1 Beta\n\n${page}-beta/\n\n${downloads}`;
+    expect(toRelease("typescript", { version: "7.1.2", body })).toMatchObject({
+      items: [],
+      isElsewhere: true,
+    });
+  });
+
+  // One word that such a sentence does not need is enough, in the text or in its heading.
+  test.each([
+    "See the release notes for the removed options.",
+    "Read the changelog: Node 20 is required.",
+    "Fix for https://a.b/advisories/GHSA-1",
+    "[Remove `x`](https://a.b/pull/1)",
+    "[#12](https://a.b/pull/12)",
+    "Downloads are no longer available on npm",
+    "![Breaking: new config](https://a.b/x.png)",
+    "42",
+    "New `--diff`",
+    "New `changes`",
+    "## New `--diff`\n\nSee the changelog",
+    "## Node 18 is no longer supported\n\nSee the changelog",
+    "## Security\n\nSee https://a.b/advisories/GHSA-1",
+  ])("a release with one note that can name a change: %j", (body) => {
+    const { items, isElsewhere } = toRelease("tool", { version: "1.0.0", body });
+    expect(items).toHaveLength(1);
+    expect(isElsewhere).toBe(false);
+  });
+
+  test.each([
+    ["[Changelog](https://a.b/CHANGELOG.md)", false],
+    ["More information: https://a.b/advisories/GHSA-1", false],
+    ["https://a.b/video", false],
+    ["Release notes:", false],
+    // Here, the release says that its notes are on another page.
+    ["For release notes, check out the [announcement](https://a.b/c).", true],
+    ["For release notes, check out the release announcement.", true],
+    ["Release notes: https://a.b/c", true],
+  ])("next to other notes, a link stays a note: %j", (link, isElsewhere) => {
+    const release = toRelease("tool", { version: "1.0.0", body: `${link}\n\n- Fix x` });
+    expect(release.items.map(({ text }) => text)).toEqual([link, "Fix x"]);
+    expect(release.isElsewhere).toBe(isElsewhere);
   });
 
   test("the same text twice is one item", () => {
@@ -548,7 +637,7 @@ test("items that differ only in signs or in their heading are all kept", () => {
   const start = performance.now();
   const similar = Array.from(
     { length: 12_000 },
-    (_, index) => `- a${index.toString(2).replaceAll("0", "!").replaceAll("1", "?")}`,
+    (_, index) => `- x${index.toString(2).replaceAll("0", "!").replaceAll("1", "?")}`,
   );
   expect(toRelease("a", { version: "1", body: similar.join("\n") }).items).toHaveLength(12_000);
   expect(performance.now() - start).toBeLessThan(2_000);

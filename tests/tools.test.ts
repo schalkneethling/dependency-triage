@@ -19,6 +19,7 @@ const release = {
     { id: "3", heading: "Fixes", text: "Fixes a leak." },
     { id: "4", heading: "", text: "Thanks." },
   ],
+  isElsewhere: false,
 };
 
 function project(files: Record<string, string>, listed = Object.keys(files)) {
@@ -278,7 +279,7 @@ describe("read_release_notes", () => {
 
   test("shortens very long notes", () => {
     const items = [{ id: "1", heading: "", text: "x".repeat(50_000) }];
-    const releases = [{ package: "a", version: "1.0.0", items }];
+    const releases = [{ package: "a", version: "1.0.0", items, isElsewhere: false }];
     const tools = createTools({ root: "/", files: [], releases });
     const { text } = tools.run("read_release_notes", { package: "a", version: "1.0.0" });
     expect(text.length).toBeLessThan(20_100);

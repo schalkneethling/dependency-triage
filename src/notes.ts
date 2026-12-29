@@ -45,7 +45,14 @@ export async function gatherReleaseNotes({
     for (const release of releases) {
       found.set(`${name}@${release.version}`, release);
     }
-    const empty = releases.filter(({ items }) => items.length === 0);
+    const elsewhere = releases.filter(({ isElsewhere }) => isElsewhere);
+    if (elsewhere.length > 0) {
+      const versions = elsewhere.map(({ version }) => codeSpan(version)).join(", ");
+      notes.add(
+        `These releases of ${codeSpan(name)} link to notes on another page, which was not read: ${versions}.`,
+      );
+    }
+    const empty = releases.filter(({ items, isElsewhere }) => items.length === 0 && !isElsewhere);
     if (empty.length > 0) {
       const versions = empty.map(({ version }) => codeSpan(version)).join(", ");
       notes.add(`These releases of ${codeSpan(name)} have no notes: ${versions}.`);
