@@ -167,7 +167,7 @@ Every comment on an issue or a pull request creates a run in the **Actions** tab
 
 The Action can also review each pull request by itself once its checks have finished. We have not run this with the Anthropic Console yet, so start with reviews on request.
 
-1. Copy [examples/dependency-triage.yml](examples/dependency-triage.yml) over the workflow file. It does not have the comment command.
+1. Copy [examples/dependency-triage.yml](examples/dependency-triage.yml) over the workflow file, and use the same commit SHA of the Action as in step 3, because the example has only zeros there. The automatic workflow does not have the comment command.
 2. Under `workflow_run`, replace the three names with the `name` of every workflow that runs on your pull requests. GitHub sends no event for a workflow that you leave out. The schedule covers a name that you forget, but later. CodeQL's default setup has no workflow file, so leave it out: its result arrives as a `check_run` event.
 3. In the federation rule, replace the claim `event_name` with the condition `claims.event_name in ["workflow_run", "check_run", "schedule", "workflow_dispatch", "status"]`. When the rule already has a condition, connect the two with `&&`. This is the part that the Console refused when we created a rule, and we do not know yet whether it accepts the change afterward.
 

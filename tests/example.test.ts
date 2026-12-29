@@ -125,7 +125,7 @@ describe("the example workflow for reviews on request", () => {
 
   describe("the script of the request", () => {
     /** Runs the script with a stand-in for `gh`, which writes down how it was called. */
-    function runScript(permission: string, reaction = "works") {
+    function runScript(permission: string, refused = "nothing") {
       const folder = mkdtempSync(join(tmpdir(), "dependency-triage-"));
       try {
         const log = join(folder, "calls");
@@ -133,7 +133,7 @@ describe("the example workflow for reviews on request", () => {
         const gh = `#!/usr/bin/env bash
 echo "$*" >> "$LOG"
 if [[ "$*" == *permission* ]]; then [[ "$PERMISSION" == error ]] && exit 1; echo "$PERMISSION"; fi
-if [[ "$*" == *reactions* && "$REACTION" == error ]]; then exit 1; fi
+if [[ "$*" == *"$REFUSED"* ]]; then exit 1; fi
 `;
         writeFileSync(join(folder, "gh"), gh);
         chmodSync(join(folder, "gh"), 0o755);
@@ -143,7 +143,7 @@ if [[ "$*" == *reactions* && "$REACTION" == error ]]; then exit 1; fi
             PATH: `${folder}${delimiter}${process.env.PATH}`,
             LOG: log,
             PERMISSION: permission,
-            REACTION: reaction,
+            REFUSED: refused,
             GH_REPO: "octo-org/octo-repo",
             BRANCH: "main",
             AUTHOR: "octocat",
@@ -175,9 +175,16 @@ if [[ "$*" == *reactions* && "$REACTION" == error ]]; then exit 1; fi
     });
 
     test("does not fail when only the reaction is refused", () => {
-      const { status, calls } = runScript("write", "error");
+      const { status, calls } = runScript("write", "reactions");
       expect(status).toBe(0);
       expect(calls).toHaveLength(3);
+    });
+
+    test("fails without a reaction when the review could not be started", () => {
+      const { status, calls } = runScript("write", "workflow run");
+      expect(status).toBe(1);
+      expect(calls).toHaveLength(2);
+      expect(calls[1]).toMatch(/^workflow run /);
     });
 
     test("fails and starts nothing when the permission cannot be read", () => {
