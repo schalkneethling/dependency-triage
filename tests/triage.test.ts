@@ -24,6 +24,7 @@ const used = (more: Partial<Package> = {}): Package => ({
   opaqueFiles: [],
   subpaths: [],
   configFiles: [],
+  namedFiles: [],
   configImports: [],
   unfollowedImports: [],
   unnamedFiles: [],
@@ -345,6 +346,17 @@ describe("what is sent", () => {
         },
       },
       "The project imports `parse`, `uneval` from this package. The project imports the package as a whole. The project has a configuration file for this package. The project runs this package in its package scripts.",
+    ],
+    [
+      "a configuration of another tool",
+      {
+        use: {
+          packages: [used({ namedFiles: ["private.config.json"] })],
+          actions: [],
+          workarounds: [],
+        },
+      },
+      "The configuration of another tool in the project names this package.",
     ],
     [
       "a workflow that runs the package",

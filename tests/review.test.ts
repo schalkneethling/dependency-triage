@@ -614,7 +614,7 @@ describe("the updates in the report", () => {
       "### Updates\n\nEcosystem: npm\n\n| Package | From | To | Level | Type | Tier |",
     );
     expect(summary).toContain("| `devalue` | `5.9.0` | `5.9.3` | patch | development | B |");
-    expect(summary).toContain("### Lockfile changes the pull request does not name");
+    expect(summary).toContain("### Lockfile changes");
     expect(summary).toContain("- `postcss`: `8.5.28` to `8.5.31`\n");
     expect(summary).toContain("- `@rolldown/binding-*` (15 packages): `1.2.7` to `1.2.14`\n");
     expect(summary).toContain("- `shiki`: added `4.5.0`\n");

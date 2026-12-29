@@ -463,10 +463,10 @@ const headings = {
 	brief: "",
 	checks: "Checks",
 	updates: "Updates",
-	lockfile: "Lockfile changes the pull request does not name",
+	lockfile: "Lockfile changes",
 	breaking: "Breaking changes",
 	important: "Important or interesting changes",
-	features: "New features worth considering",
+	features: "New features",
 	workarounds: "Workarounds that can be cleaned up",
 	notes: "Could not verify"
 };
@@ -3723,7 +3723,7 @@ function listFiles(root) {
 	if (mode !== "git") walk(root, "", found, skippedFolders);
 	return {
 		files: [...found].sort(),
-		skippedFiles: [...missing].filter((file) => isMarkerFile(file) || basename(file) === "package.json").sort().map((file) => ({
+		skippedFiles: [...missing].filter((file) => isMarkerFile(file) || isConfigFile(file) || basename(file) === "package.json").sort().map((file) => ({
 			file,
 			size: 0,
 			reason: "not checked out"
@@ -3989,6 +3989,125 @@ function findPathTexts(source, jsx) {
 	}
 	return texts;
 }
+const RC_FILE = /^\.(?:babel|commitlint|eslint|lintstaged|mocha|nyc|oxlint|postcss|prettier|release|stylelint|swc)rc$/;
+/**
+* Whether a file is the configuration of some tool, by its name: .stylelintrc.json,
+* stryker.config.json, tsconfig.build.json, .storybook/main.ts, or .changeset/config.json.
+*/
+const isConfigFile = (file) => /^(?:\.[\w-]+rc|[\w.-]+\.conf(?:ig)?|[tj]sconfig(?:\.[\w.-]+)?)\.(?:jsonc?|ya?ml|toml|[cm]?[jt]s)$/.test(basename(file)) || RC_FILE.test(basename(file)) || /(?:^|\/)\.(?:changeset\/config\.json|storybook\/(?:main|preview)\.[cm]?[jt]sx?)$/.test(file);
+/** A key whose value a tool loads, such as plugins, testRunner, or jsxImportSource. */
+const isLoadingKey = (key) => /^(?:extends|types|framework|importSource|jsxImportSource)$|(?:plugin|preset|addon|environment|reporter|runner|parser|changelog)s?$/i.test(key);
+/**
+* Whether a text is a short name in this file. The plugin "react" of ESLint is eslint-plugin-react,
+* the type "node" is @types/node, and the parser "typescript" of Prettier is a part of Prettier.
+* PostCSS has no short names, so there "autoprefixer" is the package.
+*/
+function isShortName(file, key, text) {
+	return (/eslint|oxlint|babel/.test(basename(file)) ? /^(?:extends|(?:js)?plugins|presets)$/i : /prettier/.test(basename(file)) ? /^parser$/ : /^types$/).test(key) && /^\w+\/?$/.test(text);
+}
+/**
+* Finds the packages that a configuration names as a text. `loaded` are those that the tool itself
+* loads, as in plugins: ["stylelint-order"]. The others can be anything, such as an entry of
+* external, or a value that is only equal to the name of a package.
+*/
+function findNamedPackages(file, text) {
+	const extension = extname(file);
+	const named = /* @__PURE__ */ new Set();
+	const loaded = /* @__PURE__ */ new Set();
+	const add = (value, isKey, loadingKey) => {
+		if (loadingKey !== void 0 && !isKey && isShortName(file, loadingKey, value)) return;
+		const name = toPackageName(value);
+		if (!name || isKey && name !== value) return;
+		named.add(name);
+		if (loadingKey !== void 0) loaded.add(name);
+	};
+	if (/^(?:\.ya?ml)?$/.test(extension) && !/^\s*[{[]/.test(text)) readYamlNames(text, add);
+	else if (CODE_EXTENSIONS.has(extension)) for (const script of findScripts(text, extension)) {
+		const jsx = canHoldJsx(extension, script.attributes);
+		readNames(lexScript(stripComments(script.text, jsx), jsx), ":", add);
+	}
+	else if (extension === ".toml") readNames(lexScript(text.replace(/(^|\s)#.*$/gm, "$1"), false), "=", add);
+	else readNames(lexScript(stripComments(text, false), false), ":", add);
+	return {
+		named,
+		loaded
+	};
+}
+/** Reads the names in code, JSON, or TOML. `separator` is what stands after a key. */
+function readNames(tokens, separator, add) {
+	const closing = findClosings(tokens);
+	const loadedBy = /* @__PURE__ */ new Map();
+	for (let index = 0; index < tokens.length; index++) {
+		const { kind, value } = tokens[index];
+		const isKey = isCode(tokens[index + 1], separator);
+		if (isKey && isIgnoreKey(value)) {
+			index = closing.get(index + 2) ?? index + 2;
+			continue;
+		}
+		if (isKey && isLoadingKey(value)) for (const place of findLoadedPlaces(tokens, closing, index + 2)) loadedBy.set(place, value);
+		const key = loadedBy.get(index);
+		if (kind === "string" || isKey && key !== void 0) add(value, isKey, key);
+	}
+}
+/**
+* Finds the places in the value of a loading key that name what the tool loads: "a", ["a"],
+* [["a", {}]], { name: "a" }, [resolve("a")], and { a: {} }. A text that is deeper, as in the
+* options or the code of a plugin, can be anything.
+*/
+function findLoadedPlaces(tokens, closing, start, isNested = false) {
+	const end = closing.get(start);
+	if (end === void 0) return [start];
+	const places = [];
+	if (isCode(tokens[start], "{")) for (let index = start + 1; index < end; index = (closing.get(index) ?? index) + 1) {
+		if (!isCode(tokens[index + 1], ":", "=")) continue;
+		const value = tokens[index + 2];
+		const hasOptions = isCode(value, "{", "[") || /^(?:true|false)$/.test(value?.value ?? "");
+		if (tokens[index].value === "name") places.push(index + 2);
+		else if (!isNested && hasOptions) places.push(index);
+	}
+	else if (isCode(tokens[start], "[")) for (let index = start + 1; index < end; index = (closing.get(index) ?? index) + 1) if (isCode(tokens[index], "[", "{")) {
+		if (!isNested) places.push(...findLoadedPlaces(tokens, closing, index, true));
+	} else if (isCode(tokens[index], "(")) {
+		if (closing.get(index) === index + 2) places.push(index + 1);
+	} else places.push(index);
+	return places;
+}
+/** Reads the names in YAML line by line, because the indentation says what belongs to a key. */
+function readYamlNames(text, add) {
+	const source = stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1")).replace(/"([^"\n]*)"(?=:\s)|'([^'\n]*)'(?=:\s)/g, "$1$2");
+	let loading;
+	let option;
+	const isInside = (line, column, parent) => column > parent || column === parent && line[line.search(/\S/)] === "-";
+	for (const line of source.split(/\r?\n/)) {
+		const before = /^\s*(?:-\s+)*/.exec(line)[0];
+		const content = line.slice(before.length);
+		const colon = /^["'[{]/.test(content) ? -1 : content.search(/:(?:\s|$)/);
+		const name = colon > 0 ? content.slice(0, colon) : void 0;
+		const start = line.search(/\S/);
+		if (start < 0) continue;
+		if (option !== void 0 && !isInside(line, start, option)) option = void 0;
+		if (loading && !isInside(line, start, loading.column)) loading = void 0;
+		let key = option === void 0 ? loading?.key : void 0;
+		if (name !== void 0) {
+			if (loading?.map === void 0 && loading) loading.map = start === before.length ? start : null;
+			add(name, true, loading?.map === start ? key : void 0);
+			if (!loading && isLoadingKey(name)) {
+				loading = {
+					key: name,
+					column: before.length
+				};
+				key = name;
+			} else {
+				if (loading) option ??= before.length;
+				key = void 0;
+			}
+		} else if (loading) loading.map ??= null;
+		for (const word of content.slice(colon > 0 ? colon + 1 : 0).split(/[\s"',[\]{}]+/)) {
+			const isKey = word.endsWith(":");
+			add(word.replace(/:$/, ""), isKey, isKey ? void 0 : key);
+		}
+	}
+}
 /** Maps the index of each opening bracket to the index of the one that closes it. */
 function findClosings(tokens) {
 	const closing = /* @__PURE__ */ new Map();
@@ -4177,6 +4296,12 @@ function buildMap({ root, packages } = {}) {
 	const findLocked = createLockfileReader(absoluteRoot, listed);
 	const packageNames = new Set(declared.keys());
 	const runners = readRunners(absoluteRoot, files, skippedFiles);
+	const configurations = files.filter(isConfigFile).map((file) => {
+		return {
+			file,
+			...findNamedPackages(file, readText(absoluteRoot, file, isMarkerFile(file) ? [] : skippedFiles) ?? "")
+		};
+	});
 	const result = names.map((name) => {
 		const entry = usage.get(name);
 		const fileEntries = entry ? [...entry.files.entries()].map(([file, symbols]) => ({
@@ -4217,6 +4342,7 @@ function buildMap({ root, packages } = {}) {
 			subpaths: entry ? [...entry.subpaths].sort() : [],
 			configFiles,
 			...followed,
+			namedFiles: isRun ? configurations.filter(({ named, loaded }) => (entry ? loaded : named).has(name)).map(({ file }) => file).filter((file) => !configFiles.includes(file)) : [],
 			runFiles: (runNames.length > 0 ? runners : []).filter(({ text }) => runsTool(text, [name, ...runNames])).map(({ file }) => file).sort(),
 			scripts,
 			bins,
@@ -4283,6 +4409,7 @@ function formatText(map, { maxFiles = 12 } = {}) {
 		}
 		if (pkg.subpaths.length > 0) lines.push(`  subpaths: ${pkg.subpaths.join(", ")}`);
 		if (pkg.configFiles.length > 0) lines.push(`  config files: ${pkg.configFiles.join(", ")}`);
+		if (pkg.namedFiles.length > 0) lines.push(`  named in: ${pkg.namedFiles.join(", ")}`);
 		if (pkg.scripts.length > 0) lines.push(`  package.json scripts: ${pkg.scripts.join(", ")}`);
 		if (pkg.runFiles.length > 0) lines.push(`  run in: ${pkg.runFiles.join(", ")}`);
 		if (pkg.bins?.names) lines.push(`  bin names: ${pkg.bins.names.join(", ") || "none"} (from ${pkg.bins.source})`);
@@ -5428,7 +5555,10 @@ function renderComment({ checks, readiness, facts, logs, triage, investigation }
 		sections: {
 			checks: checkBlocks(checks ?? [], logs, facts, investigation),
 			updates: updateBlocks(facts),
-			lockfile: [{ items: groupFamilies(facts.lockfileOnly).map(lockfileLine) }],
+			lockfile: [{
+				lead: "Dependabot does not list these changes in the pull request:\n",
+				items: groupFamilies(facts.lockfileOnly).map(lockfileLine)
+			}],
 			breaking,
 			important,
 			features,
@@ -5650,10 +5780,11 @@ function impactOf(name, { use }) {
 		used.files,
 		used.opaqueFiles,
 		used.configFiles,
+		used.namedFiles,
 		used.scripts,
 		used.runFiles
 	].every((places) => places.length === 0))) return "Whether these affect the project was not checked:";
-	return used.bins?.names && !use.isPartial ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, and commands that code starts were not searched.` : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
+	return used.bins?.names && !use.isPartial ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing was found that imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, short names in a configuration, such as \`react\` for \`eslint-plugin-react\`, the configuration of a tool inside \`package.json\`, and commands that code starts were not searched.` : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
 }
 function needsACloserLook({ updates, lockfileOnly, notes, use }, triage) {
 	return updates.length === 0 || updates.some(({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade$1(from, to)) || lockfileOnly.some(hasMajorBump) || notes.length > 0 || use.workarounds.length > 0 || triage.notes.length > 0 || triage.items.some(({ result }) => result !== "routine");
@@ -5669,7 +5800,7 @@ function briefBlocks(facts, checks) {
 			const kind = [level, types[type]].filter(Boolean).join(", ");
 			return `- ${codeSpan(name)}: ${versions([from], [to])} (${kind})`;
 		}) },
-		{ items: length > 0 ? [`The lockfile also changes ${packages} that the pull request does not name${news}.`] : [] },
+		{ items: length > 0 ? [`The lockfile also has changes to ${packages} that Dependabot does not list${news}.`] : [] },
 		{ items: detailLines(facts) },
 		namedChecks(checks, "Skipped", "skipping"),
 		{ items: limits.map((limit) => `- ${limit}`) }
@@ -5690,7 +5821,7 @@ function detailLines({ releases, use, updates }) {
 		return details.length > 0 ? [`- ${codeSpan(name)}: ${details.join(" ")}`] : [];
 	});
 }
-function useOf({ name, files, symbols, opaqueFiles, configFiles, runFiles, scripts }) {
+function useOf({ name, files, symbols, opaqueFiles, configFiles, namedFiles, runFiles, scripts }) {
 	if (name.startsWith("@types/")) return "It has only types, which code uses without an import.";
 	const imported = Object.keys(symbols);
 	return [
@@ -5698,9 +5829,10 @@ function useOf({ name, files, symbols, opaqueFiles, configFiles, runFiles, scrip
 		imported.length > 0 ? `Imported names: ${codeSpans(imported)}.` : "",
 		opaqueFiles.length > 0 ? `${counted(opaqueFiles.length, "file")} can use every part of it, because the import does not name one.` : "",
 		configFiles.length > 0 ? `Configured in ${codeSpans(configFiles)}.` : "",
+		namedFiles.length > 0 ? `Named in ${codeSpans(namedFiles)}.` : "",
 		scripts.length > 0 ? `Run by the package scripts ${codeSpans(scripts)}.` : "",
 		runFiles.length > 0 ? `Run in ${codeSpans(runFiles)}.` : ""
-	].filter(Boolean).join(" ") || "No import, configuration file, or package script that uses it was found.";
+	].filter(Boolean).join(" ") || "It was not found in an import, a configuration file, a package script, or a workflow, but the search does not know every way to use a package.";
 }
 const counted = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 /** Untrusted words without a period at their end, because one follows. */
@@ -5785,7 +5917,7 @@ function packagesIn(lines, { updates, lockfileOnly }) {
 	return [...updates.filter(({ name, to }) => isIn(name, to)).map(({ name, to }) => `${codeSpan(`${name}@${to}`)} is one of the updates.`), ...lockfileOnly.flatMap(({ name, added }) => added.map((version) => ({
 		name,
 		version
-	}))).filter(({ name, version }) => isIn(name, version)).map(({ name, version }) => `${codeSpan(`${name}@${version}`)} is a lockfile change that the pull request does not name.`)];
+	}))).filter(({ name, version }) => isIn(name, version)).map(({ name, version }) => `${codeSpan(`${name}@${version}`)} changes only in the lockfile.`)];
 }
 const LARGE_GROUP = 5;
 function updateBlocks(facts) {
@@ -6158,12 +6290,13 @@ const IS_OUTPUT = /(?:^|\/)(?:dist|coverage|out|target|\.[^/]+)$/;
 function filesOf(name, use) {
 	const entries = use.packages.filter((entry) => entry.name === name);
 	const all = /* @__PURE__ */ new Set([
-		...entries.flatMap(({ declared, files, opaqueFiles, configFiles, configImports, runFiles }) => [
+		...entries.flatMap(({ declared, files, opaqueFiles, configFiles, configImports, namedFiles, runFiles }) => [
 			...declared.map(({ manifest }) => manifest),
 			...files,
 			...opaqueFiles,
 			...configFiles,
 			...configImports,
+			...namedFiles,
 			...runFiles
 		]),
 		...use.actions.filter((action) => action.name === name).flatMap(({ files }) => files),
@@ -6175,6 +6308,7 @@ function filesOf(name, use) {
 	const isAction = use.actions.some((action) => action.name === name);
 	const hidden = [];
 	if (entries.some(({ configFiles, scripts, runFiles }) => configFiles.length + scripts.length + runFiles.length > 0)) hidden.push(`${label} has a configuration file or runs in a script or a workflow, as a test runner, a linter, or a bundler does, so it can work on files that do not name it.`);
+	else if (entries.some(({ namedFiles }) => namedFiles.length > 0)) hidden.push(`The configuration of another tool names ${label}, so it can work on files that do not name it.`);
 	else if (entries.every(({ files }) => files.length === 0)) hidden.push(`No file that imports or configures ${label} was found.`);
 	return {
 		files: [...all].filter((file) => !isSecret(file)).sort(),
@@ -7290,6 +7424,7 @@ function describeUse(name, { use, ecosystem }) {
 		symbols.length > 0 ? `The project imports ${symbols.map((symbol) => `\`${symbol}\``).join(", ")} from this package.` : "",
 		used.opaqueFiles.length > 0 ? "The project imports the package as a whole." : "",
 		used.configFiles.length > 0 ? "The project has a configuration file for this package." : "",
+		used.namedFiles.length > 0 ? "The configuration of another tool in the project names this package." : "",
 		used.scripts.length > 0 ? "The project runs this package in its package scripts." : "",
 		used.runFiles.length > 0 ? "The project runs this package in its workflows or shell scripts." : ""
 	].filter(Boolean).join(" ") || "No code or configuration that uses this package was found.";

@@ -45,7 +45,12 @@ export function renderComment({
     sections: {
       checks: checkBlocks(checks ?? [], logs, facts, investigation),
       updates: updateBlocks(facts),
-      lockfile: [{ items: groupFamilies(facts.lockfileOnly).map(lockfileLine) }],
+      lockfile: [
+        {
+          lead: "Dependabot does not list these changes in the pull request:\n",
+          items: groupFamilies(facts.lockfileOnly).map(lockfileLine),
+        },
+      ],
       breaking,
       important,
       features,
@@ -346,14 +351,19 @@ function impactOf(name: string, { use }: Facts): string {
   const isUnused =
     used !== undefined &&
     !name.startsWith("@types/") &&
-    [used.files, used.opaqueFiles, used.configFiles, used.scripts, used.runFiles].every(
-      (places) => places.length === 0,
-    );
+    [
+      used.files,
+      used.opaqueFiles,
+      used.configFiles,
+      used.namedFiles,
+      used.scripts,
+      used.runFiles,
+    ].every((places) => places.length === 0);
   if (!isUnused) {
     return "Whether these affect the project was not checked:";
   }
   return used.bins?.names && !use.isPartial
-    ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, and commands that code starts were not searched.`
+    ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing was found that imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, short names in a configuration, such as \`react\` for \`eslint-plugin-react\`, the configuration of a tool inside \`package.json\`, and commands that code starts were not searched.`
     : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
 }
 
@@ -387,7 +397,7 @@ function briefBlocks(facts: Facts, checks: Check[]): Block[] {
     {
       items:
         length > 0
-          ? [`The lockfile also changes ${packages} that the pull request does not name${news}.`]
+          ? [`The lockfile also has changes to ${packages} that Dependabot does not list${news}.`]
           : [],
     },
     { items: detailLines(facts) },
@@ -423,6 +433,7 @@ function useOf({
   symbols,
   opaqueFiles,
   configFiles,
+  namedFiles,
   runFiles,
   scripts,
 }: Facts["use"]["packages"][number]): string {
@@ -437,11 +448,13 @@ function useOf({
       ? `${counted(opaqueFiles.length, "file")} can use every part of it, because the import does not name one.`
       : "",
     configFiles.length > 0 ? `Configured in ${codeSpans(configFiles)}.` : "",
+    namedFiles.length > 0 ? `Named in ${codeSpans(namedFiles)}.` : "",
     scripts.length > 0 ? `Run by the package scripts ${codeSpans(scripts)}.` : "",
     runFiles.length > 0 ? `Run in ${codeSpans(runFiles)}.` : "",
   ].filter(Boolean);
   return (
-    parts.join(" ") || "No import, configuration file, or package script that uses it was found."
+    parts.join(" ") ||
+    "It was not found in an import, a configuration file, a package script, or a workflow, but the search does not know every way to use a package."
   );
 }
 
@@ -590,8 +603,7 @@ function packagesIn(lines: string[], { updates, lockfileOnly }: Facts): string[]
       .flatMap(({ name, added }) => added.map((version) => ({ name, version })))
       .filter(({ name, version }) => isIn(name, version))
       .map(
-        ({ name, version }) =>
-          `${codeSpan(`${name}@${version}`)} is a lockfile change that the pull request does not name.`,
+        ({ name, version }) => `${codeSpan(`${name}@${version}`)} changes only in the lockfile.`,
       ),
   ];
 }
