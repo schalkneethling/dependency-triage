@@ -1,8 +1,8 @@
 # dependency-triage
 
-A GitHub Action that helps you decide whether to merge a Dependabot update. Once every check on the pull request has finished, it reviews the update and posts one comment: whether the update is ready to merge, which changes could break your own code, which new additions could improve it, and which workarounds the update lets you remove.
+A GitHub Action that helps you decide whether to merge a Dependabot update. When you ask for it, or once every check on the pull request has finished, it reviews the update and posts one comment: whether the update is ready to merge, which changes could break your own code, which new additions could improve it, and which workarounds the update lets you remove.
 
-The Action is not released yet, so nobody has followed this guide from start to end. It describes the first release, `v0.1.0`. The part that asks Claude is tested with recorded and handwritten answers, and has not run on a real pull request yet.
+The Action is not released yet, so nobody has followed this guide from start to end. It describes the first release, `v0.1.0`. So far, the Action has reviewed two real pull requests in one repository, each time started by hand. [How these steps were checked](#how-these-steps-were-checked) says which steps have been run.
 
 ## Setup
 
@@ -29,7 +29,7 @@ The Action asks SubQ with each request not to store its text (`store: false`). S
 gh secret set SUBQ_API_KEY
 ```
 
-A Dependabot secret is not needed. Each event that starts this workflow reads the Actions secrets, also when Dependabot caused the event. We saw this for every event except `schedule`, for which it follows from GitHub's docs.
+A Dependabot secret is not needed. Each event that starts this workflow reads the Actions secrets, also when Dependabot caused the event. We saw this for every event except `schedule`, for which it follows from GitHub's docs. A comment starts the same manual run as the **Actions** tab does.
 
 Everyone who can push a branch to your repository can write a workflow that reads this secret. An [environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) that only the default branch can use prevents that, but the example does not use one, because we have not tested it with every event. If you add an `environment` to the job, GitHub signs a subject that ends in `environment:` and its name instead of `ref:refs/heads/main`, so change `subject_prefix` in step 2 too.
 
@@ -51,7 +51,7 @@ There is no Anthropic key to store. GitHub signs a token that says which reposit
 
    The rule needs both IDs as text, so put them in quotes. The second answer contains `sub_claim_prefix`, the start of the subject that GitHub signs. It is `repo:octo-org@123456/octo-repo@456789` for a repository that was created, renamed, or transferred after July 15, 2026, and `repo:octo-org/octo-repo` for an older one ([immutable subject claims](https://docs.github.com/en/actions/reference/security/oidc)). When `use_default` is `false`, your repository has its own subject format, and you must take the subject from a real token.
 
-3. Open the [Workload identity](https://platform.claude.com/keys/workload-identity) page of the Claude Console, select **Connect workload**, and choose **GitHub Actions**. The wizard registers GitHub as the issuer, creates a service account, and creates the rule. Give the rule these values, and check on the page of the workspace that the service account is a member of it, because it can act only there. The example is for the repository `octo-org/octo-repo` with the default branch `main`:
+3. Open the [Workload identity](https://platform.claude.com/keys/workload-identity) page of the Claude Console, select **Connect workload**, and choose **GitHub Actions**. The wizard registers GitHub as the issuer, creates a service account, and creates the rule. Give the rule these values, and check on the page of the workspace that the service account is a member of it, because it can act only there. The form calls `subject_prefix` **Subject pattern**, and **Add claim** adds a line under `claims`. It also has a field for a `condition`, which only a rule for several repositories needs. The example is for the repository `octo-org/octo-repo` with the default branch `main`:
 
    ```json
    {
@@ -62,12 +62,13 @@ There is no Anthropic key to store. GitHub signs a token that says which reposit
        "audience": "https://api.anthropic.com",
        "claims": {
          "repository_id": "456789",
+         "repository_owner": "octo-org",
          "repository_owner_id": "123456",
          "workflow_ref": "octo-org/octo-repo/.github/workflows/dependency-triage.yml@refs/heads/main",
          "ref": "refs/heads/main",
-         "runner_environment": "github-hosted"
-       },
-       "condition": "claims.event_name in [\"workflow_run\", \"check_run\", \"schedule\", \"workflow_dispatch\", \"status\"]"
+         "runner_environment": "github-hosted",
+         "event_name": "workflow_dispatch"
+       }
      },
      "target": { "type": "service_account", "service_account_id": "svac_..." },
      "workspace_id": "wrkspc_...",
@@ -76,7 +77,7 @@ There is no Anthropic key to store. GitHub signs a token that says which reposit
    }
    ```
 
-   Keep every field, because each one closes a gap. `subject_prefix` is `sub_claim_prefix` followed by `:ref:refs/heads/` and your default branch. Do not end it with `*`, which would accept every subject that starts the same way. The Console offers fixed lifetimes, so choose 10 minutes.
+   Keep every field, because each one closes a gap. `subject_prefix` is `sub_claim_prefix` followed by `:ref:refs/heads/` and your default branch. Do not end it with `*`, which would accept every subject that starts the same way. `event_name` stands for a manual run, which is also how a comment starts a review. The Console did not save our rule without this claim. It offers fixed lifetimes, so choose 10 minutes.
 
 4. Store the four IDs as repository variables. They are not secrets, and [Can someone else use my Anthropic credentials?](#can-someone-else-use-my-anthropic-credentials) explains why.
 
@@ -96,14 +97,46 @@ There is no Anthropic key to store. GitHub signs a token that says which reposit
    gh variable set ANTHROPIC_WORKSPACE_ID --body "wrkspc_..."
    ```
 
+#### One rule for several repositories
+
+The four IDs belong to your Anthropic organization and not to a repository, so several repositories can use the same ones. To avoid a rule for each repository, create this rule instead. It is for repositories of the same owner whose default branch is `main`. **Never add a repository with another default branch**: anyone who can push to it could create a branch named `main` with their own workflow, and use your Anthropic organization from there.
+
+```json
+{
+  "name": "dependency-triage",
+  "issuer_id": "fdis_...",
+  "match": {
+    "subject_prefix": "repo:octo-org*",
+    "audience": "https://api.anthropic.com",
+    "claims": {
+      "repository_owner": "octo-org",
+      "repository_owner_id": "123456",
+      "ref": "refs/heads/main",
+      "runner_environment": "github-hosted",
+      "event_name": "workflow_dispatch"
+    },
+    "condition": "claims.repository_id in [\"456789\", \"567890\"] && claims.workflow_ref.endsWith(\"/.github/workflows/dependency-triage.yml@refs/heads/main\")"
+  },
+  "target": { "type": "service_account", "service_account_id": "svac_..." },
+  "workspace_id": "wrkspc_...",
+  "oauth_scope": "workspace:inference",
+  "token_lifetime_seconds": 600
+}
+```
+
+To add a repository, check that its default branch is `main`, add its `repository_id` to the list in the condition, and store the secret and the four variables in that repository. To stop trusting one, remove its ID from the list.
+
+The `*` is needed here, because the subject contains the name of the repository. It also accepts the subject of an owner whose name starts with `octo-org`, so the owner's ID and the list of repositories are what keep others out. Never leave out either of them.
+
+One rule is less work, but a mistake in it affects every repository on the list, and all of them share one spend limit. We have not run this rule yet.
+
 ### Step 3: Add the workflow
 
-1. Copy [examples/dependency-triage.yml](examples/dependency-triage.yml) to `.github/workflows/dependency-triage.yml`. The federation rule names this path, so another file name is refused.
-2. Under `workflow_run`, replace the three names with the `name` of every workflow that runs on your pull requests. GitHub sends no event for a workflow that you leave out. The schedule covers a name that you forget, but later. CodeQL's default setup has no workflow file, so leave it out: its result arrives as a `check_run` event.
-3. Use the action by the full commit SHA of a release, with the version in a comment, as the example does. A tag can be moved to other code, and a commit cannot.
-4. Merge the file into your default branch. GitHub reads these events only from there.
+1. Copy [examples/on-request.yml](examples/on-request.yml) to `.github/workflows/dependency-triage.yml`. The federation rule names this path, so another file name is refused.
+2. Use the action by the full commit SHA of a release, with the version in a comment, as the example does. A tag can be moved to other code, and a commit cannot.
+3. Merge the file into your default branch. GitHub reads these events only from there.
 
-The job has these permissions, and needs no others:
+The job that reviews has these permissions, and needs no others:
 
 | Permission             | Why                                                                   |
 | ---------------------- | --------------------------------------------------------------------- |
@@ -114,27 +147,47 @@ The job has these permissions, and needs no others:
 | `statuses: read`       | Read the results that other services report as commit statuses        |
 | `id-token: write`      | Ask GitHub for the signed token. It gives no access to the repository |
 
-### Step 4: Try it
+A second job reacts to comments. It can start workflows and react to a comment, and it reads no key.
 
-Open the **Actions** tab, select **Dependency triage**, and run the workflow with the number of an open Dependabot pull request. The comment appears on that pull request, and the job summary shows what happened. When Anthropic refuses the token, its [authentication history](https://platform.claude.com/keys/workload-identity?tab=history) shows why.
+### Step 4: Ask for a review
+
+Write this comment on an open pull request from Dependabot:
+
+```text
+/dependency-triage review
+```
+
+The command must be at the start of the comment. Only people with write access to the repository can use it, because a review can cost you money. An 👀 reaction shows that the run was started. The Action then writes nothing when the pull request is closed, or when neither its commit nor its checks have changed since the last review.
+
+You can also open the **Actions** tab, select **Dependency triage**, and run the workflow with the number of the pull request. The report appears as a comment on that pull request, and the job summary shows what happened.
+
+Every comment on an issue or a pull request creates a run in the **Actions** tab. Without the command, both of its jobs are skipped. When Anthropic refuses the token, its [authentication history](https://platform.claude.com/keys/workload-identity?tab=history) shows why.
+
+### Step 5: Review without being asked (optional)
+
+The Action can also review each pull request by itself once its checks have finished. We have not run this with the Anthropic Console yet, so start with reviews on request.
+
+1. Copy [examples/dependency-triage.yml](examples/dependency-triage.yml) over the workflow file. It does not have the comment command.
+2. Under `workflow_run`, replace the three names with the `name` of every workflow that runs on your pull requests. GitHub sends no event for a workflow that you leave out. The schedule covers a name that you forget, but later. CodeQL's default setup has no workflow file, so leave it out: its result arrives as a `check_run` event.
+3. In the federation rule, replace the claim `event_name` with the condition `claims.event_name in ["workflow_run", "check_run", "schedule", "workflow_dispatch", "status"]`. When the rule already has a condition, connect the two with `&&`. This is the part that the Console refused when we created a rule, and we do not know yet whether it accepts the change afterward.
 
 ### How these steps were checked
 
-| Step                                          | Checked against                                                                                                                                                                               | Run                                                                                                                            |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Create a SubQ key                             | [SubQ: quickstart](https://docs.subq.ai/)                                                                                                                                                     | Yes                                                                                                                            |
-| Turn on zero data retention                   | [SubQ: data retention](https://docs.subq.ai/using-the-api/data-retention/)                                                                                                                    | **Not run**                                                                                                                    |
-| Store the secret                              | [`gh secret set`](https://cli.github.com/manual/gh_secret_set)                                                                                                                                | Yes, with a test value that was passed as an option                                                                            |
-| Create a workspace, and give it a spend limit | [Anthropic: workspaces](https://platform.claude.com/docs/en/manage-claude/workspaces)                                                                                                         | The workspace, yes. The spend limit, **not run**                                                                               |
-| Read the values of the rule                   | [`gh api`](https://cli.github.com/manual/gh_api), [REST API: OIDC](https://docs.github.com/en/rest/actions/oidc)                                                                              | Yes, for a new and an old repository                                                                                           |
-| Create the rule in the wizard                 | [Anthropic: GitHub Actions](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions), [WIF reference](https://platform.claude.com/docs/en/manage-claude/wif-reference) | Yes, with an exact `event_name` claim. **Not run** with the `condition` above, which follows Anthropic's syntax                |
-| Store the variables                           | [`gh variable set`](https://cli.github.com/manual/gh_variable_set)                                                                                                                            | Yes                                                                                                                            |
-| Add the workflow, and run it by hand          | [Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)                                                                                         | **Not run**, because the Action has no release yet                                                                             |
-| Review on an event                            | [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)                                                             | The events themselves, yes, except `schedule`: GitHub started no scheduled run during the test. **Not run** with this workflow |
+| Step                                          | Checked against                                                                                                                                                                               | Run                                                                                                                                       |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Create a SubQ key                             | [SubQ: quickstart](https://docs.subq.ai/)                                                                                                                                                     | Yes                                                                                                                                       |
+| Turn on zero data retention                   | [SubQ: data retention](https://docs.subq.ai/using-the-api/data-retention/)                                                                                                                    | **Not run**                                                                                                                               |
+| Store the secret                              | [`gh secret set`](https://cli.github.com/manual/gh_secret_set)                                                                                                                                | Yes, with a test value that was passed as an option                                                                                       |
+| Create a workspace, and give it a spend limit | [Anthropic: workspaces](https://platform.claude.com/docs/en/manage-claude/workspaces)                                                                                                         | The workspace, yes. The spend limit, **not run**                                                                                          |
+| Read the values of the rule                   | [`gh api`](https://cli.github.com/manual/gh_api), [REST API: OIDC](https://docs.github.com/en/rest/actions/oidc)                                                                              | Yes, for a new and an old repository                                                                                                      |
+| Create the rule in the wizard                 | [Anthropic: GitHub Actions](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions), [WIF reference](https://platform.claude.com/docs/en/manage-claude/wif-reference) | Yes, for one repository. **Not run** for several, or with more than one event                                                             |
+| Store the variables                           | [`gh variable set`](https://cli.github.com/manual/gh_variable_set)                                                                                                                            | Yes                                                                                                                                       |
+| Add the workflow, and run it by hand          | [Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)                                                                                         | Yes, with a commit of the main branch, because the Action has no release yet. **Not run** with the comment command                        |
+| Review on an event                            | [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)                                                             | The events themselves, yes, except `schedule`: GitHub started no scheduled run during the test. **Not run** with this workflow and Claude |
 
 ## What starts a review
 
-The Action reviews a pull request once every check and every workflow run on its newest commit has finished. Each event only makes it look, and the Action itself reads the checks and the runs and decides.
+The Action reviews a pull request once every check and every workflow run on its newest commit has finished. Each event only makes it look, and the Action itself reads the checks and the runs and decides. This section is about the [automatic workflow](#step-5-review-without-being-asked-optional). A review on request does not wait for the checks. It writes nothing when nothing has changed, or when a person or a fork opened the pull request, as the last two rows say.
 
 | Case                                                      | What happens                                                                                                                                                                             |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -380,9 +433,11 @@ No. The Action is public, and so are the IDs in your workflow runs, but neither 
 3. A run in a fork is refused, because the fork has its own `repository_id`. A run for a pull request in your repository is refused, because its `ref`, `workflow_ref`, and `event_name` differ from the ones in the rule.
 4. The [authentication history](https://platform.claude.com/keys/workload-identity?tab=history) in the Claude Console shows every exchange, so you can see who tried.
 
+People with write access to your repository can start a review, with a comment or from the **Actions** tab, and you pay for it.
+
 One risk remains. Whoever can change your default branch, or can run code inside this one workflow, can use the connection. Keep it small:
 
-- Let the workflow run only `actions/checkout` and this Action, both by their full commit SHA. Add no install step, and never check out the code of a pull request.
+- Let the job that reviews run only `actions/checkout` and this Action, both by their full commit SHA. Add no install step, and never check out the code of a pull request.
 - Protect the default branch, so that nobody can change the workflow without a review.
 - Keep the scope `workspace:inference`, and a separate workspace with a spend limit.
 

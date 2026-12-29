@@ -35,7 +35,7 @@ jobs:
       - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           version: "1.33.1"
-          inputs: examples/dependency-triage.yml .github/workflows action.yml
+          inputs: examples/dependency-triage.yml examples/on-request.yml .github/workflows action.yml
           strict-collection: true
           online-audits: false
           advanced-security: false
