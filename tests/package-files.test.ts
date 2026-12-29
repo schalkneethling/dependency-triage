@@ -915,6 +915,11 @@ describe("a package that the configuration of another tool names", () => {
     ["vitest.config.ts", 'export default { test: { environment: "a-plugin" } };'],
     ["postcss.config.js", 'module.exports = { plugins: { "a-plugin": {} } };'],
     ["wdio.conf.ts", 'export const config = { services: [["a-plugin", {}]] };'],
+    ["postcss.config.mjs", "export default { plugins: { 'a-plugin': false } };"],
+    [".stylelintrc.yaml", "'plugins':\n- 'a-plugin'\nrules: {}"],
+    [".prettierrc.toml", '# "b"\nplugins = [\n  "a-plugin",\n]'],
+    ["x.config.json", '{ "external": ["a-plugin"] }'],
+    [".storybook/preview.ts", 'export default { addons: [{ name: "a-plugin", options: {} }] };'],
     [".storybook/main.ts", 'export default { addons: ["a-plugin"] };'],
     ["packages/x/.changeset/config.json", '{ "changelog": ["a-plugin", {}] }'],
   ])("%s", (file, text) => {
@@ -926,6 +931,9 @@ describe("a package that the configuration of another tool names", () => {
   test.each([
     ["the name of a rule", ".eslintrc.json", '{ "rules": { "a-plugin/key": "error" } }'],
     ["the name of a rule in YAML", ".eslintrc.yml", "rules:\n  a-plugin/key: error"],
+    ["the quoted name of a rule in YAML", ".eslintrc.yml", 'rules:\n  "a-plugin/key": error'],
+    ["a rule in one line of YAML", ".eslintrc.yml", 'rules: { "a-plugin/key": error }'],
+    ["an ignored package in TOML", ".kniprc.toml", 'ignoreDependencies = [\n  "a-plugin",\n]'],
     ["a longer name", ".eslintrc.json", '{ "plugins": ["a-plugin-b", "@x/a-plugin"] }'],
     ["a comment", "eslint.config.js", '// "a-plugin"\nexport default [];'],
     [
@@ -958,6 +966,22 @@ describe("a package that the configuration of another tool names", () => {
       "vite.config.js",
       'export default { plugins: [{ a: (id) => id.startsWith("zod/") }] };',
     ],
+    [
+      "a-b",
+      "vite.config.js",
+      'export default { plugins: [{ a: (id) => id.startsWith("a-b/") }] };',
+    ],
+    ["a-b", "vite.config.js", 'export default { plugins: [x((id) => id === "a-b")] };'],
+    ["a-b", ".babelrc.json", '{ "plugins": [["x-y", { "from": "a-b" }]] }'],
+    ["a-b", "x.config.yml", 'external: ["a-b"]\nplugins:\n  - x-y'],
+    ["a-b", "x.config.yml", "plugins:\n  - x-y:\n      from: a-b\nother:\n  - a-b"],
+    ["react", "eslint.config.js", "export default [{ plugins: { react: other } }];"],
+    ["debug", "postcss.config.js", "export default { plugins: { 'x-y': { debug: {} } } };"],
+    [
+      "typescript",
+      ".prettierrc.json",
+      '{ "overrides": [{ "options": { "parser": "typescript" } }] }',
+    ],
     ["vue", "vite.config.ts", 'export default { plugins: [] }; export const NAMES = ["vue"];'],
     ["a-b", "tsconfig.json", '{ "paths": { "a-b": ["./src/index.ts"] } }'],
   ])("%s, which code imports, is not loaded by %s: %s", (name, file, text) => {
@@ -969,12 +993,33 @@ describe("a package that the configuration of another tool names", () => {
   test.each([
     ["@x/a-plugin", ".stylelintrc.json", '{ "rules": {}, "plugins": [["@x/a-plugin", {}]] }'],
     ["stylelint-order", ".stylelintrc.yml", "plugins:\n  - stylelint-order"],
+    ["autoprefixer", "postcss.config.js", "export default { plugins: { autoprefixer: {} } };"],
+    ["@x/addon", ".storybook/main.ts", 'export default { addons: [getAbsolutePath("@x/addon")] };'],
+    ["prettier-plugin-x", ".prettierrc.toml", 'plugins = ["prettier-plugin-x"]'],
     ["preact", "tsconfig.json", '{ "compilerOptions": { "jsxImportSource": "preact" } }'],
     ["jsdom", "vitest.config.ts", 'export default { test: { environment: "jsdom" } };'],
   ])("%s, which code imports, is loaded by %s", (name, file, text) => {
     const { files, gaps } = list(name, { [file]: text, "a.ts": `import { a } from "${name}";` });
     expect(files).toEqual([file, "a.ts", "package.json"].sort());
     expect(gaps).toEqual([gap.replace("a-plugin", name)]);
+  });
+
+  test("a short name of a plugin does not name the package react", () => {
+    for (const [file, text] of [
+      [".eslintrc.json", '{ "plugins": ["react"] }'],
+      [".eslintrc.yml", "plugins:\n  - react"],
+      ["tsconfig.json", '{ "compilerOptions": { "types": ["react"] } }'],
+    ] as const) {
+      expect(list("react", { [file]: text }).files).toEqual(["package.json"]);
+    }
+  });
+
+  test("a configuration that also imports the package still loads it", () => {
+    const { files, gaps } = list("jsdom", {
+      "vitest.config.ts": 'import { JSDOM } from "jsdom"; export default { environment: "jsdom" };',
+    });
+    expect(files).toEqual(["package.json", "vitest.config.ts"]);
+    expect(gaps).toEqual([gap.replace("a-plugin", "jsdom")]);
   });
 
   test("a configuration that is too large is named as not searched", () => {

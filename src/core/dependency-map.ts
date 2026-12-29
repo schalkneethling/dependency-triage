@@ -1563,7 +1563,9 @@ function listFiles(root: string) {
   return {
     files: [...found].sort(),
     skippedFiles: [...missing]
-      .filter((file) => isMarkerFile(file) || basename(file) === "package.json")
+      .filter(
+        (file) => isMarkerFile(file) || isConfigFile(file) || basename(file) === "package.json",
+      )
       .sort()
       .map((file) => ({ file, size: 0, reason: "not checked out" })),
     skippedFolders: [...skippedFolders].sort(),
@@ -1870,6 +1872,13 @@ const isLoadingKey = (key: string) =>
   );
 
 /**
+ * Whether a text is a short name. The plugin "react" of ESLint is eslint-plugin-react, the type
+ * "node" is @types/node, and the parser "typescript" of Prettier is a part of Prettier.
+ */
+const isShortName = (key: string, text: string) =>
+  /^(?:extends|types|(?:js)?plugins?|presets?|parser)$/i.test(key) && /^\w+\/?$/.test(text);
+
+/**
  * Finds the packages that a configuration names as a text. `loaded` are those that the tool itself
  * loads, as in plugins: ["stylelint-order"]. The others can be anything, such as an entry of
  * external, or a value that is only equal to the name of a package.
@@ -1878,53 +1887,120 @@ function findNamedPackages(file: string, text: string) {
   const extension = extname(file);
   const named = new Set<string>();
   const loaded = new Set<string>();
-  const add = (value: string, { isKey, isLoaded }: { isKey: boolean; isLoaded: boolean }) => {
+  const add = (value: string, isKey: boolean, isLoaded: boolean) => {
     const name = toPackageName(value);
     // A key counts only as a whole, because "react/jsx-key" is the name of a rule.
     if (!name || (isKey && name !== value)) return;
     named.add(name);
     if (isLoaded) loaded.add(name);
   };
-  const addAll = (source: string, jsx: boolean) => {
-    const tokens = lexScript(source, jsx);
-    const closing = findClosings(tokens);
-    let loadedEnd = -1;
-    let hasShortNames = false;
-    for (let index = 0; index < tokens.length; index++) {
-      const { kind, value } = tokens[index]!;
-      const isKey = isCode(tokens[index + 1], ":");
-      const end = closing.get(index + 2) ?? index + 2;
-      if (isKey && isIgnoreKey(value)) {
-        index = end; // such as ignoreDependencies: ["a"]
-        continue;
-      }
-      if (isKey && isLoadingKey(value) && index > loadedEnd) {
-        loadedEnd = end;
-        hasShortNames = /^(?:extends|(?:js)?plugins?|presets?)$/i.test(value);
-      }
-      if (kind !== "string") continue;
-      // The plugin "react" of ESLint is eslint-plugin-react, and not react.
-      const isShort = hasShortNames && /^\w+\/?$/.test(value);
-      add(value, { isKey, isLoaded: index <= loadedEnd && !isShort });
-    }
-  };
-  if (CODE_EXTENSIONS.has(extension)) {
+
+  if (/^\.ya?ml$/.test(extension) || (extension === "" && !/^\s*[{[]/.test(text))) {
+    readYamlNames(text, add);
+  } else if (CODE_EXTENSIONS.has(extension)) {
     for (const script of findScripts(text, extension)) {
       const jsx = canHoldJsx(extension, script.attributes);
-      addAll(stripComments(script.text, jsx), jsx);
+      readNames(lexScript(stripComments(script.text, jsx), jsx), ":", add);
     }
-  } else if (/^\.jsonc?$/.test(extension) || (extension !== ".toml" && /^\s*[{[]/.test(text))) {
-    addAll(stripComments(text, false), false);
+  } else if (extension === ".toml") {
+    readNames(lexScript(text.replace(/(^|\s)#.*$/gm, "$1"), false), "=", add);
   } else {
-    const source = stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1"));
-    for (const word of source.split(/[\s"',[\]{}]+/)) {
-      // The key of a value is not known here, so only a name that is no ordinary word is loaded.
-      const isKey = word.endsWith(":");
-      const value = word.replace(/:$/, "");
-      add(value, { isKey, isLoaded: !/^\w+$/.test(value) });
-    }
+    readNames(lexScript(stripComments(text, false), false), ":", add);
   }
   return { named, loaded };
+}
+
+type AddName = (value: string, isKey: boolean, isLoaded: boolean) => void;
+
+/** Reads the names in code, JSON, or TOML. `separator` is what stands after a key. */
+function readNames(tokens: Token[], separator: string, add: AddName) {
+  const closing = findClosings(tokens);
+  const loadedBy = new Map<number, string>(); // the key that loads the text at an index
+  for (let index = 0; index < tokens.length; index++) {
+    const { kind, value } = tokens[index]!;
+    const isKey = isCode(tokens[index + 1], separator);
+    if (isKey && isIgnoreKey(value)) {
+      index = closing.get(index + 2) ?? index + 2; // such as ignoreDependencies: ["a"]
+      continue;
+    }
+    if (isKey && isLoadingKey(value)) {
+      for (const place of findLoadedPlaces(tokens, closing, index + 2)) loadedBy.set(place, value);
+    }
+    const key = loadedBy.get(index);
+    // The key of a map is a whole name, as in plugins: { autoprefixer: {} }.
+    if (isKey && key !== undefined) add(value, true, true);
+    else if (kind === "string" && !(key && isShortName(key, value))) {
+      add(value, isKey, key !== undefined);
+    }
+  }
+}
+
+/**
+ * Finds the places in the value of a loading key that name what the tool loads: "a", ["a"],
+ * [["a", {}]], [{ name: "a" }], [resolve("a")], and { a: {} }. A text that is deeper, as in the
+ * options or the code of a plugin, can be anything.
+ */
+function findLoadedPlaces(
+  tokens: Token[],
+  closing: Map<number, number>,
+  start: number,
+  isNested = false,
+): number[] {
+  const end = closing.get(start);
+  if (end === undefined) return [start];
+  const places: number[] = [];
+  if (isCode(tokens[start], "{")) {
+    for (let index = start + 1; index < end; index = (closing.get(index) ?? index) + 1) {
+      if (!isCode(tokens[index + 1], ":", "=")) continue;
+      const value = tokens[index + 2];
+      // In a configuration of ESLint, the key is only a prefix: { react: reactPlugin }.
+      const hasOptions = isCode(value, "{", "[") || /^(?:true|false)$/.test(value?.value ?? "");
+      if (!isNested && hasOptions) places.push(index);
+      if (isNested && tokens[index]!.value === "name") places.push(index + 2);
+    }
+  } else if (isCode(tokens[start], "[")) {
+    for (let index = start + 1; index < end; index = (closing.get(index) ?? index) + 1) {
+      if (isCode(tokens[index], "[", "{")) {
+        if (!isNested) places.push(...findLoadedPlaces(tokens, closing, index, true));
+      } else if (isCode(tokens[index], "(")) {
+        if (closing.get(index) === index + 2) places.push(index + 1);
+      } else places.push(index);
+    }
+  }
+  return places;
+}
+
+/** Reads the names in YAML line by line, because the indentation says what belongs to a key. */
+function readYamlNames(text: string, add: AddName) {
+  const source = stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1")).replace(
+    /"([^"\n]*)"(?=:\s)|'([^'\n]*)'(?=:\s)/g, // a key means the same without its quotation marks
+    "$1$2",
+  );
+  let loading: { key: string; column: number } | undefined;
+  for (const line of source.split(/\r?\n/)) {
+    // Two steps, because one regular expression for both is slow for many hyphens in a line.
+    const before = /^\s*(?:-\s+)*/.exec(line)![0];
+    const content = line.slice(before.length);
+    const colon = /^["'[{]/.test(content) ? -1 : content.search(/:(?:\s|$)/);
+    const name = colon > 0 ? content.slice(0, colon) : undefined;
+    const column = name === undefined ? line.search(/\S/) : before.length;
+    if (column < 0) continue;
+    const isInside =
+      loading && (column > loading.column || (column === loading.column && line[column] === "-"));
+    if (!isInside) loading = undefined;
+    let key = loading?.key;
+    if (name !== undefined) {
+      add(name, true, false);
+      if (!loading && isLoadingKey(name)) loading = { key: name, column };
+      // Inside, the value of another key is an option.
+      key = loading?.key === name ? name : undefined;
+    }
+    for (const word of content.slice(colon > 0 ? colon + 1 : 0).split(/[\s"',[\]{}]+/)) {
+      const isKey = word.endsWith(":");
+      const value = word.replace(/:$/, "");
+      if (!key || !isShortName(key, value)) add(value, isKey, key !== undefined && !isKey);
+    }
+  }
 }
 
 /** Maps the index of each opening bracket to the index of the one that closes it. */
@@ -2263,7 +2339,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
             // When code imports the package, a name that the tool does not load says nothing new.
             .filter(({ named, loaded }) => (entry ? loaded : named).has(name))
             .map(({ file }) => file)
-            .filter((file) => !configFiles.includes(file) && !entry?.files.has(file))
+            .filter((file) => !configFiles.includes(file))
         : [],
       runFiles: (runNames.length > 0 ? runners : [])
         .filter(({ text }) => runsTool(text, [name, ...runNames]))

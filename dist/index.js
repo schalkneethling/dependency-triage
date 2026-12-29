@@ -3723,7 +3723,7 @@ function listFiles(root) {
 	if (mode !== "git") walk(root, "", found, skippedFolders);
 	return {
 		files: [...found].sort(),
-		skippedFiles: [...missing].filter((file) => isMarkerFile(file) || basename(file) === "package.json").sort().map((file) => ({
+		skippedFiles: [...missing].filter((file) => isMarkerFile(file) || isConfigFile(file) || basename(file) === "package.json").sort().map((file) => ({
 			file,
 			size: 0,
 			reason: "not checked out"
@@ -3998,6 +3998,11 @@ const isConfigFile = (file) => /^(?:\.[\w-]+rc|[\w.-]+\.conf(?:ig)?|[tj]sconfig(
 /** A key whose value a tool loads, such as plugins, testRunner, or jsxImportSource. */
 const isLoadingKey = (key) => /^(?:extends|types|jsxImportSource)$|(?:plugin|preset|addon|environment|reporter|runner|parser|changelog)s?$/i.test(key);
 /**
+* Whether a text is a short name. The plugin "react" of ESLint is eslint-plugin-react, the type
+* "node" is @types/node, and the parser "typescript" of Prettier is a part of Prettier.
+*/
+const isShortName = (key, text) => /^(?:extends|types|(?:js)?plugins?|presets?|parser)$/i.test(key) && /^\w+\/?$/.test(text);
+/**
 * Finds the packages that a configuration names as a text. `loaded` are those that the tool itself
 * loads, as in plugins: ["stylelint-order"]. The others can be anything, such as an entry of
 * external, or a value that is only equal to the name of a package.
@@ -4006,57 +4011,91 @@ function findNamedPackages(file, text) {
 	const extension = extname(file);
 	const named = /* @__PURE__ */ new Set();
 	const loaded = /* @__PURE__ */ new Set();
-	const add = (value, { isKey, isLoaded }) => {
+	const add = (value, isKey, isLoaded) => {
 		const name = toPackageName(value);
 		if (!name || isKey && name !== value) return;
 		named.add(name);
 		if (isLoaded) loaded.add(name);
 	};
-	const addAll = (source, jsx) => {
-		const tokens = lexScript(source, jsx);
-		const closing = findClosings(tokens);
-		let loadedEnd = -1;
-		let hasShortNames = false;
-		for (let index = 0; index < tokens.length; index++) {
-			const { kind, value } = tokens[index];
-			const isKey = isCode(tokens[index + 1], ":");
-			const end = closing.get(index + 2) ?? index + 2;
-			if (isKey && isIgnoreKey(value)) {
-				index = end;
-				continue;
-			}
-			if (isKey && isLoadingKey(value) && index > loadedEnd) {
-				loadedEnd = end;
-				hasShortNames = /^(?:extends|(?:js)?plugins?|presets?)$/i.test(value);
-			}
-			if (kind !== "string") continue;
-			const isShort = hasShortNames && /^\w+\/?$/.test(value);
-			add(value, {
-				isKey,
-				isLoaded: index <= loadedEnd && !isShort
-			});
-		}
-	};
-	if (CODE_EXTENSIONS.has(extension)) for (const script of findScripts(text, extension)) {
+	if (/^\.ya?ml$/.test(extension) || extension === "" && !/^\s*[{[]/.test(text)) readYamlNames(text, add);
+	else if (CODE_EXTENSIONS.has(extension)) for (const script of findScripts(text, extension)) {
 		const jsx = canHoldJsx(extension, script.attributes);
-		addAll(stripComments(script.text, jsx), jsx);
+		readNames(lexScript(stripComments(script.text, jsx), jsx), ":", add);
 	}
-	else if (/^\.jsonc?$/.test(extension) || extension !== ".toml" && /^\s*[{[]/.test(text)) addAll(stripComments(text, false), false);
-	else {
-		const source = stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1"));
-		for (const word of source.split(/[\s"',[\]{}]+/)) {
-			const isKey = word.endsWith(":");
-			const value = word.replace(/:$/, "");
-			add(value, {
-				isKey,
-				isLoaded: !/^\w+$/.test(value)
-			});
-		}
-	}
+	else if (extension === ".toml") readNames(lexScript(text.replace(/(^|\s)#.*$/gm, "$1"), false), "=", add);
+	else readNames(lexScript(stripComments(text, false), false), ":", add);
 	return {
 		named,
 		loaded
 	};
+}
+/** Reads the names in code, JSON, or TOML. `separator` is what stands after a key. */
+function readNames(tokens, separator, add) {
+	const closing = findClosings(tokens);
+	const loadedBy = /* @__PURE__ */ new Map();
+	for (let index = 0; index < tokens.length; index++) {
+		const { kind, value } = tokens[index];
+		const isKey = isCode(tokens[index + 1], separator);
+		if (isKey && isIgnoreKey(value)) {
+			index = closing.get(index + 2) ?? index + 2;
+			continue;
+		}
+		if (isKey && isLoadingKey(value)) for (const place of findLoadedPlaces(tokens, closing, index + 2)) loadedBy.set(place, value);
+		const key = loadedBy.get(index);
+		if (isKey && key !== void 0) add(value, true, true);
+		else if (kind === "string" && !(key && isShortName(key, value))) add(value, isKey, key !== void 0);
+	}
+}
+/**
+* Finds the places in the value of a loading key that name what the tool loads: "a", ["a"],
+* [["a", {}]], [{ name: "a" }], [resolve("a")], and { a: {} }. A text that is deeper, as in the
+* options or the code of a plugin, can be anything.
+*/
+function findLoadedPlaces(tokens, closing, start, isNested = false) {
+	const end = closing.get(start);
+	if (end === void 0) return [start];
+	const places = [];
+	if (isCode(tokens[start], "{")) for (let index = start + 1; index < end; index = (closing.get(index) ?? index) + 1) {
+		if (!isCode(tokens[index + 1], ":", "=")) continue;
+		const value = tokens[index + 2];
+		const hasOptions = isCode(value, "{", "[") || /^(?:true|false)$/.test(value?.value ?? "");
+		if (!isNested && hasOptions) places.push(index);
+		if (isNested && tokens[index].value === "name") places.push(index + 2);
+	}
+	else if (isCode(tokens[start], "[")) for (let index = start + 1; index < end; index = (closing.get(index) ?? index) + 1) if (isCode(tokens[index], "[", "{")) {
+		if (!isNested) places.push(...findLoadedPlaces(tokens, closing, index, true));
+	} else if (isCode(tokens[index], "(")) {
+		if (closing.get(index) === index + 2) places.push(index + 1);
+	} else places.push(index);
+	return places;
+}
+/** Reads the names in YAML line by line, because the indentation says what belongs to a key. */
+function readYamlNames(text, add) {
+	const source = stripIgnoredYaml(text.replace(/(^|\s)#.*$/gm, "$1")).replace(/"([^"\n]*)"(?=:\s)|'([^'\n]*)'(?=:\s)/g, "$1$2");
+	let loading;
+	for (const line of source.split(/\r?\n/)) {
+		const before = /^\s*(?:-\s+)*/.exec(line)[0];
+		const content = line.slice(before.length);
+		const colon = /^["'[{]/.test(content) ? -1 : content.search(/:(?:\s|$)/);
+		const name = colon > 0 ? content.slice(0, colon) : void 0;
+		const column = name === void 0 ? line.search(/\S/) : before.length;
+		if (column < 0) continue;
+		if (!(loading && (column > loading.column || column === loading.column && line[column] === "-"))) loading = void 0;
+		let key = loading?.key;
+		if (name !== void 0) {
+			add(name, true, false);
+			if (!loading && isLoadingKey(name)) loading = {
+				key: name,
+				column
+			};
+			key = loading?.key === name ? name : void 0;
+		}
+		for (const word of content.slice(colon > 0 ? colon + 1 : 0).split(/[\s"',[\]{}]+/)) {
+			const isKey = word.endsWith(":");
+			const value = word.replace(/:$/, "");
+			if (!key || !isShortName(key, value)) add(value, isKey, key !== void 0 && !isKey);
+		}
+	}
 }
 /** Maps the index of each opening bracket to the index of the one that closes it. */
 function findClosings(tokens) {
@@ -4292,7 +4331,7 @@ function buildMap({ root, packages } = {}) {
 			subpaths: entry ? [...entry.subpaths].sort() : [],
 			configFiles,
 			...followed,
-			namedFiles: isRun ? configurations.filter(({ named, loaded }) => (entry ? loaded : named).has(name)).map(({ file }) => file).filter((file) => !configFiles.includes(file) && !entry?.files.has(file)) : [],
+			namedFiles: isRun ? configurations.filter(({ named, loaded }) => (entry ? loaded : named).has(name)).map(({ file }) => file).filter((file) => !configFiles.includes(file)) : [],
 			runFiles: (runNames.length > 0 ? runners : []).filter(({ text }) => runsTool(text, [name, ...runNames])).map(({ file }) => file).sort(),
 			scripts,
 			bins,

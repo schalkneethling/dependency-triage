@@ -1383,13 +1383,17 @@ describe("git mode and walk mode", () => {
   });
 
   it("report files that Git tracks but the checkout does not have", () => {
-    withProject({ "a.js": "", "b.js": "", "c.txt": "" }, (root) => {
+    withProject({ "a.js": "", "b.js": "", "c.txt": "", "d.config.json": "" }, (root) => {
       execFileSync("git", ["init", "--quiet"], { cwd: root });
       execFileSync("git", ["add", "."], { cwd: root });
-      for (const file of ["b.js", "c.txt"]) rmSync(join(root, file));
+      for (const file of ["b.js", "c.txt", "d.config.json"]) rmSync(join(root, file));
       const map = buildMap({ root });
       assert.equal(map.filesScanned, 1);
-      assert.deepEqual(map.skippedFiles, [{ file: "b.js", size: 0, reason: "not checked out" }]);
+      const reason = "not checked out";
+      assert.deepEqual(map.skippedFiles, [
+        { file: "b.js", size: 0, reason },
+        { file: "d.config.json", size: 0, reason },
+      ]);
     });
   });
 
