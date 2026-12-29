@@ -1867,16 +1867,23 @@ const isConfigFile = (file: string) =>
 
 /** A key whose value a tool loads, such as plugins, testRunner, or jsxImportSource. */
 const isLoadingKey = (key: string) =>
-  /^(?:extends|types|jsxImportSource)$|(?:plugin|preset|addon|environment|reporter|runner|parser|changelog)s?$/i.test(
+  /^(?:extends|types|framework|importSource|jsxImportSource)$|(?:plugin|preset|addon|environment|reporter|runner|parser|changelog)s?$/i.test(
     key,
   );
 
 /**
- * Whether a text is a short name. The plugin "react" of ESLint is eslint-plugin-react, the type
- * "node" is @types/node, and the parser "typescript" of Prettier is a part of Prettier.
+ * Whether a text is a short name in this file. The plugin "react" of ESLint is eslint-plugin-react,
+ * the type "node" is @types/node, and the parser "typescript" of Prettier is a part of Prettier.
+ * PostCSS has no short names, so there "autoprefixer" is the package.
  */
-const isShortName = (key: string, text: string) =>
-  /^(?:extends|types|(?:js)?plugins?|presets?|parser)$/i.test(key) && /^\w+\/?$/.test(text);
+function isShortName(file: string, key: string, text: string) {
+  const keys = /eslint|oxlint|babel/.test(basename(file))
+    ? /^(?:extends|(?:js)?plugins|presets)$/i
+    : /prettier/.test(basename(file))
+      ? /^parser$/
+      : /^types$/;
+  return keys.test(key) && /^\w+\/?$/.test(text);
+}
 
 /**
  * Finds the packages that a configuration names as a text. `loaded` are those that the tool itself
@@ -1887,15 +1894,16 @@ function findNamedPackages(file: string, text: string) {
   const extension = extname(file);
   const named = new Set<string>();
   const loaded = new Set<string>();
-  const add = (value: string, isKey: boolean, isLoaded: boolean) => {
+  const add = (value: string, isKey: boolean, loadingKey?: string) => {
+    if (loadingKey !== undefined && !isKey && isShortName(file, loadingKey, value)) return;
     const name = toPackageName(value);
     // A key counts only as a whole, because "react/jsx-key" is the name of a rule.
     if (!name || (isKey && name !== value)) return;
     named.add(name);
-    if (isLoaded) loaded.add(name);
+    if (loadingKey !== undefined) loaded.add(name);
   };
 
-  if (/^\.ya?ml$/.test(extension) || (extension === "" && !/^\s*[{[]/.test(text))) {
+  if (/^(?:\.ya?ml)?$/.test(extension) && !/^\s*[{[]/.test(text)) {
     readYamlNames(text, add);
   } else if (CODE_EXTENSIONS.has(extension)) {
     for (const script of findScripts(text, extension)) {
@@ -1910,7 +1918,7 @@ function findNamedPackages(file: string, text: string) {
   return { named, loaded };
 }
 
-type AddName = (value: string, isKey: boolean, isLoaded: boolean) => void;
+type AddName = (value: string, isKey: boolean, loadingKey?: string) => void;
 
 /** Reads the names in code, JSON, or TOML. `separator` is what stands after a key. */
 function readNames(tokens: Token[], separator: string, add: AddName) {
@@ -1927,17 +1935,14 @@ function readNames(tokens: Token[], separator: string, add: AddName) {
       for (const place of findLoadedPlaces(tokens, closing, index + 2)) loadedBy.set(place, value);
     }
     const key = loadedBy.get(index);
-    // The key of a map is a whole name, as in plugins: { autoprefixer: {} }.
-    if (isKey && key !== undefined) add(value, true, true);
-    else if (kind === "string" && !(key && isShortName(key, value))) {
-      add(value, isKey, key !== undefined);
-    }
+    // The key of a map can stand without quotation marks, as in plugins: { autoprefixer: {} }.
+    if (kind === "string" || (isKey && key !== undefined)) add(value, isKey, key);
   }
 }
 
 /**
  * Finds the places in the value of a loading key that name what the tool loads: "a", ["a"],
- * [["a", {}]], [{ name: "a" }], [resolve("a")], and { a: {} }. A text that is deeper, as in the
+ * [["a", {}]], { name: "a" }, [resolve("a")], and { a: {} }. A text that is deeper, as in the
  * options or the code of a plugin, can be anything.
  */
 function findLoadedPlaces(
@@ -1955,8 +1960,8 @@ function findLoadedPlaces(
       const value = tokens[index + 2];
       // In a configuration of ESLint, the key is only a prefix: { react: reactPlugin }.
       const hasOptions = isCode(value, "{", "[") || /^(?:true|false)$/.test(value?.value ?? "");
-      if (!isNested && hasOptions) places.push(index);
-      if (isNested && tokens[index]!.value === "name") places.push(index + 2);
+      if (tokens[index]!.value === "name") places.push(index + 2);
+      else if (!isNested && hasOptions) places.push(index);
     }
   } else if (isCode(tokens[start], "[")) {
     for (let index = start + 1; index < end; index = (closing.get(index) ?? index) + 1) {
@@ -1976,29 +1981,39 @@ function readYamlNames(text: string, add: AddName) {
     /"([^"\n]*)"(?=:\s)|'([^'\n]*)'(?=:\s)/g, // a key means the same without its quotation marks
     "$1$2",
   );
-  let loading: { key: string; column: number } | undefined;
+  // `map` is the column of the keys in plugins: { a: {} }, and null when the value is no such map.
+  let loading: { key: string; column: number; map?: number | null } | undefined;
+  let option: number | undefined; // the column of a key whose lines are options of a plugin
+  const isInside = (line: string, column: number, parent: number) =>
+    column > parent || (column === parent && line[line.search(/\S/)] === "-");
   for (const line of source.split(/\r?\n/)) {
     // Two steps, because one regular expression for both is slow for many hyphens in a line.
     const before = /^\s*(?:-\s+)*/.exec(line)![0];
     const content = line.slice(before.length);
     const colon = /^["'[{]/.test(content) ? -1 : content.search(/:(?:\s|$)/);
     const name = colon > 0 ? content.slice(0, colon) : undefined;
-    const column = name === undefined ? line.search(/\S/) : before.length;
-    if (column < 0) continue;
-    const isInside =
-      loading && (column > loading.column || (column === loading.column && line[column] === "-"));
-    if (!isInside) loading = undefined;
-    let key = loading?.key;
+    const start = line.search(/\S/);
+    if (start < 0) continue;
+    if (option !== undefined && !isInside(line, start, option)) option = undefined;
+    if (loading && !isInside(line, start, loading.column)) loading = undefined;
+
+    let key = option === undefined ? loading?.key : undefined;
     if (name !== undefined) {
-      add(name, true, false);
-      if (!loading && isLoadingKey(name)) loading = { key: name, column };
-      // Inside, the value of another key is an option.
-      key = loading?.key === name ? name : undefined;
-    }
+      if (loading?.map === undefined && loading)
+        loading.map = start === before.length ? start : null;
+      add(name, true, loading?.map === start ? key : undefined);
+      if (!loading && isLoadingKey(name)) {
+        loading = { key: name, column: before.length };
+        key = name;
+      } else {
+        // The value of another key is an option, also on the lines below.
+        if (loading) option ??= before.length;
+        key = undefined;
+      }
+    } else if (loading) loading.map ??= null;
     for (const word of content.slice(colon > 0 ? colon + 1 : 0).split(/[\s"',[\]{}]+/)) {
       const isKey = word.endsWith(":");
-      const value = word.replace(/:$/, "");
-      if (!key || !isShortName(key, value)) add(value, isKey, key !== undefined && !isKey);
+      add(word.replace(/:$/, ""), isKey, isKey ? undefined : key);
     }
   }
 }

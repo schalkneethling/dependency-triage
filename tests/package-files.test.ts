@@ -975,6 +975,9 @@ describe("a package that the configuration of another tool names", () => {
     ["a-b", ".babelrc.json", '{ "plugins": [["x-y", { "from": "a-b" }]] }'],
     ["a-b", "x.config.yml", 'external: ["a-b"]\nplugins:\n  - x-y'],
     ["a-b", "x.config.yml", "plugins:\n  - x-y:\n      from: a-b\nother:\n  - a-b"],
+    ["a-b", ".releaserc.yml", "plugins:\n  - - x-y\n    - things:\n        - a-b"],
+    ["a-b", ".releaserc.yml", "plugins:\n- - x-y\n  - things:\n    - a-b\n    more: a-b"],
+    ["a-b", ".postcssrc.yml", "plugins:\n  x-y:\n    a-b: c\n    d: a-b"],
     ["react", "eslint.config.js", "export default [{ plugins: { react: other } }];"],
     ["debug", "postcss.config.js", "export default { plugins: { 'x-y': { debug: {} } } };"],
     [
@@ -993,6 +996,12 @@ describe("a package that the configuration of another tool names", () => {
   test.each([
     ["@x/a-plugin", ".stylelintrc.json", '{ "rules": {}, "plugins": [["@x/a-plugin", {}]] }'],
     ["stylelint-order", ".stylelintrc.yml", "plugins:\n  - stylelint-order"],
+    ["autoprefixer", "postcss.config.mjs", 'export default { plugins: ["autoprefixer"] };'],
+    ["autoprefixer", ".postcssrc.yml", "plugins:\n  x-y:\n    a: b\n  autoprefixer: {}"],
+    ["a-b", ".stylelintrc.yml", '{ "plugins": ["a-b"] }'],
+    ["a-b", ".releaserc.yml", 'plugins:\n- - x-y\n  - things:\n    - z\n- - "a-b"\n  - c: d'],
+    ["@x/y", ".babelrc.json", '{ "presets": [["x-y", { "importSource": "@x/y" }]] }'],
+    ["@x/y", ".storybook/main.ts", 'export default { framework: { name: "@x/y", options: {} } };'],
     ["autoprefixer", "postcss.config.js", "export default { plugins: { autoprefixer: {} } };"],
     ["@x/addon", ".storybook/main.ts", 'export default { addons: [getAbsolutePath("@x/addon")] };'],
     ["prettier-plugin-x", ".prettierrc.toml", 'plugins = ["prettier-plugin-x"]'],
