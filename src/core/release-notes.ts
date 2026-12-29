@@ -13,6 +13,8 @@ export interface Release {
   package: string;
   version: string;
   items: { id: string; heading: string; text: string }[];
+  /** The notes, or a part of them, are on another page. The release only leads there. */
+  isElsewhere: boolean;
 }
 
 /** `titles` are the tag and the name of a release, or the heading that Dependabot made of them. */
@@ -157,6 +159,7 @@ export function toRelease(
   { version, body }: { version: string; body: string },
 ): Release {
   const items: Release["items"] = [];
+  const pointers: { words: string; isAddress: boolean }[] = [];
   const counts = new Map<string, number>();
   const seen = new Set<string>();
   for (const { heading, text } of splitNotes(body)) {
@@ -168,16 +171,69 @@ export function toRelease(
       continue;
     }
     seen.add(key);
-    const words = withoutTargets(text)
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, " ");
-    const hash = createHash("sha256").update(words.trim()).digest("hex").slice(0, 8);
+    if (isPointer(text) && !namesChange(heading, name)) {
+      const words = wordsOf(withoutAddresses(text));
+      pointers.push({ words, isAddress: words === "" && ADDRESS.test(withoutTargets(text)) });
+      continue;
+    }
+    const hash = createHash("sha256")
+      .update(wordsOf(withoutTargets(text)))
+      .digest("hex")
+      .slice(0, 8);
     const count = (counts.get(hash) ?? 0) + 1;
     counts.set(hash, count);
     const id = `${name}@${version}#${hash}${count > 1 ? `-${count}` : ""}`;
     items.push({ id, heading, text });
   }
-  return { package: name, version, items };
+  const isElsewhere = pointers.some(
+    ({ words, isAddress }) =>
+      isAddress ||
+      /\b(?:release notes|announcement)\b/.test(words) ||
+      // Next to real notes, a link to the changelog only repeats them.
+      (items.length === 0 && /\b(?:changelog|details|information|more|releases)\b/.test(words)),
+  );
+  return { package: name, version, items, isElsewhere };
+}
+
+const wordsOf = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+const ADDRESS = /https?:\/\/[^\s<>]+/;
+/** Leaves out the addresses of links, and those that stand in the text. */
+const withoutAddresses = (text: string) =>
+  betweenTags(withoutTargets(text)).replace(new RegExp(ADDRESS, "g"), "");
+
+const LEADING_WORDS = new Set(
+  "a about all an announcement are at available be blog can changelog changed changes check complete detailed details diff downloads find for found full github here in information is more notes npm of on or our out page please post read refer release releases s see the these this to version view visit what you".split(
+    " ",
+  ),
+);
+
+/** Whether a text has only words that a sentence such as "See the changelog for details" needs. */
+const namesNoChange = (text: string) =>
+  wordsOf(withoutAddresses(text).replace(/\bCHANGELOG\.md\b/gi, "changelog"))
+    .split(" ")
+    .every((word) => word === "" || LEADING_WORDS.has(word));
+
+/**
+ * Whether a text only leads to another page. One word that names a change is enough for a no.
+ */
+const isPointer = (text: string) =>
+  (/https?:\/\//.test(text) ||
+    /\b(?:changelog|details|diff|downloads|information|notes|releases)\b/i.test(text)) &&
+  namesNoChange(text);
+
+/**
+ * Whether a heading can name a change, as "Node 18 is no longer supported" does. The title of a
+ * release does not: it has only the name of the package and a version, as in "TypeScript 7.1 Beta".
+ */
+function namesChange(heading: string, name: string): boolean {
+  const title = new Set([...wordsOf(name).split(" "), "alpha", "beta", "rc", "v"]);
+  const words = wordsOf(heading.replace(/\d+/g, " ")).split(" ");
+  return !namesNoChange(words.filter((word) => !title.has(word)).join(" "));
 }
 
 // With `s`, `.*` always reaches the end, so a long run of spaces is read only once.

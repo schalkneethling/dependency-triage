@@ -41,6 +41,7 @@ describe("the recorded releases of devalue", () => {
           text: "8b2a456: fix: reject out-of-bounds indices",
         },
       ],
+      isElsewhere: false,
     });
     const ids = fromApi.flatMap(({ items }) => items.map(({ id }) => id));
     expect(new Set(ids).size).toBe(11);
@@ -194,6 +195,64 @@ describe("splitting notes into items", () => {
     expect(texts("See the **Full Changelog**: it has more")).toHaveLength(1);
     expect(texts("**Full Changelog**: x\nand more")).toHaveLength(1);
     expect(texts("- 42\n- ...")).toEqual(["42"]);
+  });
+
+  test.each([
+    ["Please refer to [CHANGELOG.md](https://a.b/CHANGELOG.md) for details.", true],
+    ["See GitHub Releases for more information.", true],
+    ["For release notes, check out the [release announcement](https://a.b/c).", true],
+    ["Release notes: https://a.b/c/\n\nDownloads are available on [npm](https://a.b).", true],
+    ["https://a.b/c/\n\nDownloads are available on npm.", true],
+    ["\u{1F517} [Changelog](https://a.b/CHANGELOG.md#395)", true],
+    // These name no other page with notes.
+    ["Downloads are available on [npm](https://a.b).", false],
+    ["![Release notes chart](https://a.b/chart.png)", false],
+    ["", false],
+  ])("a release that says nothing itself: %j", (body, isElsewhere) => {
+    expect(toRelease("a", { version: "1.0.0", body })).toMatchObject({ items: [], isElsewhere });
+  });
+
+  test("the notes of TypeScript 7.1.2, as Dependabot quotes them", () => {
+    const page = "https://devblogs.microsoft.com/typescript/announcing-typescript-7-1";
+    const downloads = "Downloads are available on npm.";
+    const body = `${downloads}\n\n## TypeScript 7.1.1 RC\n\nRelease notes: ${page}-rc/\n\n${downloads}\n\n## TypeScript 7.1 Beta\n\n${page}-beta/\n\n${downloads}`;
+    expect(toRelease("typescript", { version: "7.1.2", body })).toMatchObject({
+      items: [],
+      isElsewhere: true,
+    });
+  });
+
+  test("a link next to notes hides none of them", () => {
+    const read = (body: string) => {
+      const { items, isElsewhere } = toRelease("a", { version: "1.0.0", body });
+      return { texts: items.map(({ text }) => text), isElsewhere };
+    };
+    const link = "[Changelog](https://a.b/CHANGELOG.md)";
+    expect(read(`- Fix x\n\n${link}`)).toEqual({ texts: ["Fix x"], isElsewhere: false });
+    // Here, the release says itself that its notes are on another page.
+    const announced = "For release notes, check out the [announcement](https://a.b/c).";
+    expect(read(`${announced}\n\n- Fix x`)).toEqual({ texts: ["Fix x"], isElsewhere: true });
+    expect(read("https://a.b/c\n\n- Fix x")).toEqual({ texts: ["Fix x"], isElsewhere: true });
+    // A heading can hold the change.
+    expect(read("## Node 18 is no longer supported\n\nSee the changelog")).toEqual({
+      texts: ["See the changelog"],
+      isElsewhere: false,
+    });
+    expect(read("## What's changed in 2.0.1 (2026-12-01)\n\nSee the changelog")).toEqual({
+      texts: [],
+      isElsewhere: true,
+    });
+    // One word that such a sentence does not need is enough to keep the text.
+    for (const text of [
+      "See the release notes for the removed options.",
+      "Read the changelog: Node 20 is required.",
+      "Fix for https://a.b/advisories/GHSA-1",
+      "[Remove `x`](https://a.b/pull/1)",
+      "Downloads are no longer available on npm",
+      "42",
+    ]) {
+      expect(read(text)).toEqual({ texts: [text], isElsewhere: false });
+    }
   });
 
   test("the same text twice is one item", () => {

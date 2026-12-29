@@ -319,6 +319,7 @@ async function run({
         package: name,
         version: "1.0.1",
         items: [{ id: "x", heading: "", text: `Notes of ${name}` }],
+        isElsewhere: false,
       })),
       sources: new Map(),
       use,

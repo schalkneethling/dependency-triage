@@ -658,6 +658,7 @@ describe("release notes and use", () => {
       heading: "",
       text: "@octocat #1",
     })),
+    isElsewhere: false,
   });
   const lines = (facts: Partial<Facts>) =>
     section(render({ checks: null, facts }), "Updates")
@@ -779,6 +780,33 @@ describe("the triage of the release notes", () => {
     ],
   ])("%s", (_case, triage, sentence) => {
     const [first] = render({ triage }).split("\n");
+    expect(first).toBe(`**Every check passed or was skipped.** ${sentence}`);
+  });
+
+  test.each<[number, Partial<Triage>, string]>([
+    [
+      2,
+      {},
+      "The release notes are on another page, which was not read, so read them before you merge.",
+    ],
+    [
+      1,
+      { items: [item("x")] },
+      "SubQ found only routine changes in the 1 release note that it read. 1 release links to notes on another page, which was not read, so read those before you merge.",
+    ],
+    [
+      2,
+      { items: [item("x")], total: 2 },
+      "SubQ found only routine changes in the 1 release note that it read. Read the other one before you merge. 2 releases link to notes on another page, which was not read, so read those before you merge.",
+    ],
+  ])("%i releases only link to their notes", (count, triage, sentence) => {
+    const releases = Array.from({ length: count }, (_, index) => ({
+      package: "a",
+      version: `1.0.${index}`,
+      items: [],
+      isElsewhere: true,
+    }));
+    const [first] = render({ facts: { releases }, triage }).split("\n");
     expect(first).toBe(`**Every check passed or was skipped.** ${sentence}`);
   });
 

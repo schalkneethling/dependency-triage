@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write # start the workflow
-      issues: write # react to the comment
+      pull-requests: write # react to the comment
     steps:
       - name: Start the review if the author can write to this repository
         env:

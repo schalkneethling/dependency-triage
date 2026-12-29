@@ -116,7 +116,7 @@ describe("the example workflow for reviews on request", () => {
   });
 
   test("the request holds no key, and cannot get a token for Anthropic", () => {
-    expect(request.permissions).toEqual({ actions: "write", issues: "write" });
+    expect(request.permissions).toEqual({ actions: "write", "pull-requests": "write" });
     expect(JSON.stringify(request)).not.toMatch(/secrets\.|vars\.|uses/);
     // The text of a comment or a name in the script itself could add commands to it.
     expect(request.steps).toHaveLength(1);

@@ -4468,14 +4468,22 @@ const withoutTargets = (text) => text.replace(new RegExp(`!${LINK.source}`, "g")
 */
 function toRelease(name, { version, body }) {
 	const items = [];
+	const pointers = [];
 	const counts = /* @__PURE__ */ new Map();
 	const seen = /* @__PURE__ */ new Set();
 	for (const { heading, text } of splitNotes(body)) {
 		const key = `${heading}\n${text}`.toLowerCase().replace(/[\s`*_]+/g, " ").trim();
 		if (seen.has(key)) continue;
 		seen.add(key);
-		const words = withoutTargets(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
-		const hash = createHash("sha256").update(words.trim()).digest("hex").slice(0, 8);
+		if (isPointer(text) && !namesChange(heading, name)) {
+			const words = wordsOf(withoutAddresses(text));
+			pointers.push({
+				words,
+				isAddress: words === "" && ADDRESS.test(withoutTargets(text))
+			});
+			continue;
+		}
+		const hash = createHash("sha256").update(wordsOf(withoutTargets(text))).digest("hex").slice(0, 8);
 		const count = (counts.get(hash) ?? 0) + 1;
 		counts.set(hash, count);
 		const id = `${name}@${version}#${hash}${count > 1 ? `-${count}` : ""}`;
@@ -4488,8 +4496,35 @@ function toRelease(name, { version, body }) {
 	return {
 		package: name,
 		version,
-		items
+		items,
+		isElsewhere: pointers.some(({ words, isAddress }) => isAddress || /\b(?:release notes|announcement)\b/.test(words) || items.length === 0 && /\b(?:changelog|details|information|more|releases)\b/.test(words))
 	};
+}
+const wordsOf = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const ADDRESS = /https?:\/\/[^\s<>]+/;
+/** Leaves out the addresses of links, and those that stand in the text. */
+const withoutAddresses = (text) => betweenTags(withoutTargets(text)).replace(new RegExp(ADDRESS, "g"), "");
+const LEADING_WORDS = new Set("a about all an announcement are at available be blog can changelog changed changes check complete detailed details diff downloads find for found full github here in information is more notes npm of on or our out page please post read refer release releases s see the these this to version view visit what you".split(" "));
+/** Whether a text has only words that a sentence such as "See the changelog for details" needs. */
+const namesNoChange = (text) => wordsOf(withoutAddresses(text).replace(/\bCHANGELOG\.md\b/gi, "changelog")).split(" ").every((word) => word === "" || LEADING_WORDS.has(word));
+/**
+* Whether a text only leads to another page. One word that names a change is enough for a no.
+*/
+const isPointer = (text) => (/https?:\/\//.test(text) || /\b(?:changelog|details|diff|downloads|information|notes|releases)\b/i.test(text)) && namesNoChange(text);
+/**
+* Whether a heading can name a change, as "Node 18 is no longer supported" does. The title of a
+* release does not: it has only the name of the package and a version, as in "TypeScript 7.1 Beta".
+*/
+function namesChange(heading, name) {
+	const title = /* @__PURE__ */ new Set([
+		...wordsOf(name).split(" "),
+		"alpha",
+		"beta",
+		"rc",
+		"v"
+	]);
+	const words = wordsOf(heading.replace(/\d+/g, " ")).split(" ");
+	return !namesNoChange(words.filter((word) => !title.has(word)).join(" "));
 }
 const HEADING = /^ {0,3}(#{1,6})[ \t](.*)$/s;
 const FENCE = /^\s*(`{3,}|~{3,})/;
@@ -4988,7 +5023,12 @@ async function gatherReleaseNotes({ github, root, ecosystem, updates, message, b
 	const add = (name, selected) => {
 		const releases = selected.map((release) => toRelease(name, release));
 		for (const release of releases) found.set(`${name}@${release.version}`, release);
-		const empty = releases.filter(({ items }) => items.length === 0);
+		const elsewhere = releases.filter(({ isElsewhere }) => isElsewhere);
+		if (elsewhere.length > 0) {
+			const versions = elsewhere.map(({ version }) => codeSpan(version)).join(", ");
+			notes.add(`These releases of ${codeSpan(name)} link to notes on another page, which was not read: ${versions}.`);
+		}
+		const empty = releases.filter(({ items, isElsewhere }) => items.length === 0 && !isElsewhere);
 		if (empty.length > 0) {
 			const versions = empty.map(({ version }) => codeSpan(version)).join(", ");
 			notes.add(`These releases of ${codeSpan(name)} have no notes: ${versions}.`);
@@ -5363,7 +5403,7 @@ function renderComment({ checks, readiness, facts, logs, triage, investigation }
 		...investigation.notes
 	];
 	if (readiness.value === "ready" && !needsACloserLook(facts, triage)) return renderReport({
-		verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${triageResult(triage)}`,
+		verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${triageResult(triage, facts)}`,
 		sections: { brief: briefBlocks({
 			...facts,
 			limits
@@ -5379,7 +5419,7 @@ function renderComment({ checks, readiness, facts, logs, triage, investigation }
 	return renderReport({
 		verdict: [
 			verdictOf(readiness),
-			triageResult(triage),
+			triageResult(triage, facts),
 			investigationResult(investigation)
 		].filter(Boolean).join(" "),
 		sections: {
@@ -5404,13 +5444,15 @@ function verdictOf({ value, reason }) {
 	}
 }
 /** Says how much of the release notes was triaged, and what that found. */
-function triageResult({ provider, total, items }) {
-	if (total === 0) return "No release notes were found.";
+function triageResult({ provider, total, items }, { releases }) {
+	const elsewhere = releases.filter(({ isElsewhere }) => isElsewhere).length;
+	if (total === 0) return elsewhere === 0 ? "No release notes were found." : "The release notes are on another page, which was not read, so read them before you merge.";
 	if (items.length === 0) return "What the release notes say was not analyzed, so read them before you merge.";
+	const linked = elsewhere === 0 ? "" : ` ${counted(elsewhere, "release")} ${elsewhere === 1 ? "links" : "link"} to notes on another page, which was not read, so read those before you merge.`;
 	const open = items.filter(({ result }) => result !== "routine").length;
 	const found = open === 0 ? `${provider} found only routine changes in the ${counted(items.length, "release note")} that it read.` : `Of the ${counted(items.length, "release note")} that ${provider} read, ${open} ${open === 1 ? "needs" : "need"} a closer look.`;
 	const rest = total - items.length;
-	return rest === 0 ? found : `${found} Read the other ${rest === 1 ? "one" : rest} before you merge.`;
+	return `${found}${rest === 0 ? "" : ` Read the other ${rest === 1 ? "one" : rest} before you merge.`}${linked}`;
 }
 /** Says how much of that was compared with the code. */
 function investigationResult({ provider, findings }) {

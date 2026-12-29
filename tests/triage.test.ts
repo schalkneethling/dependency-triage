@@ -53,6 +53,7 @@ const release = (name: string, texts: string[], version = "1.0.1", heading = "")
   package: name,
   version,
   items: texts.map((text) => ({ id: text, heading, text })),
+  isElsewhere: false,
 });
 const factsOf = (more: Partial<Facts>): Facts => ({
   ecosystem: "npm",
