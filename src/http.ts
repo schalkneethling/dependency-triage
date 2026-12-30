@@ -172,7 +172,7 @@ export function createHttpClient({
       question: unknown,
       readType: (body: string) => string,
       signal: AbortSignal,
-      onRetry?: () => boolean,
+      onRetry?: () => boolean | Promise<boolean>,
     ): Promise<string> {
       const url = check(address);
       const body = JSON.stringify(question);
@@ -242,7 +242,10 @@ export function markFinal(error: unknown) {
 export async function withRetries<T>(
   attempt: () => Promise<T>,
   signal?: AbortSignal,
-  { maxRetries = MAX_RETRIES, onRetry }: { maxRetries?: number; onRetry?: () => boolean } = {},
+  {
+    maxRetries = MAX_RETRIES,
+    onRetry,
+  }: { maxRetries?: number; onRetry?: () => boolean | Promise<boolean> } = {},
 ): Promise<T> {
   if (maxRetries === 0) {
     return attempt(); // The error is not final, because the caller decides about it.
@@ -252,7 +255,7 @@ export async function withRetries<T>(
       return await attempt();
     } catch (error) {
       const wait = retries < maxRetries ? retryDelay(error, retries) : null;
-      if (wait === null || !(await sleep(wait, signal)) || onRetry?.() === false) {
+      if (wait === null || !(await sleep(wait, signal)) || (await onRetry?.()) === false) {
         throw markFinal(error);
       }
     }

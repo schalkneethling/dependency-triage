@@ -57,7 +57,7 @@ export type TakeTurn = (request: {
    * The adapter calls this before it sends the request again, because the failed one can have a cost
    * too. When it returns false, the adapter gives up.
    */
-  onRetry: () => boolean;
+  onRetry: () => boolean | Promise<boolean>;
 }) => Promise<Turn>;
 
 export interface TextProvider {

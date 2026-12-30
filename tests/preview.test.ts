@@ -49,7 +49,7 @@ test("prints the comment, and writes nothing to GitHub", async () => {
   expect(report).toContain(
     "No release note was compared with the code of the project, because the preview does not ask Claude.",
   );
-  expect(report.split("\n").at(-1)).toBe("Merge readiness: ready — 10 checks passed");
+  expect(report.split("# Full report, for the job summary")).toHaveLength(2);
   const toGitHub = requests.filter(({ url }) => url.startsWith("https://api.github.com/"));
   expect(toGitHub.length).toBeGreaterThan(0);
   for (const { method, authorization } of toGitHub) {

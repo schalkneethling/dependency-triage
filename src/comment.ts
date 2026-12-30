@@ -1,6 +1,6 @@
-import { type Bucket, type Check, type Readiness, readinessLine } from "./core/checks.ts";
+import type { Bucket, Check, Readiness } from "./core/checks.ts";
 import { groupFamilies } from "./core/lockfile.ts";
-import { type Block, renderReport } from "./core/report.ts";
+import { type Block, MAX_FULL_LENGTH, renderReport, type Section } from "./core/report.ts";
 import { codeSpan, codeSpans, fence, prose, webLink } from "./core/text.ts";
 import type { Update } from "./core/updates.ts";
 import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
@@ -18,10 +18,10 @@ import { linkOf, placeText, screen } from "./screening.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
 import { findPackage, hasNoUse, isNotFound } from "./use.ts";
 
-// Turns what the review found into the report, for the job summary and the comment that post.ts
-// writes.
+// Turns what the review found into two texts: the comment that post.ts writes, which says whether to
+// look further, and the full report for the job summary, which has every release note.
 
-export function renderComment(input: {
+export function renderReview(input: {
   /** The commit that the review is about. */
   commit: string;
   now: Date;
@@ -31,38 +31,73 @@ export function renderComment(input: {
   logs: FailureLog[];
   triage: Triage;
   investigation: Investigation;
-}): string {
-  const { commit, now, checks, readiness, facts, logs, triage, investigation } = input;
-  const notes = [
-    ...facts.notes,
-    ...triage.notes,
-    ...facts.limits,
-    ...triage.limits,
-    ...investigation.notes,
-  ];
+  /** The page of the workflow run, which shows the job summary. Empty when it is not known. */
+  runUrl: string;
+}): { comment: string; full: string } {
+  const { commit, now, checks, facts, logs, triage, investigation, runUrl } = input;
+  const bullets = (notes: string[]): Block => ({ items: notes.map((note) => `- ${note}`) });
   const { breaking, important, features, unsettled } = noteBlocks(facts, triage, investigation);
   const summary = [triageResult(triage, facts), investigationResult(investigation)];
-  return renderReport({
-    ...screen(input),
-    origin: `Reviewed commit ${codeSpan(commit.slice(0, 7))} on ${now.toISOString().slice(0, 16).replace("T", " at ")} UTC.`,
-    sections: {
-      summary: [{ items: summary.filter(Boolean), separator: " " }],
-      checks: checkBlocks(checks ?? [], logs, facts, investigation),
-      updates: updateBlocks(facts),
-      lockfile: [
+  const screened = screen(input);
+  const origin = `Reviewed commit ${codeSpan(commit.slice(0, 7))} on ${now.toISOString().slice(0, 16).replace("T", " at ")} UTC.`;
+  const failures = failureBlocks(logs, facts, investigation);
+  const states = stateBlocks(checks ?? []);
+  const uses: Block = { items: detailLines(facts) };
+  const isLarge = facts.updates.length >= LARGE_GROUP;
+  const comment: Section[] = [
+    { heading: "Checks", blocks: states },
+    { heading: "Why the checks failed", isFolded: true, blocks: failures },
+    { heading: "Updates", blocks: [...updateBlocks(facts), ...(isLarge ? [] : [uses])] },
+    { heading: "Where the project uses them", isFolded: true, blocks: isLarge ? [uses] : [] },
+    {
+      heading: "What was not checked",
+      isFolded: true,
+      blocks: [
+        bullets([...facts.notes, ...triage.notes, ...triage.limits, ...investigation.notes]),
+      ],
+    },
+  ];
+  const full: Section[] = [
+    { blocks: [{ items: summary.filter(Boolean), separator: " " }] },
+    { heading: "Checks", blocks: [...failures, ...states] },
+    { heading: "Updates", blocks: [...updateBlocks(facts), uses] },
+    {
+      heading: "Lockfile changes",
+      blocks: [
         {
           lead: "Dependabot does not list these changes in the pull request:\n",
           items: groupFamilies(facts.lockfileOnly).map(lockfileLine),
         },
       ],
-      breaking,
-      important,
-      features,
-      workarounds: workaroundBlocks(facts, triage, investigation),
-      notes: [{ items: notes.map((note) => `- ${note}`) }, ...unsettled],
     },
-    readiness: readinessLine(readiness),
-  });
+    { heading: "Breaking changes", blocks: breaking },
+    { heading: "Important or interesting changes", blocks: important },
+    { heading: "New features", blocks: features },
+    {
+      heading: "Workarounds that can be cleaned up",
+      blocks: workaroundBlocks(facts, triage, investigation),
+    },
+    {
+      heading: "Could not verify",
+      blocks: [
+        bullets([
+          ...facts.notes,
+          ...triage.notes,
+          ...facts.limits,
+          ...triage.limits,
+          ...investigation.notes,
+        ]),
+        ...unsettled,
+      ],
+    },
+  ];
+  const link = runUrl
+    ? ` The [full report](${runUrl}), in the summary of the workflow run, has the release notes behind this answer.`
+    : "";
+  return {
+    comment: renderReport({ ...screened, sections: comment, origin: `${origin}${link}` }),
+    full: renderReport({ ...screened, sections: full, origin, limit: MAX_FULL_LENGTH }),
+  };
 }
 
 /** Says how much of the release notes was triaged, and what that found. */
@@ -173,7 +208,7 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
     ],
     important: [
       {
-        lead: `${reader} says that these collect or send data that they did not before:\n`,
+        lead: `${reader} says that these collect or send data:\n`,
         ...explained(important.filter(isCollecting), "shown"),
       },
       explained(
@@ -190,7 +225,10 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
         lead: `${reader} found code that could use these:\n`,
         ...explained(features.filter(isUseful), "hidden"),
       },
-      quote(features.filter(isOpen)),
+      {
+        lead: `${reader} did not compare these with the code of the project:\n`,
+        ...quote(features.filter(isOpen)),
+      },
       {
         lead: `${reader} named no code that could use these:\n`,
         ...explained(
@@ -223,7 +261,7 @@ const MAX_EXPLANATION = 500;
  * Most sections say in their first line what the impact is, so only a doubt about it is added.
  */
 function explain(
-  { impact, said, evidence, searched, explanation }: Finding,
+  { impact, said, needsWork, evidence, searched, explanation }: Finding,
   reader: string,
   show?: "shown" | "hidden",
 ): string {
@@ -248,6 +286,9 @@ function explain(
   return [
     show === "shown" ? verdict : "",
     doubt,
+    impact === "impacts" && needsWork === "no" && show !== "hidden"
+      ? `${reader} says that nothing has to change for it.`
+      : "",
     words ? `${reader}: ${/[.!?…]$/.test(words) ? words : `${words}.`}` : "",
     places.length > 0 ? `See ${listOf(more > 0 ? [...places, `${more} more`] : places)}.` : "",
     // With these words, a reviewer can see whether the search could find the change at all.
@@ -423,13 +464,12 @@ function workaroundBlocks(
   ];
 }
 
-function checkBlocks(
-  checks: Check[],
+/** The lines of the logs, what the text model says about them, and the logs that were not read. */
+function failureBlocks(
   logs: FailureLog[],
   facts: Facts,
   { provider, cause }: Investigation,
 ): Block[] {
-  const passed = checks.filter(({ bucket }) => bucket === "pass").length;
   return [
     quotedLogs(logs, facts),
     {
@@ -442,6 +482,13 @@ function checkBlocks(
         problem ? [`- ${webLink(name, url)} failed. ${problem}`] : [],
       ),
     },
+  ];
+}
+
+function stateBlocks(checks: Check[]): Block[] {
+  const passed = checks.filter(({ bucket }) => bucket === "pass").length;
+  return [
+    namedChecks(checks, "Failed", "fail"),
     namedChecks(checks, "Cancelled", "cancel"),
     namedChecks(checks, "Not finished", "pending"),
     namedChecks(checks, "Skipped", "skipping"),
@@ -532,7 +579,6 @@ function updateBlocks(facts: Facts): Block[] {
       items: routine.map(({ name, from, to }) => `${codeSpan(name)} ${versions([from], [to])}`),
       separator: ", ",
     },
-    { items: detailLines(facts) },
   ];
 }
 

@@ -3,8 +3,12 @@
 
 // GitHub's documentation gives no limit for a comment. The API's own error says "Body is too long
 // (maximum is 65536 characters)", as reported in https://github.com/orgs/community/discussions/27190.
-// The difference is for the marker and the data that the comment holds besides the report.
-export const MAX_LENGTH = 65_000;
+// The difference is for the marker, the data that the comment holds besides the report, and the lines
+// that say later that it is outdated.
+export const MAX_LENGTH = 64_000;
+// A character takes at most 3 bytes for each unit of its length, so this stays below the limit of
+// 1 MiB for the job summary of a step.
+export const MAX_FULL_LENGTH = 300_000;
 
 /** A part of a section that can lose its last items when the report is too long. */
 export interface Block {
@@ -17,54 +21,45 @@ export interface Block {
   separator?: string;
 }
 
-const headings = {
-  /** What the review did. It has no heading. */
-  summary: "",
-  checks: "Checks",
-  updates: "Updates",
-  lockfile: "Lockfile changes",
-  breaking: "Breaking changes",
-  important: "Important or interesting changes",
-  features: "New features",
-  workarounds: "Workarounds that can be cleaned up",
-  notes: "Could not verify",
-};
-
-export type SectionName = keyof typeof headings;
-export type Sections = Partial<Record<SectionName, Block[]>>;
+/** A part of the report. One without a block that has items is left out. */
+export interface Section {
+  /** Without a heading, the text stands alone. */
+  heading?: string;
+  /** Whether the reader has to open it. */
+  isFolded?: boolean;
+  blocks: Block[];
+}
 
 const ADVICE =
   "_This review is advisory. Other people write release notes and logs, and text injected into them can make a breaking item look routine._";
 
 /** A part that a reader opens. The empty lines make GitHub read what is inside as Markdown. */
 const folded = (title: string, content: string) =>
-  content ? [`<details>\n<summary>${title}</summary>\n\n${content}\n\n</details>`] : [];
+  `<details>\n<summary>${title}</summary>\n\n${content}\n\n</details>`;
 
 /**
- * Puts the parts in their fixed order. The short part is always there in full, and the readiness line
- * is always last. Only the evidence loses items when the report is too long.
+ * Puts the parts below each other. The short part is always there in full. Only the sections lose
+ * items when the report is too long.
  */
 export function renderReport({
   short,
   prompt = "",
-  origin,
   sections,
-  readiness,
+  origin,
   limit = MAX_LENGTH,
 }: {
   short: string;
   /** For another agent, as a code block. */
   prompt?: string;
+  sections: Section[];
   /** Says which commit the report is about, and when it was written. A later one replaces it. */
   origin: string;
-  sections: Sections;
-  readiness: string;
   limit?: number;
 }): string {
-  const shown = (Object.keys(headings) as SectionName[])
-    .map((name) => ({
-      heading: headings[name] ? [`#### ${headings[name]}`] : [],
-      blocks: (sections[name] ?? [])
+  const shown = sections
+    .map((section) => ({
+      ...section,
+      blocks: section.blocks
         .filter(({ items }) => items.length > 0)
         .map((block) => ({ ...block, count: block.items.length })),
     }))
@@ -72,17 +67,16 @@ export function renderReport({
   const render = () =>
     [
       short,
-      ...folded("Prompt for another agent", prompt),
-      ...folded(
-        "Evidence",
-        shown
-          .flatMap(({ heading, blocks }) => [...heading, ...blocks.map(renderBlock)])
-          .join("\n\n"),
-      ),
+      ...(prompt ? [folded("Prompt for another agent", prompt)] : []),
+      ...shown.map(({ heading = "", isFolded, blocks }) => {
+        const content = blocks.map(renderBlock).join("\n\n");
+        return isFolded
+          ? folded(heading, content)
+          : `${heading ? `#### ${heading}\n\n` : ""}${content}`;
+      }),
       "---",
       origin,
       ADVICE,
-      readiness,
     ].join("\n\n");
 
   const blocks = shown.flatMap((section) => section.blocks);
