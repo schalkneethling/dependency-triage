@@ -350,7 +350,9 @@ describe("the checks section", () => {
     // The job summary has room for all of it.
     expect(full.length).toBeGreaterThan(65_000);
     expect(full).toContain("package-400");
-    expect(full.split("#### Checks")[1]).not.toMatch(/too long to quote|\d+ more$/m);
+    const sections = full.split("#### Checks")[1];
+    expect(sections).not.toContain("too long to quote");
+    expect(sections).not.toMatch(/\d+ more$/m);
   });
 
   test("three equal failures are a list", () => {
