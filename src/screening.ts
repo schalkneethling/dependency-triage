@@ -18,6 +18,7 @@ import {
   isSettled,
   reaches,
 } from "./rules.ts";
+import { ownNames, withOthers } from "./shared-notes.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
 import { hasNoUse, isNotFound } from "./use.ts";
 
@@ -28,12 +29,14 @@ import { hasNoUse, isNotFound } from "./use.ts";
 interface Point {
   label: string;
   /** Empty when there is only one package. */
-  package: string;
+  packages: string[];
   /** What changes, in one sentence. */
   change: string;
   /** Set when `change` is the release note itself, which must not read like words of the report. */
   isQuote?: boolean;
   link?: { name: string; url: string };
+  /** The other changes that mean the same for the project. */
+  also?: Pick<Point, "change" | "isQuote" | "link">[];
   /** What it means for the project. */
   meaning: string;
   places: string[];
@@ -65,12 +68,12 @@ export function screen({
 }): { short: string; prompt: string } {
   const { findings, provider: reader } = investigation;
   const { updates, use } = facts;
-  const names = [...new Set(updates.map(({ name }) => name))];
+  const names = ownNames(facts);
   const point = (
     item: TriagedItem,
     more: Pick<Point, "label" | "task"> & Partial<Point>,
   ): Point => ({
-    package: names.length > 1 ? item.package : "",
+    packages: names.length > 1 ? withOthers(item.package, facts) : [],
     link: linkOf(item, facts),
     ...wordsOf(item, findings.get(item)),
     ...more,
@@ -82,12 +85,12 @@ export function screen({
     const finding = findings.get(item);
     return finding && reaches(item, finding);
   });
-  const before: Point[] = [
+  const before = combined([
     ...(failed.length > 0
       ? [
           {
             label: counted(failed.length, "failed check"),
-            package: "",
+            packages: [],
             change: `${codeSpans(failed)}.`,
             meaning: investigation.cause,
             places: [],
@@ -104,7 +107,7 @@ export function screen({
             : "Find out what has to change in this project before the update is merged.",
       }),
     ),
-  ];
+  ]);
 
   const inUse = names.filter((name) => !hasNoUse(use, name));
   const unsettled = triage.items.filter((item) => {
@@ -116,7 +119,7 @@ export function screen({
       (!finding || !isSettled(item, finding) || isNotFound(use, item.package))
     );
   });
-  const open: Point[] = [
+  const open = combined([
     ...unsettled.map((item) =>
       point(item, {
         label:
@@ -134,7 +137,7 @@ export function screen({
         }),
       ),
     ...unusualUpdates(facts, triage, { inUse, findings }),
-  ];
+  ]);
 
   const features = triage.items.filter((item) => {
     const finding = findings.get(item);
@@ -157,20 +160,23 @@ export function screen({
     const finding = findings.get(item);
     return finding && isDeprecatedUse(item, finding);
   });
-  const worth: Point[] = [
-    ...sending.map((item) => point(item, { label: label(item), task: SENDS })),
-    ...deprecated.map((item) =>
-      point(item, {
-        label: label(item),
-        task: "Find out what replaces the deprecated part, and until when it works.",
-      }),
-    ),
-    ...features.map((item) =>
-      point(item, {
-        label: "",
-        task: "Find out whether this project can use it, what it would improve, and what it costs or risks.",
-      }),
-    ),
+  const worth = [
+    ...combined([
+      ...sending.map((item) => point(item, { label: label(item), task: SENDS })),
+      ...deprecated.map((item) =>
+        point(item, {
+          label: label(item),
+          task: "Find out what replaces the deprecated part, and until when it works.",
+        }),
+      ),
+      ...features.map((item) =>
+        point(item, {
+          label: "",
+          task: "Find out whether this project can use it, what it would improve, and what it costs or risks.",
+        }),
+      ),
+    ]),
+    // Each of them is code of its own that can go.
     ...cleanups,
   ];
 
@@ -180,6 +186,7 @@ export function screen({
     const isCompared = candidates.length === 0 || candidates.some((item) => findings.has(item));
     return isUnread(name, facts, triage) || !isCompared;
   });
+  const unread = unknown.flatMap((name) => withOthers(name, facts));
   const isUncompared =
     findings.size === 0 &&
     triage.items.some((item) => isCandidate(item) && inUse.includes(item.package));
@@ -191,7 +198,7 @@ export function screen({
         : updates.length === 0 || (unknown.length > 0 && unknown.length === inUse.length)
           ? "Not known"
           : unknown.length > 0
-            ? `Not known for ${unknown.length > 1 ? `${unknown.length} packages` : codeSpan(unknown[0]!)}`
+            ? `Not known for ${unread.length > 1 ? `${unread.length} packages` : codeSpan(unread[0]!)}`
             : worth.length > 0
               ? `Only for ${listOf([
                   ...(sending.length > 0 ? ["the data that it sends"] : []),
@@ -226,9 +233,9 @@ export function screen({
       !(finding && ((finding.needsWork === "no" && hasLooked(finding)) || isSettled(item, finding)))
     );
   }).length;
-  const unfound = [...new Set(unsettled.map((item) => item.package))].filter((name) =>
-    isNotFound(use, name),
-  );
+  const unfound = [...new Set(unsettled.map((item) => item.package))]
+    .filter((name) => isNotFound(use, name))
+    .flatMap((name) => withOthers(name, facts));
   const sentences = [
     { "Not known": "not known.", No: "nothing found." }[answer] ??
       (answer.startsWith("Only") ? "nothing found." : "") +
@@ -243,7 +250,7 @@ export function screen({
       ? `No use of ${codeSpans(unfound)} was found in this project, but another package can load ${unfound.length === 1 ? "it" : "them"}.`
       : "",
     unusedText(
-      names.filter((name) => hasNoUse(use, name)),
+      names.filter((name) => hasNoUse(use, name)).flatMap((name) => withOthers(name, facts)),
       facts,
       triage,
     ),
@@ -260,8 +267,10 @@ export function screen({
         : "",
       pointList(
         // When the model did not look at the project, its own words can hide what the change is.
-        breaking.map(({ item, isChecked }) =>
-          point(item, { label: "", task: "", ...(isChecked ? {} : quoteOf(item)) }),
+        combined(
+          breaking.map(({ item, isChecked }) =>
+            point(item, { label: "", task: "", ...(isChecked ? {} : quoteOf(item)) }),
+          ),
         ),
         reader,
       ),
@@ -281,6 +290,10 @@ const counted = (count: number, noun: string, plural = `${noun}s`) =>
   `${count} ${count === 1 ? noun : plural}`;
 const listOf = (items: string[]) =>
   items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items.join();
+const shortened = (places: string[], limit: number, show = (place: string) => place) => [
+  ...places.slice(0, limit).map(show),
+  ...(places.length > limit ? [`${places.length - limit} more`] : []),
+];
 const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const ended = (text: string) => (!text || /[.!?…]$/.test(text) ? text : `${text}.`);
 
@@ -330,15 +343,37 @@ export function linkOf(item: TriagedItem, { sources }: Facts): Point["link"] {
   return number ? { name: `#${number}`, url: `${repository}/pull/${number}` } : undefined;
 }
 
+/**
+ * Changes with the same explanation are one thing to look into, such as three updates of the browser
+ * that a test runs in.
+ */
+function combined(points: Point[]): Point[] {
+  const groups = Map.groupBy(points, (point) =>
+    point.meaning
+      ? JSON.stringify([point.label, point.packages, point.task, point.meaning.trim()])
+      : point,
+  );
+  return [...groups.values()].map((group) => {
+    const [first, ...others] = group;
+    return others.length === 0
+      ? first!
+      : {
+          ...first!,
+          also: others.map(({ change, isQuote, link }) => ({ change, isQuote, link })),
+          places: [...new Set(group.flatMap(({ places }) => places))],
+        };
+  });
+}
+
 /** What the versions say, whatever the release notes say. */
 function unusualUpdates(
-  { updates }: Facts,
+  facts: Facts,
   triage: Triage,
   { inUse, findings }: { inUse: string[]; findings: Investigation["findings"] },
 ): Point[] {
   const hasBreaking = (name: string) =>
     triage.items.some((item) => item.package === name && isBreaking(item, findings.get(item)));
-  return updates
+  return facts.updates
     .filter(({ name }) => inUse.includes(name))
     .flatMap(({ name, from, to, level }) => {
       const change =
@@ -353,7 +388,7 @@ function unusualUpdates(
         ? [
             {
               label: "",
-              package: name,
+              packages: withOthers(name, facts),
               change,
               meaning: "",
               places: [],
@@ -366,19 +401,19 @@ function unusualUpdates(
 
 /** The workarounds in the project that a named line of code shows, and that the update can end. */
 function workaroundPoints(
-  { use }: Facts,
+  facts: Facts,
   triage: Triage,
   { findings }: Investigation,
   point: (item: TriagedItem, more: Pick<Point, "label" | "task"> & Partial<Point>) => Point,
 ): Point[] {
   const task = "Find out whether the workaround can be removed, and prove it with the tests.";
   const label = "Workaround";
-  const removable = use.workarounds.filter(({ isRemovable }) => isRemovable);
+  const removable = facts.use.workarounds.filter(({ isRemovable }) => isRemovable);
   const known = new Set(removable.map(({ file, line }) => `${file}:${line}`));
   return [
     ...removable.map(({ package: name, file, line, description }) => ({
       label,
-      package: name,
+      packages: [name],
       change: `The new version meets the condition of a workaround${description ? `: ${description}` : "."}`,
       meaning: "",
       places: [`${file}:${line}`],
@@ -433,6 +468,7 @@ function gaps(
   const without = names.filter(
     (name) => !elsewhere.includes(name) && own(name).every(({ items }) => items.length === 0),
   );
+  const listed = (packages: string[]) => packages.flatMap((name) => withOthers(name, facts));
   const missed = triage.total - triage.items.length;
   // "What was not checked" counts the minor ones.
   const uncompared = triage.items.filter(
@@ -448,9 +484,9 @@ function gaps(
     ...warnings,
     updates.length === 0 ? "The pull request does not say which packages it updates." : "",
     elsewhere.length > 0
-      ? `Release notes of ${codeSpans(elsewhere)} are on another page, which was not read.`
+      ? `Release notes of ${codeSpans(listed(elsewhere))} are on another page, which was not read.`
       : "",
-    without.length > 0 ? `No release notes were found for ${codeSpans(without)}.` : "",
+    without.length > 0 ? `No release notes were found for ${codeSpans(listed(without))}.` : "",
     missed > 0
       ? `${triage.items.length === 0 ? (missed === 1 ? "The release note was" : "The release notes were") : `${counted(missed, "release note")} ${missed === 1 ? "was" : "were"}`} not analyzed.`
       : "",
@@ -494,23 +530,29 @@ function pointList(points: Point[], reader: string): string {
 }
 
 function pointLine(
-  { label, package: name, change, isQuote, link, meaning, places }: Point,
+  { label, packages, meaning, places, also = [], ...first }: Point,
   reader: string,
 ): string {
-  const about = name ? codeSpan(name) : "";
+  const about = codeSpans(packages);
   const start = label
     ? about
       ? `**${label}** in ${about}:`
       : `**${label}:**`
     : about && `${about}:`;
   const said = prose(meaning, MAX_MEANING);
-  const words = prose(change, MAX_CHANGE);
-  const what = isQuote ? `The release note says: "${words.replace(/\.$/, "")}"` : words;
+  const changes = [first, ...also];
+  const more = changes.length - MAX_SHOWN;
+  const whatOf = ({ change, isQuote, link }: (typeof changes)[number]) => {
+    const words = prose(change, MAX_CHANGE);
+    const what = isQuote ? `The release note says: "${words.replace(/\.$/, "")}"` : words;
+    return link ? `${what.replace(/\.$/, "")} (${webLink(link.name, link.url)}).` : ended(what);
+  };
   return `- ${[
     start,
-    link ? `${what.replace(/\.$/, "")} (${webLink(link.name, link.url)}).` : ended(what),
+    ...changes.slice(0, MAX_SHOWN).map(whatOf),
+    more > 0 ? `And ${more} more with the same explanation.` : "",
     said ? `${reader}: ${ended(said)}` : "",
-    places.length > 0 ? `See ${listOf(places.slice(0, MAX_PLACES).map(placeText))}.` : "",
+    places.length > 0 ? `See ${listOf(shortened(places, MAX_PLACES, placeText))}.` : "",
   ]
     .filter(Boolean)
     .join(" ")}`;
@@ -557,13 +599,23 @@ function promptFor(
     ...(more > 0 ? [`- and ${more} more`] : []),
     ...points
       .slice(0, MAX_TASKS)
-      .flatMap(({ label, package: name, change, link, meaning, places, task }, index) => [
-        "",
-        `${index + 1}. ${task}`,
-        `   What changes: "${line(`${[label, name].filter(Boolean).join(", ")}${label || name ? ": " : ""}${change}`)}"`,
-        ...(meaning ? [`   What it can mean here: "${line(meaning)}"`] : []),
-        ...(places.length > 0 ? [`   Where: ${places.slice(0, 5).join(", ")}`] : []),
-        ...(link ? [`   Source: ${link.url}`] : []),
-      ]),
+      .flatMap(({ label, packages, change, link, also = [], meaning, places, task }, index) => {
+        const about = [label, listOf(packages)].filter(Boolean).join(", ");
+        const changes = [{ change, link }, ...also].slice(0, MAX_TASKS);
+        const links = changes.flatMap((entry) => entry.link?.url ?? []);
+        return [
+          "",
+          `${index + 1}. ${task}`,
+          ...changes.map(
+            (entry) => `   What changes: "${line(`${about && `${about}: `}${entry.change}`)}"`,
+          ),
+          ...(also.length >= MAX_TASKS
+            ? [`   And ${also.length + 1 - MAX_TASKS} more, in the full report.`]
+            : []),
+          ...(meaning ? [`   What it can mean here: "${line(meaning)}"`] : []),
+          ...(places.length > 0 ? [`   Where: ${shortened(places, 5).join(", ")}`] : []),
+          ...(links.length > 0 ? [`   Source: ${[...new Set(links)].join(", ")}`] : []),
+        ];
+      }),
   ]);
 }

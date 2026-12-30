@@ -3,6 +3,7 @@ import { codeSpan, webLink } from "./core/text.ts";
 import type { Facts } from "./facts.ts";
 import type { Answers, ChoiceAnswer, TriageProvider } from "./providers/triage/types.ts";
 import { ProviderError, reasonOf, type Tokens } from "./providers/types.ts";
+import { withOthers } from "./shared-notes.ts";
 import thresholdsFile from "./thresholds.json" with { type: "json" };
 
 // Asks a triage provider about each release note, and decides what its answers mean. The provider
@@ -186,8 +187,9 @@ export async function triage({
   result.notes = [...groups.values()].map((group) => {
     const { item, reason } = group[0]!;
     const count = group.length === 1 ? "one item" : `${group.length} items`;
-    const link = webLink(item.package, releasesPage(facts.sources.get(item.package)));
-    return `${link}: ${count} could not be triaged, because ${reason}.`;
+    const url = releasesPage(facts.sources.get(item.package));
+    const links = withOthers(item.package, facts).map((name) => webLink(name, url));
+    return `${links.join(", ")}: ${count} could not be triaged, because ${reason}.`;
   });
   return result;
 }
@@ -216,7 +218,8 @@ const releasesPage = (source: string | undefined) =>
 function questionsAbout(item: Item, facts: Facts) {
   // A workaround whose condition is met is already in the report.
   const workarounds = facts.use.workarounds.filter(
-    (workaround) => workaround.package === item.package && !workaround.isRemovable,
+    (workaround) =>
+      withOthers(item.package, facts).includes(workaround.package) && !workaround.isRemovable,
   );
   const options = workarounds.map(({ description }, index) => [`w${index + 1}`, description]);
   return {

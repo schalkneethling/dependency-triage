@@ -636,7 +636,7 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
       );
       const findings = readFindings(JSON.stringify(answer), {
         name: "Claude",
-        package: "@fixture/tiny-serializer",
+        label: "`@fixture/tiny-serializer`",
         itemIds: items.map(({ id }) => id),
         tools,
         isComplete: true,

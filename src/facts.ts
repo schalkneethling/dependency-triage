@@ -8,6 +8,7 @@ import { ecosystem, parseUpdates, type Update } from "./core/updates.ts";
 import type { Commit, GitHub, PullRequest } from "./github.ts";
 import { gatherReleaseNotes } from "./notes.ts";
 import { markOtherPackages } from "./other-packages.ts";
+import { mergeShared, type SharedBy } from "./shared-notes.ts";
 import { gatherUse, type Use } from "./use.ts";
 
 /** What plain code can say about the updates in a pull request. */
@@ -19,6 +20,8 @@ export interface Facts {
   /** The address of the repository of each package. */
   sources: Map<string, string>;
   use: Use;
+  /** The packages without releases and use of their own, because another one stands for them. */
+  sharedBy: SharedBy;
   /** Whole sentences about gaps that every reader must know, because the review misses a change. */
   warnings: string[];
   /** Whole sentences for the "Could not verify" section. */
@@ -54,9 +57,8 @@ export async function gatherFacts(github: GitHub, pull: PullRequest, root: strin
     ecosystem: project.ecosystem,
     updates,
     lockfileOnly: lockfileOnlyChanges(lockfileChanges(files), updates),
-    releases,
+    ...mergeShared({ updates, releases, sources: read.sources, use }),
     sources: read.sources,
-    use,
     limits,
     warnings: foreignCommits(commits),
     notes: [
@@ -115,7 +117,6 @@ export type FailureLog =
   | { check: Check; excerpt: Excerpt; isCut: boolean; problem?: undefined }
   | { check: Check; excerpt?: undefined; problem: string };
 
-/** Reads the logs of the failed checks. A log that cannot be read does not stop the review. */
 /** The logs that were read. Those that differ only in dates and times are in one group. */
 export const groupLogs = (logs: FailureLog[]) => [
   ...Map.groupBy(
@@ -124,6 +125,7 @@ export const groupLogs = (logs: FailureLog[]) => [
   ).values(),
 ];
 
+/** Reads the logs of the failed checks. A log that cannot be read does not stop the review. */
 export async function gatherLogs(github: GitHub, checks: Check[]): Promise<FailureLog[]> {
   const failed = checks.filter(({ bucket }) => bucket === "fail");
   const read = new Set(failed.filter(({ jobId }) => jobId !== undefined).slice(0, MAX_LOGS));

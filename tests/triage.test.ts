@@ -63,6 +63,7 @@ const factsOf = (more: Partial<Facts>): Facts => ({
   releases: [],
   sources: new Map([["devalue", "https://github.com/sveltejs/devalue"]]),
   use: { packages: [used()], actions: [], workarounds: [] },
+  sharedBy: new Map(),
   warnings: [],
   notes: [],
   limits: [],
@@ -246,6 +247,11 @@ describe("the thresholds", () => {
     const facts = { ...one, use: { packages: [], actions: [], workarounds: [marker("a")] } };
     const matched = await decided({ fixed_workaround: ["w1", 0.6] }, facts);
     expect(matched).toMatchObject({ result: "candidate", workaround: { description: "a" } });
+    const others = { ...facts.use, workarounds: [marker("a", { package: "other" })] };
+    const shared = { ...facts, use: others, sharedBy: new Map([["devalue", ["other"]]]) };
+    expect(await decided({ fixed_workaround: ["w1", 0.6] }, shared)).toMatchObject({
+      workaround: { package: "other" },
+    });
     const unsure = await decided({ fixed_workaround: ["w1", 0.59] }, facts);
     expect(unsure).toMatchObject({ result: "routine", workaround: undefined });
     expect(await decided({}, facts)).toMatchObject({ result: "routine", workaround: undefined });
@@ -428,6 +434,20 @@ describe("the limits", () => {
     expect([items.length, total]).toEqual([300, 400]);
     expect(notes).toEqual([
       "[`devalue`](https://redirect.github.com/sveltejs/devalue/releases): 100 items could not be triaged, because a review sends at most 300 (`maxItems`).",
+    ]);
+  });
+
+  test("a note about items that were left out names every package that has them", async () => {
+    const { notes } = await run(
+      {
+        releases: [release("devalue", ["1", "2"])],
+        sharedBy: new Map([["devalue", ["other"]]]),
+      },
+      undefined,
+      { config: { maxItems: 1 } },
+    );
+    expect(notes).toEqual([
+      expect.stringMatching(/^\[`devalue`\]\(\S+\), \[`other`\]\(\S+\): one item could/),
     ]);
   });
 

@@ -9,6 +9,7 @@ import { filesOf } from "./package-files.ts";
 import { EXPLAIN_FAILURE, INVESTIGATE } from "./prompts.ts";
 import { chooseModels } from "./providers/index.ts";
 import type { Role, TextProvider } from "./providers/text/types.ts";
+import { namesOf, withOthers } from "./shared-notes.ts";
 import { addTokens, type Tokens } from "./providers/types.ts";
 import { isAboutOthers, isCandidate } from "./rules.ts";
 import type { Env } from "./runtime.ts";
@@ -83,7 +84,7 @@ export async function investigate({
   for (const [label, items] of Map.groupBy(others, (item) => item.package)) {
     const names = [...new Set(items.flatMap(({ otherPackages = [] }) => otherPackages))];
     result.notes.push(
-      `${codeSpan(label)}: ${items.length === 1 ? "1 release note is" : `${items.length} release notes are`} about other packages of the same repository, which this project does not install: ${codeSpans(names)}.`,
+      `${namesOf(label, facts)}: ${items.length === 1 ? "1 release note is" : `${items.length} release notes are`} about other packages of the same repository, which this project does not install: ${codeSpans(names)}.`,
     );
   }
   const isSettled = candidates.length === 0 && triage.items.length === triage.total;
@@ -199,7 +200,7 @@ export async function investigate({
       );
       if (!escalated.has(label) && hard.some((other) => other.label === label)) {
         result.notes.push(
-          `${codeSpan(label)}: ${codeSpan(models.standard)} compared it, and not the stronger ${codeSpan(models.escalated)}, because a review uses that for at most ${config.maxEscalations} packages (\`maxEscalations\`).`,
+          `${namesOf(label, facts)}: ${codeSpan(models.standard)} compared it, and not the stronger ${codeSpan(models.escalated)}, because a review uses that for at most ${config.maxEscalations} packages (\`maxEscalations\`).`,
         );
       }
       // The stronger model costs many times more, so it gets only what needs it.
@@ -218,7 +219,6 @@ export async function investigate({
     // In the order of the release notes, whichever conversation ends first.
     const notes = new Map(rounds.map((entry) => [entry, [] as string[]]));
     const counts = new Map(chosen.map(({ label }) => [label, { unknown: 0, missing: 0 }]));
-    const passed = checks.filter(({ bucket }) => bucket === "pass").map(({ name: check }) => check);
     const compare = async (entry: (typeof rounds)[number]) => {
       const { label, role, batch } = entry;
       const reason = stopped.get(models[role]);
@@ -226,14 +226,17 @@ export async function investigate({
         notInvestigated(label, batch.length, reason);
         return;
       }
-      const { files, gaps, typeFiles } = filesOf(label, facts.use);
-      const releases = facts.releases.filter((release) => release.package === label);
+      const { files, gaps, typeFiles } = filesOf(label, facts.use, withOthers(label, facts));
+      const own = facts.releases.filter((release) => release.package === label);
+      const releases = withOthers(label, facts).flatMap((packageName) =>
+        own.map((release) => ({ ...release, package: packageName })),
+      );
       // Each conversation gets its own tools, because a line counts only when it was shown there.
       const tools = createTools({ root, files, releases });
       const ids = new Map(batch.map((item, index) => [`n${index + 1}`, item]));
       const outcome = await ask(role, {
         system: INVESTIGATE,
-        question: questionAbout(label, ids, { files, gaps, typeFiles }, facts, passed),
+        question: questionAbout(label, ids, { files, gaps, typeFiles }, facts, checks),
         answer: findingsSchema,
         tools,
         maxTurns: config.maxTurns,
@@ -244,7 +247,7 @@ export async function investigate({
       }
       const read = readFindings(outcome.answer, {
         name,
-        package: label,
+        label: namesOf(label, facts),
         itemIds: [...ids.keys()],
         tools,
         isComplete: gaps.length === 0,
@@ -294,7 +297,7 @@ export async function investigate({
     }
     result.notes.push(
       ...new Set([...notes.values()].flat()),
-      ...[...counts].flatMap(([label, count]) => countNotes(label, name, count)),
+      ...[...counts].flatMap(([label, count]) => countNotes(namesOf(label, facts), name, count)),
     );
   } finally {
     clearTimeout(timer);
@@ -308,7 +311,7 @@ export async function investigate({
     if (count > 0) {
       const notes = count === 1 ? "1 release note was" : `${count} release notes were`;
       result.notes.push(
-        `${codeSpan(label)}: ${notes} not compared with the code of the project, because ${reason}.`,
+        `${namesOf(label, facts)}: ${notes} not compared with the code of the project, because ${reason}.`,
       );
     }
   }
@@ -377,15 +380,23 @@ function questionAbout(
   name: string,
   items: Map<string, TriagedItem>,
   { files, gaps, typeFiles }: ReturnType<typeof filesOf>,
-  { updates, use }: Facts,
-  passedChecks: string[],
+  { updates, use, sharedBy }: Facts,
+  checks: Check[],
 ): string {
   const used = findPackage(use, name);
+  const names = withOthers(name, { sharedBy });
   return inBlock({
     package: name,
+    ...(sharedBy.has(name) && { sameNotesFor: sharedBy.get(name) }),
     updates: updates
-      .filter((update) => update.name === name)
-      .map(({ from, to, level, type }) => ({ from, to, level, type })),
+      .filter((update) => names.includes(update.name))
+      .map((update) => ({
+        ...(names.length > 1 && { package: update.name }),
+        from: update.from,
+        to: update.to,
+        level: update.level,
+        type: update.type,
+      })),
     releaseNotes: [...items].map(([id, { version, heading, text }]) => ({
       id,
       version,
@@ -402,15 +413,28 @@ function questionAbout(
     importedNames: Object.keys(used?.symbols ?? {}).slice(0, MAX_NAMES),
     importedAsWholeIn: (used?.opaqueFiles ?? []).slice(0, MAX_NAMES),
     packageScripts: (used?.scripts ?? []).slice(0, MAX_NAMES),
-    passedChecks: passedChecks
-      .slice(0, MAX_NAMES)
-      .map((check) => check.slice(0, 200).toWellFormed()),
+    passedChecks: checksIn(checks, ["pass"]).map(({ check }) => check),
+    otherChecks: checksIn(checks, ["fail", "cancel", "pending"]),
     workarounds: use.workarounds
-      .filter((workaround) => workaround.package === name)
+      .filter((workaround) => names.includes(workaround.package))
       .slice(0, MAX_NAMES)
       .map(({ file, line, description }) => ({ path: file, line, description })),
   });
 }
+
+const RESULTS: Partial<Record<Check["bucket"], string>> = {
+  fail: "failed",
+  cancel: "was cancelled",
+  pending: "has not finished",
+};
+const checksIn = (checks: Check[], buckets: Check["bucket"][]) =>
+  checks
+    .filter(({ bucket }) => buckets.includes(bucket))
+    .slice(0, MAX_NAMES)
+    .map(({ name, bucket }) => ({
+      check: name.slice(0, 200).toWellFormed(),
+      result: RESULTS[bucket] ?? "passed",
+    }));
 
 /** Nothing inside the block can end it, because it holds no `<`. */
 const inBlock = (data: object) =>

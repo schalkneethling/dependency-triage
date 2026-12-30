@@ -122,6 +122,7 @@ function run(
       releases: names.map((name) => release(name)),
       sources: new Map([["a", REPO]]),
       use: { packages: names.map((name) => entry(name)), actions: [], workarounds: [] },
+      sharedBy: new Map(),
       warnings: [],
       notes: [],
       limits: [],
@@ -626,11 +627,114 @@ describe("the reasons", () => {
   test("are at most three of a kind", () => {
     const notes = ["1", "2", "3", "4", "5"].map((text): [TriagedItem, Partial<Finding>] => [
       breaking(text),
-      { change: text },
+      { change: text, explanation: text },
     ]);
     const lines = run(notes).rest[1]!.split("\n");
     expect(lines).toHaveLength(4);
     expect(lines[3]).toBe("- And 2 more, in the full report.");
+  });
+
+  describe("with the same explanation", () => {
+    const webkit = (text: string, more: Partial<Finding> = {}) =>
+      [
+        breaking(`${text} (#${text})`),
+        { change: `Uses build ${text}.`, explanation: "WebKit runs the test.", ...more },
+      ] as [TriagedItem, Partial<Finding>];
+    const at = (line: number) => ({ evidence: [{ path: "a.ts", line }] });
+
+    test("are one, with the links and places of all", () => {
+      const { rest, prompt } = run([
+        webkit("1", at(1)),
+        webkit("2", { ...at(2), explanation: "Another one." }),
+        webkit("3", { evidence: [...at(1).evidence, ...at(3).evidence] }),
+      ]);
+      const [first, second, third] = rest.find((text) => text.startsWith("- "))!.split("\n");
+      const link = (number: string) =>
+        `([\`#${number}\`](https://redirect.github.com/o/a/pull/${number}))`;
+      expect(first).toBe(
+        `- **Breaking:** Uses build 1 ${link("1")}. Uses build 3 ${link("3")}. Claude: WebKit runs the test. See \`a.ts:1\` and \`a.ts:3\`.`,
+      );
+      expect(second).toContain("Another one.");
+      expect(third).toBeUndefined();
+      expect(prompt).toContain(
+        [
+          '   What changes: "Breaking: Uses build 1."',
+          '   What changes: "Breaking: Uses build 3."',
+          '   What it can mean here: "WebKit runs the test."',
+          "   Where: a.ts:1, a.ts:3",
+          "   Source: https://github.com/o/a/pull/1, https://github.com/o/a/pull/3",
+        ].join("\n"),
+      );
+    });
+
+    test("stay apart without one, or for another package", () => {
+      const none = { explanation: "" };
+      expect(run([webkit("1", none), webkit("2", none)]).prompt.match(/^\d\. /gm)).toHaveLength(2);
+      const [[note, finding], other] = [webkit("1"), webkit("2")];
+      const facts = { updates: [update("a"), update("b")] };
+      const { prompt } = run([[{ ...note, package: "b" }, finding], other], { facts });
+      expect(prompt.match(/^\d\. /gm)).toHaveLength(2);
+    });
+
+    test("stay apart when they are of another kind", () => {
+      const lines = run([
+        webkit("1"),
+        [item("2", { security: "yes" }), { ...webkit("2")[1], kind: "security" }],
+      ]).rest.find((text) => text.startsWith("- "))!;
+      expect(lines.split("\n")).toEqual([
+        expect.stringContaining("**Breaking:** Uses build 1"),
+        expect.stringContaining("**Security fix:** Uses build 2"),
+      ]);
+    });
+
+    test("show three changes, and ten in the prompt", () => {
+      const many = Array.from({ length: 12 }, (_, index) => webkit(`${index + 1}`));
+      const { rest, prompt } = run(many);
+      const line = rest.find((text) => text.startsWith("- "))!;
+      expect(line).toContain("). And 9 more with the same explanation. Claude: ");
+      expect(line).not.toContain("build 4");
+      expect(prompt.match(/What changes/g)).toHaveLength(10);
+      expect(prompt).toContain("   And 2 more, in the full report.\n");
+      expect(run(many.slice(0, 4)).rest.join()).toContain("And 1 more with");
+      expect(run(many.slice(0, 3)).rest.join()).not.toContain("more with");
+      expect(run(many.slice(0, 11)).prompt).toContain("   And 1 more, in the full report.\n");
+      expect(run(many.slice(0, 10)).prompt).not.toContain("more, in the full");
+    });
+  });
+
+  test("name every package that has the same release notes", () => {
+    const facts: Partial<Facts> = {
+      updates: [update("a"), update("@x/a", { level: "major" }), update("b")],
+      sharedBy: new Map([["a", ["@x/a"]]]),
+      releases: [release("a", { isElsewhere: true }), release("b")],
+      use: { packages: [entry("a", unused), entry("b")], actions: [], workarounds: [] },
+    };
+    const { rest, prompt } = run([[breaking("x"), unknown]], { facts });
+    const text = rest.join("\n");
+    expect(text).toContain("**Breaking** in `a`, `@x/a`: ");
+    expect(text).toContain("No use of `a`, `@x/a` was found in this project");
+    expect(text).toContain("Release notes of `a`, `@x/a` are on another page");
+    expect(text).not.toContain("No release notes were found");
+    expect(prompt).toMatch(/What changes: "Breaking, `?a and @?/);
+  });
+
+  test("count every package when nothing is known about them", () => {
+    const facts: Partial<Facts> = {
+      updates: [update("a"), update("@x/a"), update("b")],
+      sharedBy: new Map([["a", ["@x/a"]]]),
+      releases: [release("a", { items: [] }), release("b")],
+    };
+    const { answer } = run([[item("x", { package: "b", result: "routine" })]], { facts });
+    expect(answer).toBe("Not known for 2 packages");
+  });
+
+  test("do not name the package when all updates share their release notes", () => {
+    const facts = {
+      updates: [update("a"), update("@x/a")],
+      sharedBy: new Map([["a", ["@x/a"]]]),
+    };
+    const { rest } = run([[breaking("x"), {}]], { facts });
+    expect(rest.join()).toContain("- **Breaking:** ");
   });
 
   test("have the names of failed checks, and what Claude says about them", () => {
@@ -853,6 +957,11 @@ describe("the prompt for another agent", () => {
     expect(run([[routine]]).prompt).toBe("");
   });
 
+  test("has no empty parts for a point without an explanation, code, or link", () => {
+    const { prompt } = run([[breaking("x")]]);
+    expect(prompt).toMatch(/\n1\. Find out [^\n]+\n {3}What changes: "[^\n]+"\n`{3}$/);
+  });
+
   test("links to the pull request, and does not trust its text", () => {
     const { prompt } = run([[breaking("x"), {}]]);
     expect(prompt).toContain(
@@ -971,10 +1080,11 @@ describe("details of the visible part", () => {
       breaking(name, { package: name }),
       { evidence: Array.from({ length: 7 }, (_, line) => ({ path: "a.ts", line })) },
     ]);
-    const { prompt } = run(notes, { facts: { updates } });
+    const { short, prompt } = run(notes, { facts: { updates } });
     expect(prompt).toContain("- p9 from 1.0.0 to 1.1.0\n- and 2 more\n\n1. ");
     expect(prompt).toContain('What changes: "Breaking, p0: The parser');
-    expect(prompt).toContain("Where: a.ts:0, a.ts:1, a.ts:2, a.ts:3, a.ts:4\n");
+    expect(prompt).toContain("Where: a.ts:0, a.ts:1, a.ts:2, a.ts:3, a.ts:4, 2 more\n");
+    expect(short).toContain("See `a.ts:0`, `a.ts:1`, `a.ts:2` and 4 more.");
     expect(prompt.match(/^\d+\. /gm)).toHaveLength(10);
     expect(run([[breaking("x"), {}]]).prompt).not.toContain("more");
   });
