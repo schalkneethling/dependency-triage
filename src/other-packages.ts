@@ -68,7 +68,8 @@ export async function markOtherPackages({
         // A list inside the note can name more packages.
         const lines = text.split("\n").map((line) => scopesOf(line.replace(/^[-*+]\s+/, "")));
         const scopes = [...new Set(lines.flat())];
-        return lines[0]!.length > 0 && scopes.every(isOther) ? scopes : [];
+        const isOwn = text.split(/[^\w-]+/).some((word) => updated.has(word));
+        return lines[0]!.length > 0 && !isOwn && scopes.every(isOther) ? scopes : [];
       });
       if (named.every(({ length }) => length === 0)) {
         return release;

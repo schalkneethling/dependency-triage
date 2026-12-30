@@ -100,6 +100,13 @@ describe("a release note", () => {
       ["client-ec2", "client-kms"],
     ],
     ["names the updated package in a list", "**client-ec2:** x\n- **client-s3:** y", undefined],
+    ["names an installed one above a list", "**client-ec2:** x\n- **client-iam:**\n- y", undefined],
+    ["names it above a list", "**client-ec2:**\n- x", ["client-ec2"]],
+    [
+      "mentions the updated package",
+      "**client-ec2:** x\n- Deprecates `@aws/client-s3`.",
+      undefined,
+    ],
     ["names a topic in a list", "**client-ec2:** x\n* css: y", undefined],
     ["names a package only in a list", "Changes:\n- **client-ec2:** y", undefined],
     ["names a package later", "Fixes client-ec2: x", undefined],

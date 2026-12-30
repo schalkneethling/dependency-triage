@@ -4847,7 +4847,7 @@ function folderOf(message, name, source) {
 	return folder && !folder.split("/").some((part) => /^\.+$/.test(part)) && repositoryUrl(address)?.toLowerCase() === source.toLowerCase() ? folder : void 0;
 }
 const SCOPE_NAMES = String.raw`@?[\w./-]+(?:, ?@?[\w./-]+)*`;
-const SCOPE = new RegExp(String.raw`^(?:\*\*(${SCOPE_NAMES})(?::\*\*|\*\*:)|[a-z]+\((${SCOPE_NAMES})\):|(${SCOPE_NAMES}):)\s`);
+const SCOPE = new RegExp(String.raw`^(?:\*\*(${SCOPE_NAMES})(?::\*\*|\*\*:)|[a-z]+\((${SCOPE_NAMES})\):|(${SCOPE_NAMES}):)(?:\s|$)`);
 /** What a release note names at its start as the part that changed, without the scope of npm. */
 function scopesOf(text) {
 	const [, ...found] = SCOPE.exec(text) ?? [];
@@ -5230,7 +5230,8 @@ async function markOtherPackages({ github, root, files, releases, sources, messa
 		const named = release.items.map(({ text }) => {
 			const lines = text.split("\n").map((line) => scopesOf(line.replace(/^[-*+]\s+/, "")));
 			const scopes = [...new Set(lines.flat())];
-			return lines[0].length > 0 && scopes.every(isOther) ? scopes : [];
+			const isOwn = text.split(/[^\w-]+/).some((word) => updated.has(word));
+			return lines[0].length > 0 && !isOwn && scopes.every(isOther) ? scopes : [];
 		});
 		if (named.every(({ length }) => length === 0)) return release;
 		const folders = await listFolders(source, parent);

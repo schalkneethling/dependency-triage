@@ -602,7 +602,7 @@ export function folderOf(message: string, name: string, source: string): string 
 const SCOPE_NAMES = String.raw`@?[\w./-]+(?:, ?@?[\w./-]+)*`;
 // `**client-ec2:** text`, `client-ec2: text`, and `feat(client-ec2): text`. One with a `!` is breaking.
 const SCOPE = new RegExp(
-  String.raw`^(?:\*\*(${SCOPE_NAMES})(?::\*\*|\*\*:)|[a-z]+\((${SCOPE_NAMES})\):|(${SCOPE_NAMES}):)\s`,
+  String.raw`^(?:\*\*(${SCOPE_NAMES})(?::\*\*|\*\*:)|[a-z]+\((${SCOPE_NAMES})\):|(${SCOPE_NAMES}):)(?:\s|$)`,
 );
 
 /** What a release note names at its start as the part that changed, without the scope of npm. */
