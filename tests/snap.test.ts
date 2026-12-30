@@ -89,7 +89,7 @@ test("without a key, the comment says so, and has everything else", async () => 
     "The release notes were not analyzed, because no SubQ key reached this run. Store the key in the Actions secrets of the repository, and pass it to the input `subq-api-key`.",
   );
   expect(comment).toContain("| `devalue` | `5.9.0` | `5.9.3` | patch | development | B |");
-  expect(comment).toContain("- `devalue`: 11 release notes for");
+  expect(full).toContain("- `devalue`: 11 release notes for");
   expect(data).toMatchObject({ engines: [], tokens: {}, modelReviews: 0 });
   expect(exitCode).toBe(0);
 });

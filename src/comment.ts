@@ -7,8 +7,10 @@ import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
 import type { Finding } from "./findings.ts";
 import type { Investigation } from "./investigate.ts";
 import {
+  isAboutOthers,
   isBreaking,
   isCalledRoutine,
+  isCandidate,
   isFeature,
   isImportant,
   isShown,
@@ -43,12 +45,10 @@ export function renderReview(input: {
   const failures = failureBlocks(logs, facts, investigation);
   const states = stateBlocks(checks ?? []);
   const uses: Block = { items: detailLines(facts) };
-  const isLarge = facts.updates.length >= LARGE_GROUP;
   const comment: Section[] = [
     { heading: "Checks", blocks: states },
     { heading: "Why the checks failed", isFolded: true, blocks: failures },
-    { heading: "Updates", blocks: [...updateBlocks(facts), ...(isLarge ? [] : [uses])] },
-    { heading: "Where the project uses them", isFolded: true, blocks: isLarge ? [uses] : [] },
+    { heading: "Updates", blocks: updateBlocks(facts) },
     {
       heading: "What was not checked",
       isFolded: true,
@@ -115,11 +115,11 @@ function triageResult({ provider, total, items }: Triage, { releases }: Facts): 
   if (items.length === 0) {
     return `What the release notes say was not analyzed, so read them before you merge.${linked}`;
   }
-  const open = items.filter(({ result }) => result !== "routine").length;
-  const found =
-    open === 0
-      ? `${provider} found only routine changes in the ${counted(items.length, "release note")} that it read.`
-      : `Of the ${counted(items.length, "release note")} that ${provider} read, ${open} ${open === 1 ? "needs" : "need"} a closer look.`;
+  const open = items.filter(isCandidate).length;
+  const isRoutine = items.every(({ result }) => result === "routine");
+  const found = isRoutine
+    ? `${provider} found only routine changes in the ${counted(items.length, "release note")} that it read.`
+    : `Of the ${counted(items.length, "release note")} that ${provider} read, ${open === 0 ? "none" : open} ${open <= 1 ? "needs" : "need"} a closer look.`;
   const rest = total - items.length;
   return `${found}${rest === 0 ? "" : ` Read the other ${rest === 1 ? "one" : rest} before you merge.`}${linked}`;
 }
@@ -169,13 +169,13 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
     }),
   });
 
-  const breaking = triage.items.filter(has(isBreaking));
-  const important = triage.items.filter(
-    (item) => has(isImportant)(item) && !breaking.includes(item),
-  );
-  const features = triage.items.filter(has(isFeature));
+  // "Could not verify" counts the others, and nobody has to read them.
+  const items = triage.items.filter((item) => !isAboutOthers(item));
+  const breaking = items.filter(has(isBreaking));
+  const important = items.filter((item) => has(isImportant)(item) && !breaking.includes(item));
+  const features = items.filter(has(isFeature));
   const shown = new Set([...breaking, ...important, ...features]);
-  const rest = triage.items.filter((item) => !shown.has(item));
+  const rest = items.filter((item) => !shown.has(item));
   const uncertain = rest.filter(isUncertain);
   const unsettled = uncertain.filter(hasImpact("unable-to-determine"));
   const isUseful = (item: TriagedItem) => (findings.get(item)?.evidence.length ?? 0) > 0;

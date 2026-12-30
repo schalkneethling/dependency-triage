@@ -653,12 +653,88 @@ describe("the reasons", () => {
 
   test("say what was not checked", () => {
     const facts = { warnings: ["Someone added a commit."] };
-    const { rest } = run([[item("x"), clear], [feature("y")], [item("z", { security: "yes" })]], {
-      facts,
-      triage: { total: 5 },
-    });
+    const used = { touchesUsage: "yes" } as const;
+    const { rest } = run(
+      [
+        [item("x"), clear],
+        [feature("y")],
+        [item("w", used)],
+        [item("v", { ...used, result: "routine" })],
+        [item("z", { security: "yes" })],
+      ],
+      { facts, triage: { total: 7 } },
+    );
     expect(rest[0]).toContain(
-      "Someone added a commit. 2 release notes were not analyzed. 1 other release note was not compared with the code of the project. 1 security fix is not settled, so see the full report.",
+      "Someone added a commit. 2 release notes were not analyzed. 1 release note that can matter was not compared with the code of the project. 1 security fix is not settled, so see the full report.",
+    );
+  });
+
+  test("say when nothing was compared with the code", () => {
+    const sentence = "Claude compared nothing with the code of the project.";
+    expect(run([[item("x")]])).toMatchObject({
+      answer: "Not known",
+      rest: [`**Before merging:** not known. ${sentence}`],
+    });
+    expect(run([[item("x", { result: "routine" })]]).rest[0]).not.toContain(sentence);
+    expect(run([[item("x"), clear], [item("y")]]).rest[0]).not.toContain(sentence);
+  });
+
+  test("leave out how many new features and fixes were not compared", () => {
+    const compared = { ...clear, kind: "fix" } as const;
+    expect(run([[item("x"), compared], [feature("y")], [item("z")]]).rest).toEqual([
+      "**Before merging:** nothing found.",
+    ]);
+  });
+
+  test.each<Partial<TriagedItem>>([
+    { touchesUsage: "yes" },
+    { result: "uncertain" },
+    { security: "uncertain" },
+    { kind: "deprecation" },
+    { isCut: true },
+  ])("count a release note with %j that was not compared", (more) => {
+    const compared = { ...clear, kind: "fix" } as const;
+    const { rest } = run([[item("x"), compared], [item("y", more)]]);
+    expect(rest[0]).toContain("1 release note that can matter was not compared");
+  });
+
+  test("leave out packages that the project does not install", () => {
+    const other = { otherPackages: ["b"] };
+    expect(run([[item("x", other)]])).toMatchObject({
+      answer: "No",
+      rest: ["**Before merging:** nothing found."],
+    });
+    // SubQ does not rule these out, so they count.
+    expect(run([[item("x", { ...other, breaking: "uncertain" })]]).answer).toBe("Perhaps");
+    expect(run([[item("x", { ...other, breaking: "yes" })]]).answer).toBe("Perhaps");
+    for (const more of [
+      { security: "uncertain" },
+      { security: "yes" },
+      { isCut: true },
+      { workaround: {} as TriagedItem["workaround"] },
+    ] satisfies Partial<TriagedItem>[]) {
+      expect(run([[item("x", { ...other, ...more })]]).answer).toBe("Not known");
+    }
+  });
+
+  test("leave out a security fix for which nobody has to do more", () => {
+    const fix = item("x", { security: "yes" });
+    const done = { ...unknown, kind: "security", needsWork: "no" } as const;
+    expect(run([[fix, done]]).rest).toEqual(["**Before merging:** nothing found."]);
+    // Claude has to look at the project, so that a release note alone cannot settle it.
+    expect(run([[fix, { ...done, searched: [], evidence: [] }]]).rest[0]).toContain(
+      "1 security fix is not settled",
+    );
+  });
+
+  test("leave out a change that applies by itself, although SubQ calls it a new feature", () => {
+    const change = { ...clear, kind: "fix" } as const;
+    expect(run([[feature("x"), change]])).toMatchObject({
+      answer: "No",
+      rest: ["**Before merging:** nothing found."],
+    });
+    expect(run([[feature("x"), { ...clear, kind: "feature" }]]).answer).toBe(
+      "Only for a new feature",
     );
   });
 

@@ -193,6 +193,15 @@ function dependentsOf(lockfile, name, versions) {
 	}
 	return [...found].sort();
 }
+/** Lists every package in a pnpm lockfile. One of version 5 gives none, because it has other keys. */
+function packageNames(lockfile) {
+	let section = "";
+	return lockfile.split(/\r?\n/).flatMap((line) => {
+		section = /^(\w+):/.exec(line)?.[1] ?? section;
+		const name = PACKAGE_KEY.exec(`+${line.replace(/ \{\}$/, "")}`)?.[2];
+		return name && ["packages", "snapshots"].includes(section) ? [name] : [];
+	});
+}
 /** Leaves out the versions of the updates that the pull request names. */
 function lockfileOnlyChanges(changes, updates) {
 	return changes.map(({ name, removed, added }) => {
@@ -4825,8 +4834,24 @@ function repositoryUrl(field) {
 * Dependabot takes it from the registry, and no release note is part of the message.
 */
 function sourceOf(message, name) {
+	return repositoryUrl(addressOf(message, name));
+}
+function addressOf(message, name) {
 	const [, address] = message.split(`[${name}](`, 2);
-	return address && repositoryUrl(address.slice(0, address.indexOf(")")));
+	return address?.slice(0, address.indexOf(")"));
+}
+/** The folder of a package in its repository, when Dependabot's commit message links to it. */
+function folderOf(message, name, source) {
+	const address = addressOf(message, name) ?? "";
+	const folder = /\/tree\/HEAD\/([\w@.-]+(?:\/[\w@.-]+)*)\/?$/.exec(address)?.[1];
+	return folder && !folder.split("/").some((part) => /^\.+$/.test(part)) && repositoryUrl(address)?.toLowerCase() === source.toLowerCase() ? folder : void 0;
+}
+const SCOPE_NAMES = String.raw`@?[\w./-]+(?:, ?@?[\w./-]+)*`;
+const SCOPE = new RegExp(String.raw`^(?:\*\*(${SCOPE_NAMES})(?::\*\*|\*\*:)|[a-z]+\((${SCOPE_NAMES})\):|(${SCOPE_NAMES}):)(?:\s|$)`);
+/** What a release note names at its start as the part that changed, without the scope of npm. */
+function scopesOf(text) {
+	const [, ...found] = SCOPE.exec(text) ?? [];
+	return (found.find(Boolean)?.split(/, ?/) ?? []).map((name) => name.replace(/^@[^/]*\//, ""));
 }
 // src/http.ts
 const TIMEOUT_MS$1 = 2e4;
@@ -5176,6 +5201,71 @@ function installedSource(root, ecosystem, name) {
 		return;
 	}
 }
+// src/other-packages.ts
+/**
+* Adds the names of those packages to each such release note. A name counts only when it starts like
+* the folder of the updated package, such as `client-`, and the repository has a folder for it next
+* to that one. So a topic such as "css" is no package, and neither is a folder such as `utils`, which
+* can be a part of the updated package that has no name of its own on npm. When something is not known, for example because the project has another lockfile than
+* that of pnpm, the release notes stay as they are.
+*/
+async function markOtherPackages({ github, root, files, releases, sources, message }) {
+	const installed = installedNames(root, files);
+	if (!installed) return releases;
+	const updated = new Set([...sources].flatMap(([name, source]) => [name, folderOf(message, name, source) ?? name].map((path) => posix.basename(path))));
+	const listed = /* @__PURE__ */ new Map();
+	const listFolders = (source, path) => {
+		const key = `${source}/${path}`;
+		const known = listed.get(key) ?? github.folders(source, path).catch(() => []);
+		listed.set(key, known);
+		return known;
+	};
+	return Promise.all(releases.map(async (release) => {
+		const source = sources.get(release.package);
+		const folder = source && folderOf(message, release.package, source);
+		const parent = folder && posix.dirname(folder);
+		const family = /^[^-]+-/.exec(posix.basename(folder ?? ""))?.[0];
+		if (!family || !parent || parent === ".") return release;
+		const isOther = (name) => name.startsWith(family) && !updated.has(name) && !installed(name);
+		const named = release.items.map(({ text }) => {
+			const lines = text.split("\n").map((line) => scopesOf(line.replace(/^[-*+]\s+/, "")));
+			const scopes = [...new Set(lines.flat())];
+			const isOwn = text.split(/[^\w-]+/).some((word) => updated.has(word));
+			return lines[0].length > 0 && !isOwn && scopes.every(isOther) ? scopes : [];
+		});
+		if (named.every(({ length }) => length === 0)) return release;
+		const folders = await listFolders(source, parent);
+		return {
+			...release,
+			items: release.items.map((item, index) => {
+				const names = named[index];
+				return names.length > 0 && names.every((name) => folders.includes(name)) ? {
+					...item,
+					otherPackages: names
+				} : item;
+			})
+		};
+	}));
+}
+/**
+* Returns a function that says whether the project can have a package with this folder name, before
+* or after the update. `@babel/parser` is in the folder `babel-parser`, so the end of a name is enough.
+*/
+function installedNames(root, files) {
+	const lockfiles = files.map(({ path }) => path).filter((path) => /(^|\/)pnpm-lock\.yaml$/.test(path));
+	const names = new Set(lockfileChanges(files).map(({ name }) => name));
+	try {
+		for (const path of lockfiles) {
+			const found = packageNames(readFileSync(join(root, path), "utf8"));
+			if (found.length === 0) return;
+			found.forEach((name) => names.add(name));
+		}
+	} catch {
+		return;
+	}
+	const flat = [...names].map((name) => `-${name.replace("@", "").replaceAll("/", "-")}`);
+	return flat.length > 0 ? (folder) => flat.some((name) => name.endsWith(`-${folder}`)) : void 0;
+}
 // src/core/markers.ts
 /**
 * Compares the `remove-when` field of a workaround marker with the new versions of the package.
@@ -5403,6 +5493,13 @@ async function gatherFacts(github, pull, root) {
 		message,
 		body
 	});
+	const releases = await markOtherPackages({
+		github,
+		root,
+		files,
+		message,
+		...read
+	});
 	const { notes: useNotes, limits, ...use } = gatherUse({
 		...project,
 		files
@@ -5411,7 +5508,7 @@ async function gatherFacts(github, pull, root) {
 		ecosystem: project.ecosystem,
 		updates,
 		lockfileOnly: lockfileOnlyChanges(lockfileChanges(files), updates),
-		releases: read.releases,
+		releases,
 		sources: read.sources,
 		use,
 		limits,
@@ -5488,6 +5585,15 @@ const isImportant = (item, finding) => isSecurity(item, finding) || item.kind ==
 const isSensitive = ({ breaking, security }) => breaking === "uncertain" || security === "uncertain";
 /** Whether a release note only offers something, so its impact does not count. */
 const isFeature = (item, finding) => !isBreaking(item, finding) && !isImportant(item, finding) && !isSensitive(item) && (finding?.kind === "feature" || item.kind === "new_feature" && finding?.impact !== "impacts");
+/**
+* Whether a release note is only about packages that the project does not install. One that can be
+* breaking or a security fix is never left out, because the package can contain code of the others.
+*/
+const isAboutOthers = (item) => item.otherPackages !== void 0 && item.breaking === "no" && item.security === "no" && !item.isCut && !item.workaround;
+/** Whether a release note has to be compared with the code of the project. */
+const isCandidate = (item) => item.result !== "routine" && !isAboutOthers(item);
+/** Whether the triage says that a change only offers or fixes something that the project does not use. */
+const isMinor = (item) => item.result === "candidate" && item.breaking === "no" && item.security === "no" && item.touchesUsage !== "yes" && item.kind !== "deprecation" && !item.isCut;
 const isUncertain = (item) => item.result === "uncertain" || isSensitive(item);
 /** Whether a section other than the one for workarounds shows the release note. */
 const isShown = (item, finding) => isBreaking(item, finding) || isImportant(item, finding) || isFeature(item, finding) || isUncertain(item) || finding?.impact === "impacts";
@@ -5568,7 +5674,7 @@ function screen({ checks, readiness, facts, triage, investigation }) {
 	];
 	const features = triage.items.filter((item) => {
 		const finding = findings.get(item);
-		return finding && isFeature(item, finding) && finding.evidence.length > 0 && !unsettled.includes(item);
+		return finding?.kind === "feature" && isFeature(item, finding) && finding.evidence.length > 0 && !unsettled.includes(item);
 	});
 	const cleanups = workaroundPoints(facts, triage, investigation, (item, more) => point(item, more));
 	const sending = triage.items.filter((item) => {
@@ -5595,11 +5701,11 @@ function screen({ checks, readiness, facts, triage, investigation }) {
 		...cleanups
 	];
 	const unknown = inUse.filter((name) => {
-		const candidates = triage.items.filter((item) => item.package === name && item.result !== "routine");
+		const candidates = triage.items.filter((item) => item.package === name && isCandidate(item));
 		const isCompared = candidates.length === 0 || candidates.some((item) => findings.has(item));
 		return isUnread(name, facts, triage) || !isCompared;
 	});
-	const isUncompared = findings.size === 0 && triage.items.some((item) => item.result !== "routine" && inUse.includes(item.package));
+	const isUncompared = findings.size === 0 && triage.items.some((item) => isCandidate(item) && inUse.includes(item.package));
 	const answer = before.length > 0 || readiness.value === "not ready" ? "Yes, before you merge" : open.length > 0 ? "Perhaps" : updates.length === 0 || unknown.length > 0 && unknown.length === inUse.length ? "Not known" : unknown.length > 0 ? `Not known for ${unknown.length > 1 ? `${unknown.length} packages` : codeSpan(unknown[0])}` : worth.length > 0 ? `Only for ${listOf$1([
 		...sending.length > 0 ? ["the data that it sends"] : [],
 		...deprecated.length > 0 ? ["a deprecation"] : [],
@@ -5619,7 +5725,7 @@ function screen({ checks, readiness, facts, triage, investigation }) {
 	})).toSorted((a, b) => Number(a.isChecked) - Number(b.isChecked));
 	const fixes = triage.items.filter((item) => {
 		const finding = findings.get(item);
-		return isSecurity(item, finding) && inUse.includes(item.package) && ![...affecting, ...unsettled].includes(item) && !(finding && isSettled(item, finding));
+		return isSecurity(item, finding) && inUse.includes(item.package) && ![...affecting, ...unsettled].includes(item) && !(finding && (finding.needsWork === "no" && hasLooked(finding) || isSettled(item, finding)));
 	}).length;
 	const unfound = [...new Set(unsettled.map((item) => item.package))].filter((name) => isNotFound(use, name));
 	const shown = [[
@@ -5758,14 +5864,14 @@ function gaps(facts, triage, { reader, inUse, isUncompared, findings }) {
 	const elsewhere = names.filter((name) => own(name).some(({ isElsewhere }) => isElsewhere));
 	const without = names.filter((name) => !elsewhere.includes(name) && own(name).every(({ items }) => items.length === 0));
 	const missed = triage.total - triage.items.length;
-	const uncompared = triage.items.filter((item) => item.result !== "routine" && inUse.includes(item.package) && !findings.has(item) && !isBreaking(item) && !isSecurity(item)).length;
+	const uncompared = triage.items.filter((item) => isCandidate(item) && !isMinor(item) && inUse.includes(item.package) && !findings.has(item) && !isBreaking(item) && !isSecurity(item)).length;
 	return [
 		...warnings,
 		updates.length === 0 ? "The pull request does not say which packages it updates." : "",
 		elsewhere.length > 0 ? `Release notes of ${codeSpans(elsewhere)} are on another page, which was not read.` : "",
 		without.length > 0 ? `No release notes were found for ${codeSpans(without)}.` : "",
 		missed > 0 ? `${triage.items.length === 0 ? missed === 1 ? "The release note was" : "The release notes were" : `${counted$1(missed, "release note")} ${missed === 1 ? "was" : "were"}`} not analyzed.` : "",
-		isUncompared ? `${reader} compared nothing with the code of the project.` : uncompared > 0 ? `${counted$1(uncompared, "other release note")} ${uncompared === 1 ? "was" : "were"} not compared with the code of the project.` : ""
+		isUncompared ? `${reader} compared nothing with the code of the project.` : uncompared > 0 ? `${counted$1(uncompared, "release note")} that can matter ${uncompared === 1 ? "was" : "were"} not compared with the code of the project.` : ""
 	].filter(Boolean);
 }
 /** Says that the project does not use some packages itself, and where a single one comes from. */
@@ -5849,7 +5955,6 @@ function renderReview(input) {
 	const failures = failureBlocks(logs, facts, investigation);
 	const states = stateBlocks(checks ?? []);
 	const uses = { items: detailLines(facts) };
-	const isLarge = facts.updates.length >= LARGE_GROUP;
 	const comment = [
 		{
 			heading: "Checks",
@@ -5862,12 +5967,7 @@ function renderReview(input) {
 		},
 		{
 			heading: "Updates",
-			blocks: [...updateBlocks(facts), ...isLarge ? [] : [uses]]
-		},
-		{
-			heading: "Where the project uses them",
-			isFolded: true,
-			blocks: isLarge ? [uses] : []
+			blocks: updateBlocks(facts)
 		},
 		{
 			heading: "What was not checked",
@@ -5948,8 +6048,8 @@ function triageResult({ provider, total, items }, { releases }) {
 	if (total === 0) return elsewhere === 0 ? "No release notes were found." : "The release notes are on another page, which was not read, so read them before you merge.";
 	const linked = elsewhere === 0 ? "" : ` ${counted(elsewhere, "release")} ${elsewhere === 1 ? "links" : "link"} to notes on another page, which was not read, so read those before you merge.`;
 	if (items.length === 0) return `What the release notes say was not analyzed, so read them before you merge.${linked}`;
-	const open = items.filter(({ result }) => result !== "routine").length;
-	const found = open === 0 ? `${provider} found only routine changes in the ${counted(items.length, "release note")} that it read.` : `Of the ${counted(items.length, "release note")} that ${provider} read, ${open} ${open === 1 ? "needs" : "need"} a closer look.`;
+	const open = items.filter(isCandidate).length;
+	const found = items.every(({ result }) => result === "routine") ? `${provider} found only routine changes in the ${counted(items.length, "release note")} that it read.` : `Of the ${counted(items.length, "release note")} that ${provider} read, ${open === 0 ? "none" : open} ${open <= 1 ? "needs" : "need"} a closer look.`;
 	const rest = total - items.length;
 	return `${found}${rest === 0 ? "" : ` Read the other ${rest === 1 ? "one" : rest} before you merge.`}${linked}`;
 }
@@ -5980,15 +6080,16 @@ function noteBlocks(facts, triage, investigation) {
 		const words = finding ? explain$2(finding, reader, impact) : "";
 		return `- ${quoteItem(item, triage, facts)}${words && `\n  ${words}`}`;
 	}) });
-	const breaking = triage.items.filter(has(isBreaking));
-	const important = triage.items.filter((item) => has(isImportant)(item) && !breaking.includes(item));
-	const features = triage.items.filter(has(isFeature));
+	const items = triage.items.filter((item) => !isAboutOthers(item));
+	const breaking = items.filter(has(isBreaking));
+	const important = items.filter((item) => has(isImportant)(item) && !breaking.includes(item));
+	const features = items.filter(has(isFeature));
 	const shown = /* @__PURE__ */ new Set([
 		...breaking,
 		...important,
 		...features
 	]);
-	const rest = triage.items.filter((item) => !shown.has(item));
+	const rest = items.filter((item) => !shown.has(item));
 	const uncertain = rest.filter(isUncertain);
 	const unsettled = uncertain.filter(hasImpact("unable-to-determine"));
 	const isUseful = (item) => (findings.get(item)?.evidence.length ?? 0) > 0;
@@ -6836,8 +6937,8 @@ Give exactly one finding for each release note.
 - "security": it fixes a vulnerability.
 - "data-collection": the release note says something about data that the package collects or sends to someone unless the user turns it off, such as new data, a new default, or a new setting for it. Telemetry, usage statistics, and the upload of project metadata are examples. A setting that turns off something else, such as an animation, is not.
 - "deprecation": something still works, and will be removed.
-- "feature": it adds something that a project can choose to use.
-- "fix": it corrects wrong behavior.
+- "feature": it adds something that does nothing until a project chooses to use it.
+- "fix": it corrects wrong behavior, or it improves something and applies by itself. A setting that turns such a change off does not make it a "feature".
 - "routine": documentation, tests, refactoring, and other internal work.
 
 "impact" says what the change does to this project:
@@ -6858,7 +6959,7 @@ Give exactly one finding for each release note.
 
 "needsWork" says whether somebody has to do something in this project because of the change. The comment asks the reviewer to stop before the merge for each "yes", so a wrong "yes" costs them time, and a wrong "no" breaks their project.
 - "yes": without a change to the code, the configuration, or a setting, or without a migration step, something in this project stops working, works differently in a way that matters, or stays open to a vulnerability that the update fixes. Or this update starts to send data, and nothing in the project turns that off.
-- "no": nothing has to be done. This is also the answer when the change applies by itself, when it only fixes or improves something, when the package already did this before the update, and for a "feature". It is the answer too when a check in "passedChecks" already ran what the change can break, and the files show that this check runs it.
+- "no": nothing has to be done. This is also the answer when the change applies by itself, when it only fixes or improves something, when the package already did this before the update, when it is only about an option, a command, or a platform that the files show the project does not use, and for a "feature". It is the answer too when a check in "passedChecks" already ran what the change can break, and the files show that this check runs it.
 - "unknown": the files do not settle it. Say in "explanation" what is open.
 
 "workaround" is the file and line of code in the project that exists only because of the problem that this release note fixes, with your confidence. "workarounds" in the data lists the ones that the project marked, and you can find others. Cite only a line that a tool showed you. Use null when there is none.`;
@@ -7514,12 +7615,17 @@ async function investigate({ facts, triage, logs, root, provider, env, fetch, co
 		cause: "",
 		notes: []
 	};
-	const candidates = triage.items.filter((item) => item.result !== "routine");
+	const candidates = triage.items.filter(isCandidate);
 	const packages = [...Map.groupBy(candidates, (item) => item.package)];
 	const failures = groupLogs(logs).map((group) => ({
 		checks: group.map(({ check }) => check.name),
 		lines: group[0].excerpt.lines
 	}));
+	const others = triage.items.filter(isAboutOthers);
+	for (const [label, items] of Map.groupBy(others, (item) => item.package)) {
+		const names = [...new Set(items.flatMap(({ otherPackages = [] }) => otherPackages))];
+		result.notes.push(`${codeSpan(label)}: ${items.length === 1 ? "1 release note is" : `${items.length} release notes are`} about other packages of the same repository, which this project does not install: ${codeSpans(names)}.`);
+	}
 	const isSettled = candidates.length === 0 && triage.items.length === triage.total;
 	if (!triage.isAllowed || isSettled && failures.length === 0) return result;
 	const problem = provider.findProblem(env);
@@ -7859,8 +7965,9 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 		key,
 		fetch
 	});
-	const queue = all.slice(0, config.maxItems);
-	const missed = all.slice(config.maxItems).map((item) => ({
+	const wanted = [...all.filter((item) => !item.otherPackages), ...all.filter((item) => item.otherPackages)];
+	const queue = wanted.slice(0, config.maxItems);
+	const missed = wanted.slice(config.maxItems).map((item) => ({
 		item,
 		reason: `a review sends at most ${config.maxItems} (\`maxItems\`)`
 	}));
@@ -8333,6 +8440,12 @@ function createGitHub({ apiUrl, repository, token, fetch }) {
 				releases,
 				isCut: url !== void 0
 			};
+		},
+		/** The folders inside a folder of a public repository on github.com. This needs no permission. */
+		async folders(source, path) {
+			if (new URL(apiUrl).host !== "api.github.com" || !source.startsWith("https://github.com/")) return [];
+			const { data } = await getJson(`${apiUrl}/repos/${source.slice(19)}/contents/${path}`);
+			return data.filter(({ type }) => type === "dir").map(({ name }) => name);
 		},
 		comments: (number) => getAll(`/issues/${number}/comments`, (page) => page),
 		createComment: (number, body) => http.write("POST", `${base}/issues/${number}/comments`, headers, { body }),

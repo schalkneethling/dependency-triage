@@ -759,11 +759,38 @@ describe("the limits", () => {
     expect(requests).toEqual([]);
   });
 
+  test("release notes about packages that are not installed are only counted", async () => {
+    const other = (text: string, more: Partial<TriagedItem> = {}) => ({
+      ...note("a"),
+      text,
+      otherPackages: [text],
+      ...more,
+    });
+    const { requests, notes } = await run({
+      items: [
+        other("x"),
+        other("y", { result: "routine" }),
+        other("x"),
+        other("z", { breaking: "uncertain" }),
+        other("w", { security: "yes" }),
+      ],
+    });
+    expect(requests.flatMap(notesIn)).toEqual(["w", "z"]);
+    expect(notes).toContain(
+      "`a`: 3 release notes are about other packages of the same repository, which this project does not install: `x`, `y`.",
+    );
+    const alone = await run({ items: [other("x")] });
+    expect(alone.requests).toEqual([]);
+    expect(alone.notes).toEqual([
+      "`a`: 1 release note is about other packages of the same repository, which this project does not install: `x`.",
+    ]);
+  });
+
   test("a package that needs too many tokens leaves the others", async () => {
     const long = { ...note("a"), text: "x".repeat(4_000) };
     const { requests, notes } = await run({
       items: [long, note("b")],
-      config: { maxInputTokens: 13_500 },
+      config: { maxInputTokens: 13_700 },
     });
     expect(requests.map(packageOf)).toEqual(["b"]);
     expect(notes).toEqual([expect.stringContaining("`a`: 1 release note was not compared")]);

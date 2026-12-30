@@ -44,8 +44,9 @@ async function review({
 
 test("the evidence of a routine update has its use and its limits", async () => {
   const { comment, full } = await review({ files: project });
-  expect(comment).toContain("11 release notes for `5.9.3`, `5.9.2`, `5.9.1`.");
-  expect(comment).toContain(
+  expect(comment).not.toContain("release notes for");
+  expect(full).toContain("11 release notes for `5.9.3`, `5.9.2`, `5.9.1`.");
+  expect(full).toContain(
     "Imported in 1 file: `scripts/generate-standard-site-records.ts`. Imported names: `parse`.",
   );
   expect(full).toContain("Bin names were unavailable for `devalue`");
@@ -112,8 +113,8 @@ describe("an action whose notes Dependabot shortened", () => {
       { tag_name: "v7.0.1", name: null, draft: false, body: "* a\r\n* b @octocat" },
       { tag_name: "v5.0.0", name: null, draft: false, body: "* c" },
     ];
-    const { comment, gaps } = await review({ ...action, extra: { [route]: releases } });
-    expect(comment).toContain(
+    const { full, gaps } = await review({ ...action, extra: { [route]: releases } });
+    expect(full).toContain(
       "- `actions/checkout`: 2 release notes for `7.0.1`. Used in 1 workflow file: `.github/workflows/ci.yml`.",
     );
     expect(gaps).toBeUndefined();

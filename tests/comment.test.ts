@@ -151,25 +151,42 @@ describe("the comment", () => {
     expect(full).not.toContain("full report](");
   });
 
-  test("folds where the project uses the packages from five updates on", () => {
-    const group = (count: number) =>
-      renderBoth({
-        facts: {
-          updates: Array.from({ length: count }, (_, index) => update(`p${index}`)),
-          releases: Array.from({ length: count }, (_, index) => ({
-            package: `p${index}`,
+  test("leaves the use of the packages to the full report", () => {
+    const { comment, full } = renderBoth({
+      facts: {
+        updates: [update("a")],
+        releases: [
+          {
+            package: "a",
             version: "1.0.1",
             items: [{ id: "x", heading: "", text: "x" }],
             isElsewhere: false,
-          })),
-        },
-      }).comment;
-    expect(parts(group(4))).toEqual(["Checks", "Updates"]);
-    expect(group(4)).toContain("- `p3`: 1 release note for `1.0.1`.");
-    expect(parts(group(5))).toEqual(["Checks", "Updates", "folded: Where the project uses them"]);
-    expect(group(5)).toContain(
-      "<summary>Where the project uses them</summary>\n\n- `p0`: 1 release note",
-    );
+          },
+        ],
+      },
+    });
+    expect(section(comment, "Updates")).toMatch(/^Ecosystem: npm\n\n\|.*\|$/s);
+    expect(section(full, "Updates")).toContain("- `a`: 1 release note for `1.0.1`.");
+  });
+
+  test("leaves out release notes about packages that the project does not install", () => {
+    const other: Partial<TriagedItem> = {
+      kind: "new_feature",
+      result: "candidate",
+      otherPackages: ["b"],
+    };
+    const { full } = renderBoth({
+      facts: { updates: [update("a")] },
+      triage: { items: [item("Eight", other), item("Nine", { ...other, breaking: "yes" })] },
+    });
+    expect(full).not.toContain("Eight");
+    expect(section(full, "Breaking changes")).toContain("Nine");
+    expect(full).toContain("Of the 2 release notes that SubQ read, 1 needs a closer look.");
+    const alone = renderBoth({
+      facts: { updates: [update("a")] },
+      triage: { items: [item("Eight", other)] },
+    });
+    expect(alone.full).toContain("Of the 1 release note that SubQ read, none needs a closer look.");
   });
 });
 

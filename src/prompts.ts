@@ -30,8 +30,8 @@ Give exactly one finding for each release note.
 - "security": it fixes a vulnerability.
 - "data-collection": the release note says something about data that the package collects or sends to someone unless the user turns it off, such as new data, a new default, or a new setting for it. Telemetry, usage statistics, and the upload of project metadata are examples. A setting that turns off something else, such as an animation, is not.
 - "deprecation": something still works, and will be removed.
-- "feature": it adds something that a project can choose to use.
-- "fix": it corrects wrong behavior.
+- "feature": it adds something that does nothing until a project chooses to use it.
+- "fix": it corrects wrong behavior, or it improves something and applies by itself. A setting that turns such a change off does not make it a "feature".
 - "routine": documentation, tests, refactoring, and other internal work.
 
 "impact" says what the change does to this project:
@@ -52,7 +52,7 @@ Give exactly one finding for each release note.
 
 "needsWork" says whether somebody has to do something in this project because of the change. The comment asks the reviewer to stop before the merge for each "yes", so a wrong "yes" costs them time, and a wrong "no" breaks their project.
 - "yes": without a change to the code, the configuration, or a setting, or without a migration step, something in this project stops working, works differently in a way that matters, or stays open to a vulnerability that the update fixes. Or this update starts to send data, and nothing in the project turns that off.
-- "no": nothing has to be done. This is also the answer when the change applies by itself, when it only fixes or improves something, when the package already did this before the update, and for a "feature". It is the answer too when a check in "passedChecks" already ran what the change can break, and the files show that this check runs it.
+- "no": nothing has to be done. This is also the answer when the change applies by itself, when it only fixes or improves something, when the package already did this before the update, when it is only about an option, a command, or a platform that the files show the project does not use, and for a "feature". It is the answer too when a check in "passedChecks" already ran what the change can break, and the files show that this check runs it.
 - "unknown": the files do not settle it. Say in "explanation" what is open.
 
 "workaround" is the file and line of code in the project that exists only because of the problem that this release note fixes, with your confidence. "workarounds" in the data lists the ones that the project marked, and you can find others. Cite only a line that a tool showed you. Use null when there is none.`;

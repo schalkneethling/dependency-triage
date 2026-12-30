@@ -179,6 +179,16 @@ export function dependentsOf(lockfile: string, name: string, versions: string[])
   return [...found].sort();
 }
 
+/** Lists every package in a pnpm lockfile. One of version 5 gives none, because it has other keys. */
+export function packageNames(lockfile: string): string[] {
+  let section = "";
+  return lockfile.split(/\r?\n/).flatMap((line) => {
+    section = /^(\w+):/.exec(line)?.[1] ?? section;
+    const name = PACKAGE_KEY.exec(`+${line.replace(/ \{\}$/, "")}`)?.[2];
+    return name && ["packages", "snapshots"].includes(section) ? [name] : [];
+  });
+}
+
 /** Leaves out the versions of the updates that the pull request names. */
 export function lockfileOnlyChanges(
   changes: LockfileChange[],

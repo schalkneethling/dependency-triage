@@ -123,8 +123,13 @@ export async function triage({
   }
 
   const ask = provider.connect({ key, fetch });
-  const queue = all.slice(0, config.maxItems);
-  const missed = all.slice(config.maxItems).map((item) => ({
+  // Only the limit uses this order. The result keeps the order of the tiers.
+  const wanted = [
+    ...all.filter((item) => !item.otherPackages),
+    ...all.filter((item) => item.otherPackages),
+  ];
+  const queue = wanted.slice(0, config.maxItems);
+  const missed = wanted.slice(config.maxItems).map((item) => ({
     item,
     reason: `a review sends at most ${config.maxItems} (\`maxItems\`)`,
   }));
