@@ -1,25 +1,30 @@
 import { type Bucket, type Check, type Readiness, readinessLine } from "./core/checks.ts";
-import { groupFamilies, hasMajorBump } from "./core/lockfile.ts";
-import { isUpgrade } from "./core/semver.ts";
+import { groupFamilies } from "./core/lockfile.ts";
 import { type Block, renderReport } from "./core/report.ts";
 import { codeSpan, codeSpans, fence, prose, webLink } from "./core/text.ts";
 import type { Update } from "./core/updates.ts";
 import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
 import type { Finding } from "./findings.ts";
 import type { Investigation } from "./investigate.ts";
+import {
+  isBreaking,
+  isCalledRoutine,
+  isFeature,
+  isImportant,
+  isShown,
+  isUncertain,
+} from "./rules.ts";
+import { linkOf, placeText, screen } from "./screening.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
+import { findPackage, hasNoUse, isNotFound } from "./use.ts";
 
 // Turns what the review found into the report, for the job summary and the comment that post.ts
 // writes.
 
-export function renderComment({
-  checks,
-  readiness,
-  facts,
-  logs,
-  triage,
-  investigation,
-}: {
+export function renderComment(input: {
+  /** The commit that the review is about. */
+  commit: string;
+  now: Date;
   checks: Check[] | null;
   readiness: Readiness;
   facts: Facts;
@@ -27,22 +32,21 @@ export function renderComment({
   triage: Triage;
   investigation: Investigation;
 }): string {
-  const line = readinessLine(readiness);
-  const limits = [...facts.limits, ...triage.limits, ...investigation.notes];
-  if (readiness.value === "ready" && !needsACloserLook(facts, triage)) {
-    return renderReport({
-      verdict: `${PASSED} No update is a major version, a security fix, or a production dependency. ${triageResult(triage, facts)}`,
-      sections: { brief: briefBlocks({ ...facts, limits }, checks ?? []) },
-      readiness: line,
-    });
-  }
-  const notes = [...facts.notes, ...triage.notes, ...limits].map((note) => `- ${note}`);
+  const { commit, now, checks, readiness, facts, logs, triage, investigation } = input;
+  const notes = [
+    ...facts.notes,
+    ...triage.notes,
+    ...facts.limits,
+    ...triage.limits,
+    ...investigation.notes,
+  ];
   const { breaking, important, features, unsettled } = noteBlocks(facts, triage, investigation);
+  const summary = [triageResult(triage, facts), investigationResult(investigation)];
   return renderReport({
-    verdict: [verdictOf(readiness), triageResult(triage, facts), investigationResult(investigation)]
-      .filter(Boolean)
-      .join(" "),
+    ...screen(input),
+    origin: `Reviewed commit ${codeSpan(commit.slice(0, 7))} on ${now.toISOString().slice(0, 16).replace("T", " at ")} UTC.`,
     sections: {
+      summary: [{ items: summary.filter(Boolean), separator: " " }],
       checks: checkBlocks(checks ?? [], logs, facts, investigation),
       updates: updateBlocks(facts),
       lockfile: [
@@ -55,23 +59,10 @@ export function renderComment({
       important,
       features,
       workarounds: workaroundBlocks(facts, triage, investigation),
-      notes: [{ items: notes }, ...unsettled],
+      notes: [{ items: notes.map((note) => `- ${note}`) }, ...unsettled],
     },
-    readiness: line,
+    readiness: readinessLine(readiness),
   });
-}
-
-const PASSED = "**Every check passed or was skipped.**";
-
-function verdictOf({ value, reason }: Readiness): string {
-  switch (value) {
-    case "not ready":
-      return `**This pull request cannot be merged as it is: ${reason}.**`;
-    case "unknown":
-      return `**It is not known yet whether this pull request can be merged: ${reason}.**`;
-    case "ready":
-      return PASSED;
-  }
 }
 
 /** Says how much of the release notes was triaged, and what that found. */
@@ -116,51 +107,10 @@ function investigationResult({ provider, findings }: Investigation): string {
   return `${provider} compared ${counted(findings.size, "release note")} with the files that have to do with each package: ${affected} the project${rest}.`;
 }
 
-const isBreaking = (item: TriagedItem, finding?: Finding) =>
-  item.breaking === "yes" ||
-  finding?.kind === "breaking" ||
-  (item.breaking === "uncertain" && finding?.impact !== "not-affected");
-
-const IMPORTANT = new Set<Finding["kind"] | undefined>([
-  "security",
-  "deprecation",
-  "data-collection",
-]);
-const isImportant = (item: TriagedItem, finding?: Finding) =>
-  item.security === "yes" || item.kind === "deprecation" || IMPORTANT.has(finding?.kind);
-
-/** Whether the triage left open whether a release note is something that a reviewer must know. */
-const isSensitive = ({ breaking, security }: TriagedItem) =>
-  breaking === "uncertain" || security === "uncertain";
-
-/** Whether a release note only offers something, so its impact does not count. */
-const isFeature = (item: TriagedItem, finding?: Finding) =>
-  !isBreaking(item, finding) &&
-  !isImportant(item, finding) &&
-  !isSensitive(item) &&
-  (finding?.kind === "feature" || (item.kind === "new_feature" && finding?.impact !== "impacts"));
-
-const isUncertain = (item: TriagedItem) => item.result === "uncertain" || isSensitive(item);
-
-/** Whether a section other than the one for workarounds shows the release note. */
-const isShown = (item: TriagedItem, finding?: Finding) =>
-  isBreaking(item, finding) ||
-  isImportant(item, finding) ||
-  isFeature(item, finding) ||
-  isUncertain(item) ||
-  finding?.impact === "impacts";
-
-/** A change that the text model calls routine, for which no search of the code was needed. */
-const isCalledRoutine = (item: TriagedItem, finding?: Finding) =>
-  !isSensitive(item) &&
-  finding?.kind === "routine" &&
-  finding.said === "not-applicable" &&
-  finding.impact === "unable-to-determine";
-
 /**
- * Sorts the release notes into the sections. A "yes" of either model counts, so a text that directs
- * one of them cannot hide a change. The text model settles only what the triage left uncertain, and a
- * change that is perhaps breaking or a security fix only with a search of the code.
+ * Sorts the release notes into the sections, each into the first one that fits. The text model settles
+ * only what the triage left uncertain, and a change that is perhaps breaking or a security fix only
+ * with a search of the code.
  */
 function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) {
   const { provider: reader, findings } = investigation;
@@ -173,24 +123,21 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
   const isOpen = (item: TriagedItem) => !findings.has(item);
   const isCollecting = (item: TriagedItem) => findings.get(item)?.kind === "data-collection";
 
-  const quote = (items: TriagedItem[]) => quoted(items, triage);
-  const explained = (
-    items: TriagedItem[],
-    { impact, isRepeated = false }: { impact?: "shown" | "hidden"; isRepeated?: boolean } = {},
-  ) => ({
+  const quote = (items: TriagedItem[]) => ({
+    items: items.map((item) => `- ${quoteItem(item, triage, facts)}`),
+  });
+  const explained = (items: TriagedItem[], impact?: "shown" | "hidden") => ({
     items: items.map((item) => {
       const finding = findings.get(item);
-      // The section "Breaking changes" already explains a breaking change.
-      const words =
-        finding && !(isRepeated && isBreaking(item, finding))
-          ? explain(finding, reader, impact)
-          : "";
-      return `- ${quoteItem(item, triage)}${words && `\n  ${words}`}`;
+      const words = finding ? explain(finding, reader, impact) : "";
+      return `- ${quoteItem(item, triage, facts)}${words && `\n  ${words}`}`;
     }),
   });
 
   const breaking = triage.items.filter(has(isBreaking));
-  const important = triage.items.filter(has(isImportant));
+  const important = triage.items.filter(
+    (item) => has(isImportant)(item) && !breaking.includes(item),
+  );
   const features = triage.items.filter(has(isFeature));
   const shown = new Set([...breaking, ...important, ...features]);
   const rest = triage.items.filter((item) => !shown.has(item));
@@ -199,7 +146,7 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
   const isUseful = (item: TriagedItem) => (findings.get(item)?.evidence.length ?? 0) > 0;
   const openGroups = Map.groupBy(
     breaking.filter((item) => isOpen(item) && item.breaking === "yes"),
-    (item) => impactOf(item.package, facts),
+    (item) => useStateOf(item.package, facts),
   );
   return {
     breaking: [
@@ -211,7 +158,10 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
         lead: `${reader} could not determine whether these affect the project:\n`,
         ...explained(breaking.filter(hasImpact("unable-to-determine"))),
       },
-      ...[...openGroups].map(([impact, group]) => ({ lead: `${impact}\n`, ...quote(group) })),
+      ...[...openGroups].map(([state, group]) => ({
+        lead: `${impactOf(state, [...new Set(group.map((item) => item.package))])}\n`,
+        ...quote(group),
+      })),
       {
         lead: `${triage.provider} could not tell whether these are breaking:\n`,
         ...quote(breaking.filter((item) => isOpen(item) && item.breaking === "uncertain")),
@@ -224,11 +174,11 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
     important: [
       {
         lead: `${reader} says that these collect or send data that they did not before:\n`,
-        ...explained(important.filter(isCollecting), { impact: "shown", isRepeated: true }),
+        ...explained(important.filter(isCollecting), "shown"),
       },
       explained(
         [...important.filter((item) => !isCollecting(item)), ...rest.filter(hasImpact("impacts"))],
-        { impact: "shown", isRepeated: true },
+        "shown",
       ),
       {
         lead: `${triage.provider} could not settle these, and ${reader} found that they should not affect the project:\n`,
@@ -238,14 +188,14 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
     features: [
       {
         lead: `${reader} found code that could use these:\n`,
-        ...explained(features.filter(isUseful), { impact: "hidden" }),
+        ...explained(features.filter(isUseful), "hidden"),
       },
       quote(features.filter(isOpen)),
       {
         lead: `${reader} named no code that could use these:\n`,
         ...explained(
           features.filter((item) => !isOpen(item) && !isUseful(item)),
-          { impact: "hidden" },
+          "hidden",
         ),
       },
     ],
@@ -260,7 +210,7 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
       },
       {
         lead: `${triage.provider} could not settle these release notes, and ${reader} says that they are routine:\n`,
-        ...explained(unsettled.filter(has(isCalledRoutine)), { impact: "hidden" }),
+        ...explained(unsettled.filter(has(isCalledRoutine)), "hidden"),
       },
     ],
   };
@@ -311,20 +261,12 @@ function explain(
 
 const MAX_PLACES = 5;
 
-/** The end of a long path says more than its start, and it has the line. */
-function placeOf(file: string, line: number): string {
-  const text = `${file}:${line}`;
-  return codeSpan(text.length > 100 ? `…${text.slice(-99)}` : text);
-}
-
-const quoted = (items: TriagedItem[], triage: Triage) => ({
-  items: items.map((item) => `- ${quoteItem(item, triage)}`),
-});
+const placeOf = (file: string, line: number) => placeText(`${file}:${line}`);
 
 const MAX_HEADING = 200;
 
 /** Quotes a release note and its heading, with what the provider says about it. */
-function quoteItem(item: TriagedItem, { provider }: Triage): string {
+function quoteItem(item: TriagedItem, { provider }: Triage, facts: Facts): string {
   const { breaking, security, kind, touchesUsage, isCut } = item;
   const remarks = [
     { yes: "breaking", uncertain: "perhaps breaking", no: "" }[breaking],
@@ -336,7 +278,9 @@ function quoteItem(item: TriagedItem, { provider }: Triage): string {
   const said = remarks.length > 0 ? ` (${provider}: ${remarks.join(", ")})` : "";
   const heading = prose(item.heading, MAX_HEADING);
   const place = heading ? `, under "${heading}"` : "";
-  return `${codeSpan(item.package)} ${codeSpan(item.version)}${place}: ${sentence(item.text)}${said}.`;
+  const link = linkOf(item, facts);
+  const source = link ? ` (${webLink(link.name, link.url)})` : "";
+  return `${codeSpan(item.package)} ${codeSpan(item.version)}${source}${place}: ${sentence(item.text)}${said}.`;
 }
 
 const kinds: Record<string, string> = {
@@ -345,65 +289,23 @@ const kinds: Record<string, string> = {
   uncertain: "the kind of change is not clear",
 };
 
-/** What the use of a package says about its breaking changes, when no model compared them. */
-function impactOf(name: string, { use }: Facts): string {
-  const used = use.packages.find((entry) => entry.name === name);
-  const isUnused =
-    used !== undefined &&
-    !name.startsWith("@types/") &&
-    [
-      used.files,
-      used.opaqueFiles,
-      used.configFiles,
-      used.namedFiles,
-      used.scripts,
-      used.runFiles,
-    ].every((places) => places.length === 0);
-  if (!isUnused) {
-    return "Whether these affect the project was not checked:";
-  }
-  return used.bins?.names && !use.isPartial
-    ? `No use of ${codeSpan(name)} was found, so these should not impact the code of this project: nothing was found that imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, short names in a configuration, such as \`react\` for \`eslint-plugin-react\`, the configuration of a tool inside \`package.json\`, and commands that code starts were not searched.`
-    : `${codeSpan(name)}: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.`;
-}
+type UseState = "unused" | "not found" | "used";
+const useStateOf = (name: string, { use }: Facts): UseState =>
+  hasNoUse(use, name) ? "unused" : isNotFound(use, name) ? "not found" : "used";
 
-function needsACloserLook({ updates, lockfileOnly, notes, use }: Facts, triage: Triage): boolean {
-  return (
-    updates.length === 0 ||
-    updates.some(
-      ({ tier, level, from, to }) => tier === "A" || level === "unknown" || !isUpgrade(from, to),
-    ) ||
-    lockfileOnly.some(hasMajorBump) ||
-    notes.length > 0 ||
-    use.workarounds.length > 0 ||
-    triage.notes.length > 0 ||
-    triage.items.some(({ result }) => result !== "routine")
-  );
-}
-
-function briefBlocks(facts: Facts, checks: Check[]): Block[] {
-  const { updates, lockfileOnly, limits } = facts;
-  const { length } = lockfileOnly;
-  const packages = length === 1 ? "1 package" : `${length} packages`;
-  const added = lockfileOnly.filter(({ removed }) => removed.length === 0).length;
-  const news = added > 0 ? `, of which ${added} ${added === 1 ? "is" : "are"} new` : "";
-  return [
-    {
-      items: updates.map(({ name, from, to, level, type }) => {
-        const kind = [level, types[type]].filter(Boolean).join(", ");
-        return `- ${codeSpan(name)}: ${versions([from], [to])} (${kind})`;
-      }),
-    },
-    {
-      items:
-        length > 0
-          ? [`The lockfile also has changes to ${packages} that Dependabot does not list${news}.`]
-          : [],
-    },
-    { items: detailLines(facts) },
-    namedChecks(checks, "Skipped", "skipping"),
-    { items: limits.map((limit) => `- ${limit}`) },
-  ];
+/**
+ * What the use of some packages says about their breaking changes, when no model compared them. They
+ * share the text, because a grouped update can have a hundred of them. Each change names its package.
+ */
+function impactOf(state: UseState, names: string[]): string {
+  const [it, runs] = names.length === 1 ? ["this package", "it"] : ["these packages", "them"];
+  const start =
+    state === "unused"
+      ? "so these should not impact the code of this project"
+      : `but another package can load ${runs}, so whether these affect the project is not known`;
+  return state !== "used"
+    ? `No use of ${codeSpans(names)} was found, ${start}: nothing was found that imports or configures ${it}, and no package script runs ${runs}. No workflow or shell script was found that runs ${runs}, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, short names in a configuration, such as \`react\` for \`eslint-plugin-react\`, the configuration of a tool inside \`package.json\`, and commands that code starts were not searched.`
+    : "Whether these affect the project was not checked:";
 }
 
 /** Says which release notes were read for each package, and where the project uses it. */
@@ -412,13 +314,15 @@ function detailLines({ releases, use, updates }: Facts): string[] {
   return [...names].flatMap((name) => {
     const own = releases.filter((release) => release.package === name);
     const { length } = own.flatMap(({ items }) => items);
-    const used = use.packages.find((entry) => entry.name === name);
+    const used = findPackage(use, name);
+    const neededBy = use.undeclared?.find((entry) => entry.name === name)?.neededBy ?? [];
     const action = use.actions.find((entry) => entry.name === name);
     const details = [
       length > 0
         ? `${counted(length, "release note")} for ${codeSpans(own.map(({ version }) => version))}.`
         : "",
       used ? useOf(used) : "",
+      neededBy.length > 0 ? `It comes in through ${codeSpans(neededBy)}.` : "",
       action
         ? `Used in ${counted(action.files.length, "workflow file")}: ${codeSpans(action.files)}.`
         : "",
@@ -464,10 +368,11 @@ const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 
 const sentence = (text: string) => prose(text.replace(/\.$/, ""));
 
 function workaroundBlocks(
-  { use: { workarounds } }: Facts,
+  facts: Facts,
   triage: Triage,
   { provider: reader, findings }: Investigation,
 ): Block[] {
+  const { workarounds } = facts.use;
   const [removable, others] = [true, false].map((isRemovable) =>
     workarounds.filter((workaround) => workaround.isRemovable === isRemovable),
   );
@@ -478,7 +383,7 @@ function workaroundBlocks(
   const quoteOnce = (item: TriagedItem) => {
     const finding = findings.get(item);
     const words = finding && !isShown(item, finding) ? explain(finding, reader, "shown") : "";
-    return `${quoteItem(item, triage)}${words && `\n  ${words}`}`;
+    return `${quoteItem(item, triage, facts)}${words && `\n  ${words}`}`;
   };
   return [
     {

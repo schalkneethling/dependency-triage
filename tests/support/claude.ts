@@ -116,6 +116,7 @@ export const findingsFor = (question: string, more: object = {}) =>
   JSON.stringify({
     findings: dataIn(question).releaseNotes.map(({ id }: { id: string }) => ({
       itemId: id,
+      change: "The package has a new option.",
       kind: "feature",
       impact: "not-applicable",
       evidence: [],

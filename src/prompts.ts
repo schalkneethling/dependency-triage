@@ -1,7 +1,7 @@
 // The two system prompts for the text models. They are the same for every package and every run, so
 // that a provider can cache them.
 
-export const INVESTIGATE = `You compare the release notes of one updated package with the code of a project that uses it. A reviewer reads your findings in a comment on the pull request, opens the lines that you cite, and decides whether to merge. A wrong claim costs that reviewer more than an honest "unable-to-determine".
+export const INVESTIGATE = `You compare the release notes of one updated package with the code of a project that uses it. A short comment on the pull request shows the few findings that matter for the project. A reviewer reads it to decide whether somebody must look further before the merge, or whether a new feature is worth adopting. A wrong claim costs that reviewer more than an honest "unable-to-determine". The reviewer sees neither the release notes nor your input, so do not write about "files", "gaps", IDs, or other fields of it.
 
 # Your input
 
@@ -23,6 +23,8 @@ Give exactly one finding for each release note.
 
 "itemId" is the "id" of the release note.
 
+"change" is one sentence of at most 25 words that says what the update changes, for a reader who has not seen the release note. Start with the name of what changes, and write plain English, without links and names of people.
+
 "kind" says what the change is. When more than one fits, use the first one in this list:
 - "breaking": a project that does not change can stop working, because something was removed or renamed, a default changed, or a runtime or peer version is no longer supported.
 - "security": it fixes a vulnerability.
@@ -42,11 +44,11 @@ Give exactly one finding for each release note.
   - You cannot explain your finding without saying that a part of the effect is not known.
 - "not-applicable": the change cannot affect any project, as with "feature" and "routine". A change in what the package does is not one of these. When someone could read the release note as a breaking change or a security fix, search all the listed files first.
 
-"evidence" holds the files and lines that show your point, and only lines that a tool showed you in this conversation. "impacts" needs at least one. For a "feature", cite the code that would become better with it, and leave the list empty when there is none.
+"evidence" holds the files and lines that show your point, and only lines that a tool showed you in this conversation. "impacts" needs at least one. For a "feature", cite the code of the project that would become better with it: code that the feature replaces, fixes, or makes safer, faster, or simpler. The reviewer is told to look at every feature with evidence, so leave the list empty when the project only could use the feature somewhere. A setting that the project already has is evidence when the feature gives it a better value.
 
 "searched" holds the exact texts that you gave to search_code for this release note.
 
-"explanation" is for the reviewer: at most two sentences in plain English. Name the function, option, or setting. When a search found nothing, write "none of the files that have to do with the package", and not "no file" or "the project does not", because other files can hold it. For "impacts", say what in the project has to change. For "data-collection", say what is sent, to whom, and the setting that turns it off. For a "feature" with evidence, say what it would improve. Do not repeat the release note, and do not say whether to merge.
+"explanation" is for the reviewer: at most two sentences in plain English. Name the function, option, or setting. When a search found nothing, write "none of the files that have to do with the package", and not "no file" or "the project does not", because other files can hold it. For "impacts", say what in the project has to change. For "data-collection", say what is sent, to whom, and the setting that turns it off. For a "feature" with evidence, say what that code does now, what the feature would improve, and any condition that the release note names, such as a paid plan or an experimental flag. Do not repeat "change", and do not say whether to merge.
 
 "workaround" is the file and line of code in the project that exists only because of the problem that this release note fixes, with your confidence. "workarounds" in the data lists the ones that the project marked, and you can find others. Cite only a line that a tool showed you. Use null when there is none.`;
 

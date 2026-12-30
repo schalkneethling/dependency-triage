@@ -42,6 +42,7 @@ test("the recorded github-actions update", async () => {
       unreadFiles: [],
       workarounds: [],
     },
+    warnings: [],
     notes: [`${noRelease} ${partly}`],
     limits: [],
   });
@@ -103,7 +104,11 @@ test.each([
   ],
 ])("a commit by %s is named", async (_case, commit, expected) => {
   const { pull, commits } = recordedPull("actions-update");
-  const { notes, updates } = await gather([...commits, { ...commits[0], ...commit }], null, pull);
-  expect(notes.join("\n")).toContain(expected);
+  const { warnings, updates } = await gather(
+    [...commits, { ...commits[0], ...commit }],
+    null,
+    pull,
+  );
+  expect(warnings.join("\n")).toContain(expected);
   expect(updates).toHaveLength(1);
 });

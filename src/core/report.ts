@@ -18,8 +18,8 @@ export interface Block {
 }
 
 const headings = {
-  /** The updates in the brief form. They follow the verdict without a heading. */
-  brief: "",
+  /** What the review did. It has no heading. */
+  summary: "",
   checks: "Checks",
   updates: "Updates",
   lockfile: "Lockfile changes",
@@ -33,24 +33,37 @@ const headings = {
 export type SectionName = keyof typeof headings;
 export type Sections = Partial<Record<SectionName, Block[]>>;
 
-const FOOTER =
-  "---\n\n_This review is advisory. Other people write release notes and logs, and text injected into them can make a breaking item look routine._";
+const ADVICE =
+  "_This review is advisory. Other people write release notes and logs, and text injected into them can make a breaking item look routine._";
 
-/** Puts the parts in their fixed order. The readiness line is always there, and always last. */
+/** A part that a reader opens. The empty lines make GitHub read what is inside as Markdown. */
+const folded = (title: string, content: string) =>
+  content ? [`<details>\n<summary>${title}</summary>\n\n${content}\n\n</details>`] : [];
+
+/**
+ * Puts the parts in their fixed order. The short part is always there in full, and the readiness line
+ * is always last. Only the evidence loses items when the report is too long.
+ */
 export function renderReport({
-  verdict,
+  short,
+  prompt = "",
+  origin,
   sections,
   readiness,
   limit = MAX_LENGTH,
 }: {
-  verdict: string;
+  short: string;
+  /** For another agent, as a code block. */
+  prompt?: string;
+  /** Says which commit the report is about, and when it was written. A later one replaces it. */
+  origin: string;
   sections: Sections;
   readiness: string;
   limit?: number;
 }): string {
   const shown = (Object.keys(headings) as SectionName[])
     .map((name) => ({
-      heading: headings[name] ? [`### ${headings[name]}`] : [],
+      heading: headings[name] ? [`#### ${headings[name]}`] : [],
       blocks: (sections[name] ?? [])
         .filter(({ items }) => items.length > 0)
         .map((block) => ({ ...block, count: block.items.length })),
@@ -58,9 +71,17 @@ export function renderReport({
     .filter(({ blocks }) => blocks.length > 0);
   const render = () =>
     [
-      verdict,
-      ...shown.flatMap(({ heading, blocks }) => [...heading, ...blocks.map(renderBlock)]),
-      FOOTER,
+      short,
+      ...folded("Prompt for another agent", prompt),
+      ...folded(
+        "Evidence",
+        shown
+          .flatMap(({ heading, blocks }) => [...heading, ...blocks.map(renderBlock)])
+          .join("\n\n"),
+      ),
+      "---",
+      origin,
+      ADVICE,
       readiness,
     ].join("\n\n");
 

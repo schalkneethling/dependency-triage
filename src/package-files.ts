@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { codeSpan } from "./core/text.ts";
-import type { Use } from "./use.ts";
+import { findPackage, type Use } from "./use.ts";
 
 // Files that often hold a token or a key. The name of a package can lead to them, because the
 // configuration file of `npm` is `.npmrc`, and so can a configuration file that loads them.
@@ -25,7 +25,8 @@ export function filesOf(
   name: string,
   use: Use,
 ): { files: string[]; gaps: string[]; typeFiles: string[] } {
-  const entries = use.packages.filter((entry) => entry.name === name);
+  const entry = findPackage(use, name);
+  const entries = entry ? [entry] : [];
   const all = new Set([
     ...entries.flatMap(
       ({ declared, files, opaqueFiles, configFiles, configImports, namedFiles, runFiles }) => [

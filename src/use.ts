@@ -2,7 +2,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { buildMap, type DependencyMap } from "./core/dependency-map.ts";
 import { evaluateMarker } from "./core/markers.ts";
-import { foldersOf, importedVersion, lockfilesOf } from "./core/lockfile.ts";
+import { dependentsOf, foldersOf, importedVersion, lockfilesOf } from "./core/lockfile.ts";
 import { codeSpan, codeSpans } from "./core/text.ts";
 import { applyHunks, type FileDiff } from "./core/diff.ts";
 import { readUses, type Update, versionInUse } from "./core/updates.ts";
@@ -14,6 +14,12 @@ type Declaration = Package["declared"][number];
 export interface Use {
   /** The packages that a package.json of the project declares. */
   packages: Package[];
+  /** The updated packages that none declares, with the packages in the lockfile that need them. */
+  undeclared?: (Package & {
+    /** Whether the pull request says that only other packages need it. */
+    isIndirect: boolean;
+    neededBy: string[];
+  })[];
   /** The workflow files that use each updated action. */
   actions: { name: string; files: string[] }[];
   workarounds: (Package["markers"][number] & { isRemovable: boolean; versions: string[] })[];
@@ -23,6 +29,38 @@ export interface Use {
   unreadFiles?: string[];
   /** The folders that can hold code of the project and were not searched, such as vendor. */
   unreadFolders?: string[];
+}
+
+export const findPackage = ({ packages, undeclared = [] }: Use, name: string) =>
+  [...packages, ...undeclared].find((entry) => entry.name === name);
+
+/**
+ * Whether the project does not use an npm package itself: nothing was found that does, and the
+ * package only comes in through others. When a package.json declares it, somebody wanted it, and
+ * another package can load it, as Next.js does with react-dom.
+ */
+export const hasNoUse = (use: Use, name: string) =>
+  !use.isPartial &&
+  isNotFound(use, name) &&
+  Boolean(use.undeclared?.some((entry) => entry.name === name && entry.isIndirect));
+
+/** Whether the search found nothing that uses an npm package, which proves nothing yet. */
+export function isNotFound(use: Use, name: string): boolean {
+  const entry = findPackage(use, name);
+  // Code uses the types of `@types/node` without an import.
+  return (
+    entry !== undefined &&
+    !name.startsWith("@types/") &&
+    [
+      entry.files,
+      entry.opaqueFiles,
+      entry.configFiles,
+      entry.namedFiles,
+      entry.scripts,
+      entry.runFiles,
+      entry.markers,
+    ].every((places) => places.length === 0)
+  );
 }
 
 /**
@@ -90,8 +128,25 @@ export function gatherUse({
   }
   const packages = map.packages.filter(({ declared }) => declared.length > 0);
   const direct = updates.filter(({ type }) => type !== "indirect").map(({ name }) => name);
+  const lockfiles = files.flatMap(({ path }) => {
+    if (posix.basename(path) !== "pnpm-lock.yaml") {
+      return [];
+    }
+    try {
+      return [readFileSync(join(root, path), "utf8")];
+    } catch {
+      return []; // the pull request adds the lockfile
+    }
+  });
   return {
     packages,
+    undeclared: map.packages
+      .filter(({ declared }) => declared.length === 0)
+      .map((entry) => ({
+        ...entry,
+        isIndirect: !direct.includes(entry.name),
+        neededBy: dependentsIn(lockfiles, entry.name, updates),
+      })),
     actions: [],
     workarounds,
     isPartial: map.skippedFiles.length + map.skippedFolders.length > 0 || undefined,
@@ -102,6 +157,12 @@ export function gatherUse({
       .map(({ name }) => unknown(name, "no `package.json` in the checkout declares it")),
     limits: limitsOf(map, packages),
   };
+}
+
+/** Names what brings a package in, in the versions that the pull request replaces. */
+function dependentsIn(lockfiles: string[], name: string, updates: Update[]): string[] {
+  const versions = updates.filter((update) => update.name === name).map(({ from }) => from);
+  return [...new Set(lockfiles.flatMap((text) => dependentsOf(text, name, versions)))].sort();
 }
 
 /**

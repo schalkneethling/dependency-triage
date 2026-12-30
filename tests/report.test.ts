@@ -8,7 +8,8 @@ const items = (count: number, text = "item") =>
 test("the sections have a fixed order, and an empty one is left out", () => {
   const block = [{ items: ["- x"] }];
   const report = renderReport({
-    verdict: "Verdict.",
+    short: "Verdict.",
+    origin: "",
     sections: {
       notes: block,
       workarounds: block,
@@ -22,13 +23,13 @@ test("the sections have a fixed order, and an empty one is left out", () => {
     readiness: READINESS,
   });
   expect(report.startsWith("Verdict.\n\n")).toBe(true);
-  expect(report.match(/^### .*/gm)).toEqual([
-    "### Checks",
-    "### Updates",
-    "### Breaking changes",
-    "### New features",
-    "### Workarounds that can be cleaned up",
-    "### Could not verify",
+  expect(report.match(/^#### .*/gm)).toEqual([
+    "#### Checks",
+    "#### Updates",
+    "#### Breaking changes",
+    "#### New features",
+    "#### Workarounds that can be cleaned up",
+    "#### Could not verify",
   ]);
   expect(report.endsWith(`\n\n${READINESS}`)).toBe(true);
 });
@@ -36,26 +37,46 @@ test("the sections have a fixed order, and an empty one is left out", () => {
 test("the headings that the first case leaves out", () => {
   const block = [{ items: ["- x"] }];
   const report = renderReport({
-    verdict: "",
+    short: "",
+    origin: "",
     sections: { important: block, lockfile: block },
     readiness: READINESS,
   });
-  expect(report.match(/^### .*/gm)).toEqual([
-    "### Lockfile changes",
-    "### Important or interesting changes",
+  expect(report.match(/^#### .*/gm)).toEqual([
+    "#### Lockfile changes",
+    "#### Important or interesting changes",
   ]);
 });
 
 test("the footer says what the review cannot promise", () => {
-  const report = renderReport({ verdict: "", sections: {}, readiness: READINESS });
+  const report = renderReport({ short: "", origin: "", sections: {}, readiness: READINESS });
   expect(report).toContain("This review is advisory.");
   expect(report).toContain("text injected into them can make a breaking item look routine");
+});
+
+test("the prompt and the evidence are folded, and the short part is not", () => {
+  const report = renderReport({
+    short: "Short.",
+    prompt: "```text\nx\n```",
+    origin: "Origin.",
+    sections: {
+      summary: [{ items: ["Read.", "Compared."], separator: " " }],
+      notes: [{ items: ["- x"] }],
+    },
+    readiness: READINESS,
+  });
+  expect(report.split("\n\n---\n\n")[0]).toBe(
+    "Short.\n\n<details>\n<summary>Prompt for another agent</summary>\n\n```text\nx\n```\n\n</details>\n\n<details>\n<summary>Evidence</summary>\n\nRead. Compared.\n\n#### Could not verify\n\n- x\n\n</details>",
+  );
+  const empty = renderReport({ short: "Short.", origin: "", sections: {}, readiness: READINESS });
+  expect(empty).not.toContain("<details>");
 });
 
 describe("a report that is too long", () => {
   const long = (limit?: number) =>
     renderReport({
-      verdict: "Verdict.",
+      short: "Verdict.",
+      origin: "",
       sections: {
         checks: [
           {
@@ -85,6 +106,7 @@ describe("a report that is too long", () => {
     expect(report).toMatch(/- item \d+, and \d+ more\n/);
     // Every fence that opens also closes.
     expect(report.match(/^```/gm)!.length % 2).toBe(0);
+    expect(report.match(/^<\/details>$/gm)).toHaveLength(report.match(/^<details>$/gm)!.length);
   });
 
   test("the readiness line survives a limit that nothing else fits in", () => {
@@ -95,7 +117,8 @@ describe("a report that is too long", () => {
 
   test("a list that loses every item", () => {
     const report = renderReport({
-      verdict: "",
+      short: "",
+      origin: "",
       sections: {
         checks: [
           { lead: "Skipped (2): ", items: ["`a`", "`b`"], separator: ", " },
@@ -105,12 +128,13 @@ describe("a report that is too long", () => {
       readiness: READINESS,
       limit: 10,
     });
-    expect(report).toContain("Skipped (2): 2 more\n\na failed.\nb failed.\n\n---");
+    expect(report).toContain("Skipped (2): 2 more\n\na failed.\nb failed.\n\n</details>");
   });
 
   test("a report that fits is not shortened", () => {
     const report = renderReport({
-      verdict: "",
+      short: "",
+      origin: "",
       sections: { notes: [{ items: items(10) }] },
       readiness: READINESS,
     });

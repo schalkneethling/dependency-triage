@@ -615,7 +615,11 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
         maxTurns: 10,
       });
       const { value } = await settle(loop);
-      const findings = readFindings(value!.answer ?? "", {
+      // The recording is older than the field `change`.
+      const answer = JSON.parse(value!.answer ?? "", (_key, entry) =>
+        entry?.itemId ? { change: "", ...entry } : entry,
+      );
+      const findings = readFindings(JSON.stringify(answer), {
         name: "Claude",
         package: "@fixture/tiny-serializer",
         itemIds: items.map(({ id }) => id),
@@ -642,9 +646,12 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
       expect(ran).toEqual(names);
     });
 
-    test("had the schema of the findings, except for one kind that came later", () => {
+    test("had the schema of the findings, except for a field and a kind that came later", () => {
       const { schema } = structuredClone(first.output_config.format);
-      const { kind } = schema.properties.findings.items.properties;
+      const { items } = schema.properties.findings;
+      items.properties.change = { type: "string" };
+      items.required.splice(1, 0, "change");
+      const { kind } = items.properties;
       kind.enum.splice(kind.enum.indexOf("feature"), 0, "data-collection");
       expect(schema).toEqual(findingsSchema);
     });

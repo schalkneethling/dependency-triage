@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vite-plus/test";
-import { readFindings } from "../src/findings.ts";
+import { countNotes, readFindings } from "../src/findings.ts";
 
 const finding = (more: object = {}) => ({
   itemId: "i1",
+  change: "The parser has another name.",
   kind: "breaking",
   impact: "impacts",
   evidence: [{ path: "a.js", line: 1 }],
@@ -37,7 +38,12 @@ const read = (
 const first = (more: object, options = {}) => read([finding(more)], options).findings![0]!;
 
 test("a finding that the tools support stays as it is", () => {
-  expect(read([finding()])).toEqual({ findings: [checked()], notes: [] });
+  expect(read([finding()])).toEqual({
+    findings: [checked()],
+    notes: [],
+    unknown: 0,
+    missing: 0,
+  });
 });
 
 describe("evidence", () => {
@@ -120,25 +126,29 @@ test("a search that never ran is not repeated in the finding", () => {
 });
 
 describe("release notes", () => {
-  test("that were not sent have their findings dropped, and the report says so", () => {
-    expect(read([finding(), finding({ itemId: "i9" })])).toEqual({
-      findings: [checked()],
-      notes: [
-        "`devalue`: one finding of Claude was dropped, because no release note with that ID was sent.",
-      ],
-    });
-    const two = read([finding(), finding({ itemId: "i8" }), finding({ itemId: "i9" })]);
-    expect(two).toMatchObject({ notes: [expect.stringContaining("2 findings of Claude were")] });
+  test("that were not sent have their findings dropped, and are counted", () => {
+    const some = [finding(), finding({ itemId: "i8" }), finding({ itemId: "i9" })];
+    expect(read(some)).toEqual({ findings: [checked()], notes: [], unknown: 2, missing: 0 });
   });
 
-  test("that have no finding are named in the report", () => {
-    expect(read([finding()], { itemIds: ["i1", "i2"] })).toMatchObject({
-      notes: ["`devalue`: Claude said nothing about one release note that it was asked about."],
-    });
-    expect(read([], { itemIds: ["i1", "i2"] })).toMatchObject({
-      findings: [],
-      notes: [expect.stringContaining("about 2 release notes")],
-    });
+  test("that have no finding are counted", () => {
+    const itemIds = ["i1", "i2"];
+    expect(read([finding()], { itemIds })).toMatchObject({ unknown: 0, missing: 1 });
+    expect(read([], { itemIds })).toMatchObject({ findings: [], missing: 2 });
+  });
+
+  test("have one sentence for each count", () => {
+    const notes = (unknown: number, missing: number) =>
+      countNotes("devalue", "Claude", { unknown, missing });
+    expect(notes(0, 0)).toEqual([]);
+    expect(notes(1, 1)).toEqual([
+      "`devalue`: one finding of Claude was dropped, because no release note with that ID was sent.",
+      "`devalue`: Claude said nothing about one release note that it was asked about.",
+    ]);
+    expect(notes(2, 3)).toEqual([
+      "`devalue`: 2 findings of Claude were dropped, because no release note with that ID was sent.",
+      "`devalue`: Claude said nothing about 3 release notes that it was asked about.",
+    ]);
   });
 });
 

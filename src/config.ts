@@ -10,7 +10,7 @@ export const defaultConfig = {
   /** How many packages one review compares with the code of the project. */
   maxPackages: 6,
   /** How many release notes of one package it compares. */
-  maxCandidates: 8,
+  maxCandidates: 40,
   /** How many of the packages can use the stronger model. */
   maxEscalations: 2,
   /** How many requests one conversation about a package can take. */
