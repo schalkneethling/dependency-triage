@@ -1,7 +1,7 @@
 import type { defaultConfig } from "./config.ts";
 import type { Check } from "./core/checks.ts";
 import { fields, fits } from "./core/schema.ts";
-import { codeSpan } from "./core/text.ts";
+import { codeSpan, codeSpans } from "./core/text.ts";
 import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
 import { type Finding, findingsSchema, parse, countNotes, readFindings } from "./findings.ts";
 import { createBudget, runLoop } from "./loop.ts";
@@ -10,6 +10,7 @@ import { EXPLAIN_FAILURE, INVESTIGATE } from "./prompts.ts";
 import { chooseModels } from "./providers/index.ts";
 import type { Role, TextProvider } from "./providers/text/types.ts";
 import { addTokens, type Tokens } from "./providers/types.ts";
+import { isAboutOthers, isCandidate } from "./rules.ts";
 import type { Env } from "./runtime.ts";
 import { createTools } from "./tools.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
@@ -71,13 +72,20 @@ export async function investigate({
     notes: [],
   };
   // The items come in the order of the tiers, so the packages do too.
-  const candidates = triage.items.filter((item) => item.result !== "routine");
+  const candidates = triage.items.filter(isCandidate);
   const packages = [...Map.groupBy(candidates, (item) => item.package)];
   // Only what the report quotes.
   const failures = groupLogs(logs).map((group) => ({
     checks: group.map(({ check }) => check.name),
     lines: group[0]!.excerpt.lines,
   }));
+  const others = triage.items.filter(isAboutOthers);
+  for (const [label, items] of Map.groupBy(others, (item) => item.package)) {
+    const names = [...new Set(items.flatMap(({ otherPackages = [] }) => otherPackages))];
+    result.notes.push(
+      `${codeSpan(label)}: ${items.length === 1 ? "1 release note is" : `${items.length} release notes are`} about other packages of the same repository, which this project does not install: ${codeSpans(names)}.`,
+    );
+  }
   const isSettled = candidates.length === 0 && triage.items.length === triage.total;
   if (!triage.isAllowed || (isSettled && failures.length === 0)) {
     return result;

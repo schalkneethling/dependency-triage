@@ -9,9 +9,11 @@ import {
   canReach,
   hasLooked,
   isBreaking,
+  isCandidate,
   isDeprecatedUse,
   isFeature,
   isKnownToSend,
+  isMinor,
   isSecurity,
   isSettled,
   reaches,
@@ -135,7 +137,8 @@ export function screen({
   const features = triage.items.filter((item) => {
     const finding = findings.get(item);
     return (
-      finding &&
+      // SubQ cannot tell a new option from a change that applies by itself, which nobody has to adopt.
+      finding?.kind === "feature" &&
       isFeature(item, finding) &&
       finding.evidence.length > 0 &&
       !unsettled.includes(item)
@@ -171,15 +174,13 @@ export function screen({
 
   // Nobody read what changed, or nobody compared the changes that need a closer look with the code.
   const unknown = inUse.filter((name) => {
-    const candidates = triage.items.filter(
-      (item) => item.package === name && item.result !== "routine",
-    );
+    const candidates = triage.items.filter((item) => item.package === name && isCandidate(item));
     const isCompared = candidates.length === 0 || candidates.some((item) => findings.has(item));
     return isUnread(name, facts, triage) || !isCompared;
   });
   const isUncompared =
     findings.size === 0 &&
-    triage.items.some((item) => item.result !== "routine" && inUse.includes(item.package));
+    triage.items.some((item) => isCandidate(item) && inUse.includes(item.package));
   const answer =
     before.length > 0 || readiness.value === "not ready"
       ? "Yes, before you merge"
@@ -219,7 +220,8 @@ export function screen({
       isSecurity(item, finding) &&
       inUse.includes(item.package) &&
       ![...affecting, ...unsettled].includes(item) &&
-      !(finding && isSettled(item, finding))
+      // The update itself is the fix, so nothing is open when nobody has to do more.
+      !(finding && ((finding.needsWork === "no" && hasLooked(finding)) || isSettled(item, finding)))
     );
   }).length;
   const unfound = [...new Set(unsettled.map((item) => item.package))].filter((name) =>
@@ -430,9 +432,11 @@ function gaps(
     (name) => !elsewhere.includes(name) && own(name).every(({ items }) => items.length === 0),
   );
   const missed = triage.total - triage.items.length;
+  // "What was not checked" counts the minor ones.
   const uncompared = triage.items.filter(
     (item) =>
-      item.result !== "routine" &&
+      isCandidate(item) &&
+      !isMinor(item) &&
       inUse.includes(item.package) &&
       !findings.has(item) &&
       !isBreaking(item) &&
@@ -451,7 +455,7 @@ function gaps(
     isUncompared
       ? `${reader} compared nothing with the code of the project.`
       : uncompared > 0
-        ? `${counted(uncompared, "other release note")} ${uncompared === 1 ? "was" : "were"} not compared with the code of the project.`
+        ? `${counted(uncompared, "release note")} that can matter ${uncompared === 1 ? "was" : "were"} not compared with the code of the project.`
         : "",
   ].filter(Boolean);
 }

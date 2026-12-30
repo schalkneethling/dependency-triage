@@ -431,6 +431,16 @@ describe("the limits", () => {
     ]);
   });
 
+  test("release notes about packages that are not installed come last, and stay marked", async () => {
+    const { package: name, ...rest } = release("devalue", ["other", "own"]);
+    rest.items[0] = { ...rest.items[0]!, otherPackages: ["client-ec2"] } as (typeof rest.items)[0];
+    const { items } = await run({ releases: [{ package: name, ...rest }] });
+    expect(items.map(({ text, otherPackages }) => [text, otherPackages])).toEqual([
+      ["own", undefined],
+      ["other", ["client-ec2"]],
+    ]);
+  });
+
   test("no more than 5 requests are in flight, and all 5 are used", async () => {
     let inFlight = 0;
     let most = 0;

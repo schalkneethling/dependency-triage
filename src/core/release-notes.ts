@@ -12,7 +12,13 @@ import { compareVersions } from "./semver.ts";
 export interface Release {
   package: string;
   version: string;
-  items: { id: string; heading: string; text: string }[];
+  items: {
+    id: string;
+    heading: string;
+    text: string;
+    /** Set when the note names only packages that the project does not install. */
+    otherPackages?: string[];
+  }[];
   /** The notes, or a part of them, are on another page. */
   isElsewhere: boolean;
 }
@@ -575,6 +581,33 @@ export function repositoryUrl(field: unknown): string | undefined {
  * Dependabot takes it from the registry, and no release note is part of the message.
  */
 export function sourceOf(message: string, name: string): string | undefined {
+  return repositoryUrl(addressOf(message, name));
+}
+
+function addressOf(message: string, name: string): string | undefined {
   const [, address] = message.split(`[${name}](`, 2);
-  return address && repositoryUrl(address.slice(0, address.indexOf(")")));
+  return address?.slice(0, address.indexOf(")"));
+}
+
+/** The folder of a package in its repository, when Dependabot's commit message links to it. */
+export function folderOf(message: string, name: string, source: string): string | undefined {
+  const address = addressOf(message, name) ?? "";
+  const folder = /\/tree\/HEAD\/([\w@.-]+(?:\/[\w@.-]+)*)\/?$/.exec(address)?.[1];
+  const isSafe = folder && !folder.split("/").some((part) => /^\.+$/.test(part));
+  return isSafe && repositoryUrl(address)?.toLowerCase() === source.toLowerCase()
+    ? folder
+    : undefined;
+}
+
+const SCOPE_NAMES = String.raw`@?[\w./-]+(?:, ?@?[\w./-]+)*`;
+// `**client-ec2:** text`, `client-ec2: text`, and `feat(client-ec2): text`. One with a `!` is breaking.
+const SCOPE = new RegExp(
+  String.raw`^(?:\*\*(${SCOPE_NAMES})(?::\*\*|\*\*:)|[a-z]+\((${SCOPE_NAMES})\):|(${SCOPE_NAMES}):)\s`,
+);
+
+/** What a release note names at its start as the part that changed, without the scope of npm. */
+export function scopesOf(text: string): string[] {
+  const [, ...found] = SCOPE.exec(text) ?? [];
+  const names = found.find(Boolean)?.split(/, ?/) ?? [];
+  return names.map((name) => name.replace(/^@[^/]*\//, ""));
 }

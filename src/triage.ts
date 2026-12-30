@@ -187,7 +187,10 @@ export async function triage({
   return result;
 }
 
-/** The items of all packages. Those of tier A come first, in case that there are too many. */
+/**
+ * The items of all packages. In case that there are too many, those of tier A come first, and those
+ * about packages that the project does not install come last.
+ */
 function byTier({ releases, updates }: Facts): Item[] {
   const tierOf = (name: string) =>
     updates
@@ -198,7 +201,8 @@ function byTier({ releases, updates }: Facts): Item[] {
     .toSorted((a, b) => tierOf(a.package).localeCompare(tierOf(b.package)))
     .flatMap(({ package: name, version, items }) =>
       items.map((item) => ({ ...item, package: name, version })),
-    );
+    )
+    .toSorted((a, b) => Number(Boolean(a.otherPackages)) - Number(Boolean(b.otherPackages)));
 }
 
 const releasesPage = (source: string | undefined) =>

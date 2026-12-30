@@ -27,6 +27,29 @@ export const isFeature = (item: TriagedItem, finding?: Finding) =>
   !isSensitive(item) &&
   (finding?.kind === "feature" || (item.kind === "new_feature" && finding?.impact !== "impacts"));
 
+/**
+ * Whether a release note is only about packages that the project does not install. One that can be
+ * breaking or a security fix is never left out, because the package can contain code of the others.
+ */
+export const isAboutOthers = (item: TriagedItem) =>
+  item.otherPackages !== undefined &&
+  item.breaking === "no" &&
+  item.security === "no" &&
+  !item.isCut &&
+  !item.workaround;
+
+/** Whether a release note has to be compared with the code of the project. */
+export const isCandidate = (item: TriagedItem) => item.result !== "routine" && !isAboutOthers(item);
+
+/** Whether the triage says that a change only offers or fixes something that the project does not use. */
+export const isMinor = (item: TriagedItem) =>
+  item.result === "candidate" &&
+  item.breaking === "no" &&
+  item.security === "no" &&
+  item.touchesUsage !== "yes" &&
+  item.kind !== "deprecation" &&
+  !item.isCut;
+
 export const isUncertain = (item: TriagedItem) => item.result === "uncertain" || isSensitive(item);
 
 /** Whether a section other than the one for workarounds shows the release note. */
