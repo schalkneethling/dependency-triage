@@ -206,6 +206,7 @@ export async function runAction({
     GITHUB_OUTPUT: file("output", ""),
     GITHUB_STEP_SUMMARY: file("summary", ""),
     GITHUB_WORKSPACE: folder,
+    GITHUB_SERVER_URL: "https://github.com",
     GITHUB_REPOSITORY: REPO,
     GITHUB_API_URL: API,
     "INPUT_GITHUB-TOKEN": "test-token",

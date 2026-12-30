@@ -35,6 +35,8 @@ export function renderReview(input: {
   investigation: Investigation;
   /** The page of the workflow run, which shows the job summary. Empty when it is not known. */
   runUrl: string;
+  /** The page of the pull request. Empty when it is not known. */
+  pullUrl: string;
 }): { comment: string; full: string } {
   const { commit, now, checks, facts, logs, triage, investigation, runUrl } = input;
   const bullets = (notes: string[]): Block => ({ items: notes.map((note) => `- ${note}`) });

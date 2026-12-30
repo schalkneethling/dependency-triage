@@ -22,6 +22,13 @@ export function runUrl(env: Env): string {
     : "";
 }
 
+/** The page of a pull request in the repository of the run. Empty outside of a run. */
+export function pullUrl({ GITHUB_SERVER_URL, GITHUB_REPOSITORY }: Env, number: number): string {
+  return GITHUB_SERVER_URL && GITHUB_REPOSITORY
+    ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/pull/${number}`
+    : "";
+}
+
 /**
  * Prints text that may hold untrusted parts. The runner treats a line as a command when it starts
  * with "::", after any white space, or when it contains "##[" anywhere

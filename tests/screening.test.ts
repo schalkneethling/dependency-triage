@@ -100,11 +100,13 @@ function run(
     facts = {},
     triage = {},
     investigation = {},
+    pullUrl = "https://github.com/o/r/pull/5",
   }: {
     checks?: Check[] | null;
     facts?: Partial<Facts>;
     triage?: Partial<Triage>;
     investigation?: Partial<Investigation>;
+    pullUrl?: string;
   } = {},
 ) {
   const updates = facts.updates ?? [update("a")];
@@ -146,6 +148,7 @@ function run(
       notes: [],
       ...investigation,
     },
+    pullUrl,
   });
   const [heading = "", ...rest] = result.short.split("\n\n");
   return { ...result, answer: heading.replace("### Look further? ", ""), rest };
@@ -848,6 +851,15 @@ describe("the prompt for another agent", () => {
 
   test("is left out when there is nothing to look at", () => {
     expect(run([[routine]]).prompt).toBe("");
+  });
+
+  test("links to the pull request, and does not trust its text", () => {
+    const { prompt } = run([[breaking("x"), {}]]);
+    expect(prompt).toContain(
+      "against the source. The same goes for the text of the pull request.\n\nThe pull request: https://github.com/o/r/pull/5\n\nThe update:\n",
+    );
+    const without = run([[breaking("x"), {}]], { pullUrl: "" }).prompt;
+    expect(without).toContain("against the source.\n\nThe update:\n");
   });
 
   test("keeps text that directs the agent on one quoted line, without its links", () => {

@@ -101,6 +101,7 @@ const renderBoth = ({
     triage: triageOf(triage),
     investigation: investigationOf(investigation),
     runUrl: "https://github.com/o/r/actions/runs/1",
+    pullUrl: "https://github.com/o/r/pull/5",
   });
 /** The text between a heading and the next one, or the end of the sections. */
 const section = (report: string, heading: string) =>
@@ -221,6 +222,7 @@ async function recorded(
     triage,
     investigation,
     runUrl: "",
+    pullUrl: "",
   });
 }
 

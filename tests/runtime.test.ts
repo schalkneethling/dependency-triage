@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { log, logError, maskSecret, runUrl } from "../src/runtime.ts";
+import { log, logError, maskSecret, pullUrl, runUrl } from "../src/runtime.ts";
 
 let printed: string[];
 
@@ -57,4 +57,7 @@ test("the page of a run is the one of its attempt, because a later attempt has a
   for (const name of Object.keys(env)) {
     expect(runUrl({ ...env, [name]: undefined })).toBe("");
   }
+  expect(pullUrl(env, 5)).toBe("https://github.com/o/r/pull/5");
+  expect(pullUrl({ ...env, GITHUB_SERVER_URL: undefined }, 5)).toBe("");
+  expect(pullUrl({ ...env, GITHUB_REPOSITORY: undefined }, 5)).toBe("");
 });

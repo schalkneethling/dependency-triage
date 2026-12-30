@@ -348,7 +348,7 @@ A breaking change for which nothing has to be done does not change the answer, b
 
 Then come these parts:
 
-- **Prompt for another agent**, folded, repeats the points as tasks. Its quoted parts come from release notes, logs, and Claude, so it tells the agent to treat them as data. Addresses with a scheme, a path, or a query are removed from the quotes, but no code can remove every instruction, so read the prompt before you use it, and give the agent no more access than it needs.
+- **Prompt for another agent**, folded, links to the pull request and repeats the points as tasks. Its quoted parts come from release notes, logs, and Claude, so it tells the agent to treat them, and the text of the pull request, as data. Addresses with a scheme, a path, or a query are removed from the quotes, but no code can remove every instruction, so read the prompt before you use it, and give the agent no more access than it needs.
 - **Checks** names the checks that did not pass, and counts those that passed. The lines from the logs of failed checks are folded.
 - **Updates** has a table of the updates. The full report also says how many release notes were found for each one, and where your project uses the package.
 - **What was not checked**, folded, has the reasons, for example a key that is missing or a limit that was reached. It also counts the new features and fixes that were not compared with your code. The answer leaves out the minor ones: SubQ is sure that they are not breaking, not a security fix, and not a deprecation, and does not say that they change something that your project uses.
