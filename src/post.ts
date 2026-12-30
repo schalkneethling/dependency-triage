@@ -1,6 +1,7 @@
 import type { Readiness } from "./core/checks.ts";
 import type { Comment, GitHub } from "./github.ts";
 import { withRetries } from "./http.ts";
+import type { Tokens } from "./providers/types.ts";
 
 // The one comment that the Action keeps on a pull request. It starts with a marker and a data
 // block, both invisible on the page. The data block is the only memory between two runs, so a
@@ -36,9 +37,9 @@ export function countModelReviews(comments: Comment[]): number {
 export function reportBody(
   review: ReviewKey & {
     readiness: Readiness["value"];
-    /** The models that took part. */
+    /** The models that took part, and what each one used. */
     engines: string[];
-    tokens: { input: number; output: number };
+    tokens: Record<string, Tokens>;
     modelReviews: number;
   },
   report: string,
@@ -125,16 +126,10 @@ export function outdatedBody(body: string, sha: string): string | null {
     return null;
   }
   const commit = reviewed.slice(0, 7);
-  const lines = body
+  const report = body
     .replace(FORM, "")
     .replace(/^outdated: commit \S+ is being checked\r?\nThe review below is for commit \S+\s+/, "")
-    .trimEnd()
-    .split("\n");
-  // Tools look for the words "Merge readiness", so the old line must not keep them.
-  const last = lines
-    .pop()!
-    .replace(/^Merge readiness: /, `Stale readiness, for commit ${commit}: `);
-  const report = [...lines, last].join("\n");
+    .trimEnd();
   return withData(
     { ...data, outdated: sha },
     `outdated: commit ${sha.slice(0, 7)} is being checked\nThe review below is for commit ${commit}.\n\n${report}`,

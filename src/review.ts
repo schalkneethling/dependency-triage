@@ -136,9 +136,9 @@ export async function review({
       return stop(result.skip);
     }
     outputs.readiness = result.readiness;
-    summary.push(result.report);
+    summary.push(result.full);
     if (await finish(github, number, result)) {
-      status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.readiness}. The report is in the pull request's comment and in the job summary.`;
+      status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.readiness}. The pull request's comment has the result, and the job summary has the full report.`;
     }
   };
 
@@ -152,6 +152,7 @@ export async function review({
     summary.push(text);
     log(text);
     const checkout = { ...readCheckout(), ...adapters };
+    let size = 0;
     for (const { number } of pulls) {
       summary.push(`### Pull request #${number}`);
       try {
@@ -165,9 +166,14 @@ export async function review({
           log(`Pull request #${number}: ${skip(result.skip)}`);
           continue;
         }
-        // A job summary has a size limit, so it holds only a report that is nowhere else.
+        const isFitting = size + Buffer.byteLength(result.full) <= MAX_SUMMARY;
+        if (isFitting) {
+          size += Buffer.byteLength(result.full);
+        }
         summary.push(
-          result.problem ? result.report : "The report is in the pull request's comment.",
+          isFitting
+            ? result.full
+            : "The full report does not fit into this job summary. Start a review of this pull request alone to see it.",
         );
         if (await finish(github, number, result)) {
           log(`Reviewed pull request #${number}: ${result.readiness}.`);
@@ -217,7 +223,7 @@ export async function review({
       isManual: boolean;
       finished?: number;
     },
-  ): Promise<{ skip: SkipReason } | { readiness: string; report: string; problem: string }> => {
+  ): Promise<{ skip: SkipReason } | { readiness: string; full: string; problem: string }> => {
     const { number, head } = pull;
     const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
     if (checks === null) {
@@ -242,7 +248,7 @@ export async function review({
     }
 
     // The gate has passed. Code that reads a key or requests a token belongs below this line.
-    const { report, readiness, engines, tokens } = await analyze({
+    const { comment, full, readiness, engines, tokens } = await analyze({
       github,
       pull,
       checks,
@@ -293,7 +299,7 @@ export async function review({
             tokens,
             modelReviews: modelReviews + Number(isModelUsed),
           },
-          report,
+          comment,
         ),
       );
       return null;
@@ -319,7 +325,7 @@ export async function review({
     if (reason) {
       return { skip: reason };
     }
-    return { readiness, report, problem };
+    return { readiness, full, problem };
   };
 
   try {
@@ -335,6 +341,10 @@ export async function review({
   setOutputs(env, outputs);
   return exitCode;
 }
+
+// GitHub drops the whole summary of a step that is larger than 1 MiB. The rest is for the short texts:
+// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#step-isolation-and-limits
+const MAX_SUMMARY = 900_000;
 
 const skipText: Record<SkipReason, string> = {
   "unsupported-event": "this event does not start a review",

@@ -50,46 +50,47 @@ async function reviewWith({
   const result = await running;
   const comment = result.writes[0]?.body ?? "";
   const data = JSON.parse(/dependency-review:data (.*?) -->/.exec(comment)?.[1] ?? "{}");
-  return { ...result, comment, data };
+  return { ...result, comment, full: result.summary, data };
 }
 const LINK = "[`devalue`](https://redirect.github.com/sveltejs/devalue/releases)";
 
 test("only routine changes need no closer look, and no other service is asked", async () => {
-  const { comment, data, asked, requests, exitCode } = await reviewWith();
+  const { comment, full, data, asked, requests, exitCode } = await reviewWith();
   expect(asked).toHaveLength(11);
   expect(comment).toContain(
-    "### Look further? No\n\n**Before merging:** nothing found. Every check passed or was skipped.\n\n<details>\n<summary>Evidence</summary>\n\nSubQ found only routine changes in the 11 release notes that it read.\n",
+    "### Look further? No\n\n**Before merging:** nothing found.\n\n#### Checks\n\nPassed: 10\n\n#### Updates",
   );
+  expect(full).toContain("SubQ found only routine changes in the 11 release notes that it read.\n");
   // The stub answers 404 for every other host, and it records the request.
   expect(requests.filter((request) => !/^(?:POST )?\/repos\//.test(request))).toEqual([]);
   expect(data).toMatchObject({
     engines: ["subq-snap-1.3"],
-    tokens: { input: 1100, output: 0 },
+    tokens: { "subq-snap-1.3": { input: 1100, output: 0 } },
     modelReviews: 1,
   });
   expect(exitCode).toBe(0);
 });
 
 test("what SubQ found is in the comment", async () => {
-  const { comment } = await reviewWith({ subq: saying({ breaking: 0.93 }) });
-  expect(comment).toContain("Of the 11 release notes that SubQ read, 11 need a closer look.");
-  expect(comment.split("### Breaking changes")[1]).toMatch(
+  const { comment, full } = await reviewWith({ subq: saying({ breaking: 0.93 }) });
+  expect(comment).toContain("- **Breaking:** The release note says: ");
+  expect(full).toContain("Of the 11 release notes that SubQ read, 11 need a closer look.");
+  expect(full.split("### Breaking changes")[1]).toMatch(
     /^\n\nNo use of `devalue` was found, but another package can load it, .+\n\n- `devalue` `5\.9\.3`, under "Patch Changes": .+ \(SubQ: breaking\)\.\n/,
   );
-  // The checks decide, not the model.
-  expect(comment.split("\n").at(-1)).toBe("Merge readiness: ready — 10 checks passed");
 });
 
 test("without a key, the comment says so, and has everything else", async () => {
-  const { comment, data, asked, exitCode } = await reviewWith({ inputs: { "subq-api-key": "" } });
+  const result = await reviewWith({ inputs: { "subq-api-key": "" } });
+  const { comment, full, data, asked, exitCode } = result;
   expect(asked).toEqual([]);
-  expect(comment).toContain("What the release notes say was not analyzed");
+  expect(full).toContain("What the release notes say was not analyzed");
   expect(comment).toContain(
     "The release notes were not analyzed, because no SubQ key reached this run. Store the key in the Actions secrets of the repository, and pass it to the input `subq-api-key`.",
   );
   expect(comment).toContain("| `devalue` | `5.9.0` | `5.9.3` | patch | development | B |");
   expect(comment).toContain("- `devalue`: 11 release notes for");
-  expect(data).toMatchObject({ engines: [], tokens: { input: 0, output: 0 }, modelReviews: 0 });
+  expect(data).toMatchObject({ engines: [], tokens: {}, modelReviews: 0 });
   expect(exitCode).toBe(0);
 });
 
@@ -172,7 +173,7 @@ describe("a review with a model that is not posted", () => {
       routes: { "PATCH /issues/comments/5": new Reply({ status: 403 }) },
     });
     expect(writes).toHaveLength(1);
-    expect(writes[0]!.body).toContain("Merge readiness");
+    expect(writes[0]!.body).toContain("### Look further?");
   });
 
   test("does not count when no model answered", async () => {
@@ -250,7 +251,7 @@ describe("the provider", () => {
     const viaSubq = await reviewWith({ subq: saying(said) });
     expect(viaFake.asked).toEqual([]);
     expect(viaFake.data).toMatchObject({ engines: ["fake-1"], modelReviews: 1 });
-    expect(viaFake.comment.replaceAll("Fake", "SubQ").replace("fake-1", "subq-snap-1.3")).toBe(
+    expect(viaFake.comment.replaceAll("Fake", "SubQ").replaceAll("fake-1", "subq-snap-1.3")).toBe(
       viaSubq.comment,
     );
   });

@@ -9,6 +9,7 @@ const finding = (more: object = {}) => ({
   evidence: [{ path: "a.js", line: 1 }],
   searched: ["parse("],
   explanation: "It calls parse().",
+  needsWork: "yes",
   workaround: null,
   ...more,
 });

@@ -1,8 +1,8 @@
 import type { Finding } from "./findings.ts";
 import type { TriagedItem } from "./triage.ts";
 
-// What the answers of both models about a release note mean together. A "yes" of either model counts,
-// so a text that directs one of them cannot hide a change.
+// What the answers of both models about a release note mean together. A "yes" of either model puts it
+// into its section, so a text that directs one of them cannot hide a change.
 
 export const isBreaking = (item: TriagedItem, finding?: Finding) =>
   item.breaking === "yes" ||
@@ -44,16 +44,46 @@ export const isCalledRoutine = (item: TriagedItem, finding?: Finding) =>
   finding.said === "not-applicable" &&
   finding.impact === "unable-to-determine";
 
+const isAboutData = ({ kind, impact }: Finding) =>
+  kind === "data-collection" && impact !== "not-affected";
+
 /** Whether somebody must do or decide something before the update is merged. */
 export const reaches = (item: TriagedItem, finding: Finding) =>
-  (finding.impact === "impacts" && !isFeature(item, finding)) ||
-  (finding.kind === "data-collection" && finding.impact !== "not-affected");
+  (finding.impact === "impacts" && finding.needsWork === "yes" && !isFeature(item, finding)) ||
+  (isAboutData(finding) && finding.needsWork !== "no");
+
+/** Whether a change can need work in the project, but no line of code or no clear answer shows it. */
+export const canReach = (item: TriagedItem, finding: Finding) =>
+  !isFeature(item, finding) &&
+  !reaches(item, finding) &&
+  (finding.needsWork === "yes" || (finding.needsWork === "unknown" && finding.said === "impacts"));
+
+/** Whether the project uses something that is deprecated, and that still works. */
+export const isDeprecatedUse = (item: TriagedItem, finding: Finding) =>
+  !isBreaking(item, finding) &&
+  !isSecurity(item, finding) &&
+  (item.kind === "deprecation" || finding.kind === "deprecation") &&
+  finding.impact === "impacts" &&
+  finding.needsWork === "no";
+
+/** Whether the text model looked at the project, or only gave its opinion of the release note. */
+export const hasLooked = ({ searched, evidence }: Finding) => searched.length + evidence.length > 0;
+
+/** Whether the package sends data, but not because of this update. It is still good to know. */
+export const isKnownToSend = (finding: Finding) =>
+  isAboutData(finding) && finding.needsWork === "no";
 
 /**
- * Whether the text model looked for what a change affects and found nothing. This is less than the
- * impact `not-affected`, which needs a search of every file. A linter or a bundler can never have
- * that, so without this rule, each breaking change in one would ask for a closer look.
+ * Whether the text model settled that nothing has to be done. This is less than the impact
+ * `not-affected`, which needs a search of every file. A linter or a bundler can never have that, so
+ * without this rule, each breaking change in one would ask for a closer look. A change that the
+ * triage calls breaking stays in the visible part, in its own words when the text model did not look
+ * at the project, so that model cannot hide it. One that is only perhaps breaking does not. So the model must have looked at something, unless it says that a change
+ * which stays visible is only internal work of the package.
  */
-export const isClear = ({ impact, said, searched, evidence }: Finding) =>
-  impact === "not-affected" ||
-  (["does-not-impact", "not-applicable"].includes(said) && searched.length + evidence.length > 0);
+export const isSettled = ({ breaking }: TriagedItem, finding: Finding) =>
+  finding.needsWork !== "yes" &&
+  (finding.impact === "not-affected" ||
+    (finding.needsWork === "no" &&
+      finding.said !== "unable-to-determine" &&
+      (hasLooked(finding) || (breaking === "yes" && finding.kind === "routine"))));

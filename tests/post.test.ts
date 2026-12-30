@@ -24,7 +24,7 @@ const report = (id: number, data: object = {}, user: object | null = bot) => ({
     checksDigest: DIGEST,
     modelReviews: 0,
     ...data,
-  })} -->\n\n**Every check passed.**\n\nMerge readiness: ready — 10 checks passed`,
+  })} -->\n\n### Look further? No\n\n_This review is advisory._`,
 });
 
 const routes = (extra: Record<string, unknown> = {}) => ({
@@ -91,11 +91,13 @@ describe("one comment for each pull request", () => {
       checksDigest: DIGEST,
       readiness: "ready",
       engines: ["subq-snap-1.3"],
-      tokens: { input: 1100, output: 0 },
+      tokens: { "subq-snap-1.3": { input: 1100, output: 0 } },
       modelReviews: 1,
     });
-    expect(body.split("\n").at(-1)).toBe("Merge readiness: ready — 10 checks passed");
-    expect(result.summary).toContain(body.split("\n").slice(3).join("\n"));
+    // The comment has the result, and the job summary has the release notes behind it.
+    expect(body).toContain("#### Checks\n\nPassed: 10\n\n#### Updates");
+    expect(body).not.toContain("Lockfile changes");
+    expect(result.summary).toContain("#### Lockfile changes");
     expect(result.outputs).toEqual({ readiness: "ready", reviewed: "true", "skipped-reason": "" });
   });
 
@@ -263,7 +265,7 @@ describe("runs at the same time", () => {
     );
     expect(result.writes).toEqual([]);
     expect(result.outputs).toEqual({ readiness: "", reviewed: "false", "skipped-reason": reason });
-    expect(result.summary).not.toContain("Merge readiness");
+    expect(result.summary).not.toContain("### Look further?");
     expect(result.summary).toMatch(
       /(new commit arrived|pull request is closed).*\(`(head-moved|not-open)`\)/,
     );
@@ -288,7 +290,7 @@ describe("a write that fails", () => {
     const result = await failing(answer);
     expect(requestsOf(result)).toEqual([`POST ${COMMENTS}`]);
     expect(result.exitCode).toBe(1);
-    expect(result.summary).toContain("Merge readiness: ready");
+    expect(result.summary).toContain("### Look further? No");
     expect(result.summary).toContain(message);
     expect(result.printed).toEqual([expect.stringContaining("The comment could not be written")]);
     expect(result.outputs.readiness).toBe("ready");
@@ -494,9 +496,9 @@ describe("checks that start on a new commit", () => {
       `outdated: commit ${short} is being checked`,
       "The review below is for commit c3e07ef.",
       "",
-      "**Every check passed.**",
+      "### Look further? No",
       "",
-      "Stale readiness, for commit c3e07ef: ready — 10 checks passed",
+      "_This review is advisory._",
     ]);
     expect(dataOf(body)).toMatchObject({ headSha: OLD_SHA, modelReviews: 3, outdated: SHA });
     expect(result.outputs).toEqual({
@@ -568,49 +570,29 @@ describe("the body of the comment", () => {
     checksDigest: DIGEST,
     readiness: "ready" as const,
     engines: [],
-    tokens: { input: 0, output: 0 },
+    tokens: {},
     modelReviews: 3,
   };
-  const body = reportBody(review, "Verdict\n\nMerge readiness: not ready — `a` failed");
+  const body = reportBody(review, "Verdict\n\nThe end");
 
   test("a second new commit replaces the first outdated lines", () => {
     const first = outdatedBody(body, SHA)!;
     const second = outdatedBody(first, NEW_SHA)!;
     expect(second).toBe(outdatedBody(body, NEW_SHA));
     expect(second).toContain("outdated: commit 9ab41d2 is being checked");
-    expect(second.split("\n").at(-1)).toBe(
-      "Stale readiness, for commit c3e07ef: not ready — `a` failed",
-    );
+    expect(second.split("\n").at(-1)).toBe("The end");
     expect(dataOf(second)).toMatchObject({ modelReviews: 3, outdated: NEW_SHA });
-  });
-
-  test("only the last line is the readiness line", () => {
-    const quoting = reportBody(review, "V\n\nMerge readiness: x\n\nMerge readiness: ready — y\n");
-    const marked = outdatedBody(quoting, SHA)!;
-    expect(marked).toContain(
-      "V\n\nMerge readiness: x\n\nStale readiness, for commit c3e07ef: ready",
-    );
   });
 
   test("a body that was edited on github.com has other line breaks", () => {
     const edited = body.replaceAll("\n", "\r\n");
     const marked = outdatedBody(outdatedBody(edited, SHA)!, NEW_SHA)!;
     expect(marked.match(/outdated: commit/g)).toHaveLength(1);
-    expect(marked).toContain("Stale readiness, for commit c3e07ef: not ready");
-    expect(marked).not.toContain("Merge readiness:");
-  });
-
-  test("no grader takes a stale line for a current one", () => {
-    for (const value of ["ready", "not ready", "unknown"]) {
-      const marked = outdatedBody(reportBody(review, `V\n\nMerge readiness: ${value} — x`), SHA);
-      expect(marked).not.toMatch(/Merge readiness:/i);
-    }
+    expect(marked.split("\n").at(-1)).toBe("The end");
   });
 
   test("the longest report fits in a comment, also when it is outdated", () => {
-    const line = "Merge readiness: ready — x";
-    const longest = "x".repeat(MAX_LENGTH - line.length - 2);
-    const marked = outdatedBody(reportBody(review, `${longest}\n\n${line}`), SHA)!;
+    const marked = outdatedBody(reportBody(review, "x".repeat(MAX_LENGTH)), SHA)!;
     expect(marked.length).toBeLessThanOrEqual(65_536);
   });
 });

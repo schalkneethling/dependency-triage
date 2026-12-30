@@ -5,12 +5,22 @@ import { codeSpan, codeSpans, fence, prose, webLink } from "./core/text.ts";
 import type { Facts } from "./facts.ts";
 import type { Finding } from "./findings.ts";
 import type { Investigation } from "./investigate.ts";
-import { isBreaking, isClear, isFeature, isSecurity, reaches } from "./rules.ts";
+import {
+  canReach,
+  hasLooked,
+  isBreaking,
+  isDeprecatedUse,
+  isFeature,
+  isKnownToSend,
+  isSecurity,
+  isSettled,
+  reaches,
+} from "./rules.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
 import { hasNoUse, isNotFound } from "./use.ts";
 
 // The part of the report that everyone sees. It is a screening test: it says whether to send somebody
-// to look further, before the merge or because something new is worth it. The evidence has the rest.
+// to look further, before the merge or because something new is worth it. The full report has the rest.
 
 /** One thing to look at. All texts except `task` are from other people or from a model. */
 interface Point {
@@ -29,6 +39,7 @@ interface Point {
   task: string;
 }
 
+const SENDS = "Find out what is sent, to whom, and how to turn it off in this project.";
 const MAX_SHOWN = 3;
 const MAX_CHANGE = 250;
 const MAX_MEANING = 350;
@@ -85,7 +96,7 @@ export function screen({
         label: label(item),
         task:
           findings.get(item)?.kind === "data-collection"
-            ? "Find out what is sent, to whom, and how to turn it off in this project."
+            ? SENDS
             : "Find out what has to change in this project before the update is merged.",
       }),
     ),
@@ -94,14 +105,11 @@ export function screen({
   const inUse = names.filter((name) => !hasNoUse(use, name));
   const unsettled = triage.items.filter((item) => {
     const finding = findings.get(item);
-    // One model says that the change is breaking, and the other one that it is nothing at all.
-    const isDisputed =
-      item.breaking === "yes" && finding?.kind === "routine" && finding.impact !== "not-affected";
     return (
-      isBreaking(item, finding) &&
+      (isBreaking(item, finding) || (finding && canReach(item, finding))) &&
       inUse.includes(item.package) &&
       !affecting.includes(item) &&
-      (!finding || !isClear(finding) || isDisputed || isNotFound(use, item.package))
+      (!finding || !isSettled(item, finding) || isNotFound(use, item.package))
     );
   });
   const open: Point[] = [
@@ -131,7 +139,22 @@ export function screen({
   const cleanups = workaroundPoints(facts, triage, investigation, (item, more) =>
     point(item, more),
   );
+  const sending = triage.items.filter((item) => {
+    const finding = findings.get(item);
+    return finding && isKnownToSend(finding) && !unsettled.includes(item);
+  });
+  const deprecated = triage.items.filter((item) => {
+    const finding = findings.get(item);
+    return finding && isDeprecatedUse(item, finding);
+  });
   const worth: Point[] = [
+    ...sending.map((item) => point(item, { label: label(item), task: SENDS })),
+    ...deprecated.map((item) =>
+      point(item, {
+        label: label(item),
+        task: "Find out what replaces the deprecated part, and until when it works.",
+      }),
+    ),
     ...features.map((item) =>
       point(item, {
         label: "",
@@ -163,6 +186,8 @@ export function screen({
             ? `Not known for ${unknown.length > 1 ? `${unknown.length} packages` : codeSpan(unknown[0]!)}`
             : worth.length > 0
               ? `Only for ${listOf([
+                  ...(sending.length > 0 ? ["the data that it sends"] : []),
+                  ...(deprecated.length > 0 ? ["a deprecation"] : []),
                   ...(features.length > 0
                     ? [features.length > 1 ? "new features" : "a new feature"]
                     : []),
@@ -170,20 +195,26 @@ export function screen({
                 ])}`
               : "No";
 
-  const breaking = triage.items.filter(
-    (item) =>
-      inUse.includes(item.package) &&
-      (item.breaking === "yes" || findings.get(item)?.kind === "breaking") &&
-      !affecting.includes(item) &&
-      !unsettled.includes(item),
-  );
+  const breaking = triage.items
+    .filter((item) => {
+      const finding = findings.get(item);
+      return (
+        inUse.includes(item.package) &&
+        (item.breaking === "yes" ||
+          finding?.kind === "breaking" ||
+          (item.breaking === "uncertain" && finding?.impact === "impacts")) &&
+        ![...affecting, ...unsettled, ...sending].includes(item)
+      );
+    })
+    .map((item) => ({ item, isChecked: hasLooked(findings.get(item)!) }))
+    .toSorted((a, b) => Number(a.isChecked) - Number(b.isChecked));
   const fixes = triage.items.filter((item) => {
     const finding = findings.get(item);
     return (
       isSecurity(item, finding) &&
       inUse.includes(item.package) &&
       ![...affecting, ...unsettled].includes(item) &&
-      !(finding && isClear(finding))
+      !(finding && isSettled(item, finding))
     );
   }).length;
   const unfound = [...new Set(unsettled.map((item) => item.package))].filter((name) =>
@@ -193,14 +224,11 @@ export function screen({
     { "Not known": "not known.", No: "nothing found." }[answer] ??
       (answer.startsWith("Only") ? "nothing found." : "") +
         (answer.startsWith("Not known for") ? "nothing found in what was read." : ""),
-    readiness.value === "ready"
-      ? "Every check passed or was skipped."
-      : failed.length === 0
-        ? `${sentenceCase(readiness.reason)}.`
-        : "",
+    // The section below names the checks that passed or were skipped.
+    readiness.value !== "ready" && failed.length === 0 ? `${sentenceCase(readiness.reason)}.` : "",
     ...gaps(facts, triage, { reader, inUse, isUncompared, findings }),
     fixes > 0
-      ? `${counted(fixes, "security fix", "security fixes")} ${fixes === 1 ? "is" : "are"} not settled, so see the evidence.`
+      ? `${counted(fixes, "security fix", "security fixes")} ${fixes === 1 ? "is" : "are"} not settled, so see the full report.`
       : "",
     unfound.length > 0
       ? `No use of ${codeSpans(unfound)} was found in this project, but another package can load ${unfound.length === 1 ? "it" : "them"}.`
@@ -219,10 +247,13 @@ export function screen({
       open.length > 0 ? "These are not settled:" : "",
       pointList(open, reader),
       breaking.length > 0
-        ? `${breaking.length === 1 ? "This change is" : "These changes are"} breaking, but ${reader} found nothing in the project that ${breaking.length === 1 ? "it affects" : "they affect"}:`
+        ? `${breaking.length === 1 ? "This change is" : "These changes are"} breaking, but ${reader} says that nothing in the project has to change:`
         : "",
       pointList(
-        breaking.map((item) => point(item, { label: "", task: "" })),
+        // When the model did not look at the project, its own words can hide what the change is.
+        breaking.map(({ item, isChecked }) =>
+          point(item, { label: "", task: "", ...(isChecked ? {} : quoteOf(item)) }),
+        ),
         reader,
       ),
     ],
@@ -264,12 +295,13 @@ function wordsOf(
 ): Pick<Point, "change" | "isQuote" | "meaning" | "places"> {
   const change = finding?.change.trim() ?? "";
   return {
-    change: change || withoutCredits(item.text),
-    isQuote: !change,
+    ...(change ? { change } : quoteOf(item)),
     meaning: finding?.explanation ?? "",
     places: finding?.evidence.map(({ path, line }) => `${path}:${line}`) ?? [],
   };
 }
+
+const quoteOf = (item: TriagedItem) => ({ change: withoutCredits(item.text), isQuote: true });
 
 /** Changesets start a note with a pull request, a commit, and the name of a person. */
 const withoutCredits = (text: string) =>
@@ -367,7 +399,7 @@ function isUnread(name: string, { releases }: Facts, { items }: Triage): boolean
   return own.some(({ isElsewhere }) => isElsewhere) || read === 0 || read * 2 < total;
 }
 
-/** What could not be checked and matters for the answer. The evidence has the reasons. */
+/** What could not be checked and matters for the answer. The full report has the reasons. */
 function gaps(
   facts: Facts,
   triage: Triage,
@@ -446,7 +478,7 @@ function pointList(points: Point[], reader: string): string {
   const more = points.length - MAX_SHOWN;
   return [
     ...points.slice(0, MAX_SHOWN).map((point) => pointLine(point, reader)),
-    ...(more > 0 ? [`- And ${more} more, in the evidence.`] : []),
+    ...(more > 0 ? [`- And ${more} more, in the full report.`] : []),
   ].join("\n");
 }
 

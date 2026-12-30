@@ -1,4 +1,5 @@
 import type { defaultConfig } from "./config.ts";
+import type { Check } from "./core/checks.ts";
 import { fields, fits } from "./core/schema.ts";
 import { codeSpan } from "./core/text.ts";
 import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
@@ -8,14 +9,14 @@ import { filesOf } from "./package-files.ts";
 import { EXPLAIN_FAILURE, INVESTIGATE } from "./prompts.ts";
 import { chooseModels } from "./providers/index.ts";
 import type { Role, TextProvider } from "./providers/text/types.ts";
-import type { Tokens } from "./providers/types.ts";
+import { addTokens, type Tokens } from "./providers/types.ts";
 import type { Env } from "./runtime.ts";
 import { createTools } from "./tools.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
 import { findPackage, hasNoUse } from "./use.ts";
 
 // Lets a text model compare the release notes that need a closer look with the code of the project,
-// one package after the other, and say why a check failed. Every limit that cuts something off
+// in several conversations at the same time, and say why a check failed. Every limit that cuts something off
 // leaves a sentence in the report.
 
 export interface Investigation {
@@ -23,7 +24,8 @@ export interface Investigation {
   provider: string;
   /** The models that answered at least once. */
   models: string[];
-  tokens: Tokens;
+  /** What each model used. */
+  tokens: Record<string, Tokens>;
   findings: Map<TriagedItem, Finding>;
   /** Why the checks failed, in the words of the model. Empty when it does not say. */
   cause: string;
@@ -36,6 +38,7 @@ const MAX_MINUTES = 10;
 // How many release notes one conversation is about. The answer to more of them can be too long, and
 // a text model looks less closely at each one.
 const BATCH = 8;
+const MAX_IN_FLIGHT = 5;
 
 export async function investigate({
   facts,
@@ -46,6 +49,7 @@ export async function investigate({
   env,
   fetch,
   config,
+  checks,
 }: {
   facts: Facts;
   triage: Triage;
@@ -55,12 +59,13 @@ export async function investigate({
   env: Env;
   fetch: typeof globalThis.fetch;
   config: typeof defaultConfig;
+  checks: Check[];
 }): Promise<Investigation> {
   const { name } = provider;
   const result: Investigation = {
     provider: name,
     models: [],
-    tokens: { input: 0, output: 0 },
+    tokens: {},
     findings: new Map(),
     cause: "",
     notes: [],
@@ -111,11 +116,13 @@ export async function investigate({
       signal: deadline.signal,
       ...options,
     });
-    const { input, output } = outcome.tokens;
-    result.tokens.input += input;
-    result.tokens.output += output;
-    if (input + output > 0 && !result.models.includes(models[role])) {
-      result.models.push(models[role]);
+    const { tokens } = outcome;
+    if (tokens.input + tokens.output > 0) {
+      const model = models[role];
+      if (!result.models.includes(model)) {
+        result.models.push(model);
+      }
+      addTokens((result.tokens[model] ??= { input: 0, output: 0 }), tokens);
     }
     if (outcome.answer === null && outcome.ends !== "none") {
       const ended = outcome.ends === "all" ? Object.values(models) : [models[role]];
@@ -175,7 +182,7 @@ export async function investigate({
     }
     const hard = chosen.filter(({ label, items }) => needsStrongerModel(label, items, facts));
     const escalated = new Set(hard.slice(0, config.maxEscalations).map(({ label }) => label));
-    const rounds: { round: number; label: string; batch: TriagedItem[] }[] = [];
+    const rounds: { round: number; label: string; role: Role; batch: TriagedItem[] }[] = [];
     for (const { label, all, items } of chosen) {
       notInvestigated(
         label,
@@ -187,22 +194,29 @@ export async function investigate({
           `${codeSpan(label)}: ${codeSpan(models.standard)} compared it, and not the stronger ${codeSpan(models.escalated)}, because a review uses that for at most ${config.maxEscalations} packages (\`maxEscalations\`).`,
         );
       }
-      for (let start = 0; start < items.length; start += BATCH) {
-        rounds.push({ round: start, label, batch: items.slice(start, start + BATCH) });
-      }
+      // The stronger model costs many times more, so it gets only what needs it.
+      const isHard = (item: TriagedItem) =>
+        escalated.has(label) && needsStrongerModel(label, [item], facts);
+      const batches = [
+        ...batchesOf(items.filter(isHard)).map((batch) => ({ batch, role: "escalated" as const })),
+        ...batchesOf(items.filter((item) => !isHard(item))).map((batch) => ({
+          batch,
+          role: "standard" as const,
+        })),
+      ].toSorted((a, b) => items.indexOf(a.batch[0]!) - items.indexOf(b.batch[0]!));
+      rounds.push(...batches.map((entry, round) => ({ ...entry, round, label })));
     }
 
-    const notes = new Set<string>();
+    // In the order of the release notes, whichever conversation ends first.
+    const notes = new Map(rounds.map((entry) => [entry, [] as string[]]));
     const counts = new Map(chosen.map(({ label }) => [label, { unknown: 0, missing: 0 }]));
-    // The most urgent release notes of every package go before the rest of any, so that the new
-    // features of one cannot use up what the security fix of another needs.
-    for (const { label, batch } of rounds.toSorted((a, b) => a.round - b.round)) {
-      const isHard = escalated.has(label) && needsStrongerModel(label, batch, facts);
-      const role = isHard ? "escalated" : "standard";
+    const passed = checks.filter(({ bucket }) => bucket === "pass").map(({ name: check }) => check);
+    const compare = async (entry: (typeof rounds)[number]) => {
+      const { label, role, batch } = entry;
       const reason = stopped.get(models[role]);
       if (reason) {
         notInvestigated(label, batch.length, reason);
-        continue;
+        return;
       }
       const { files, gaps, typeFiles } = filesOf(label, facts.use);
       const releases = facts.releases.filter((release) => release.package === label);
@@ -211,14 +225,14 @@ export async function investigate({
       const ids = new Map(batch.map((item, index) => [`n${index + 1}`, item]));
       const outcome = await ask(role, {
         system: INVESTIGATE,
-        question: questionAbout(label, ids, { files, gaps, typeFiles }, facts),
+        question: questionAbout(label, ids, { files, gaps, typeFiles }, facts, passed),
         answer: findingsSchema,
         tools,
         maxTurns: config.maxTurns,
       });
       if (outcome.answer === null) {
         notInvestigated(label, batch.length, outcome.problem);
-        continue;
+        return;
       }
       const read = readFindings(outcome.answer, {
         name,
@@ -229,26 +243,60 @@ export async function investigate({
       });
       if (read.findings === null) {
         notInvestigated(label, batch.length, read.problem);
-        continue;
+        return;
       }
       for (const finding of read.findings) {
         result.findings.set(ids.get(finding.itemId)!, finding);
       }
-      for (const note of read.notes) {
-        notes.add(note);
-      }
+      notes.set(entry, read.notes);
       const count = counts.get(label)!;
       count.unknown += read.unknown;
       count.missing += read.missing;
+    };
+    // The most urgent release notes of every package are done before the rest of any starts, so that
+    // the new features of one cannot use up what the security fix of another needs. The first
+    // conversation goes alone, so a sign-in that does not work is tried only once.
+    const urgent = rounds.filter(({ round }) => round === 0);
+    for (const group of [
+      urgent.splice(0, 1),
+      urgent,
+      rounds.filter(({ round }) => round > 0).toSorted((a, b) => a.round - b.round),
+    ]) {
+      const work = async () => {
+        for (let next = group.shift(); next; next = group.shift()) {
+          await compare(next);
+        }
+      };
+      const results = await Promise.allSettled(
+        Array.from({ length: MAX_IN_FLIGHT }, async () => {
+          try {
+            await work();
+          } catch (error) {
+            // A mistake in the code. No other conversation goes on, because each one costs money.
+            deadline.abort();
+            group.length = 0;
+            throw error;
+          }
+        }),
+      );
+      const failed = results.find((settled) => settled.status === "rejected");
+      if (failed) {
+        throw failed.reason;
+      }
     }
     result.notes.push(
-      ...notes,
+      ...new Set([...notes.values()].flat()),
       ...[...counts].flatMap(([label, count]) => countNotes(label, name, count)),
     );
   } finally {
     clearTimeout(timer);
   }
-  for (const { label, count, reason } of left.values()) {
+  const order = packages.map(([label]) => label);
+  const ordered = [...left.values()].toSorted(
+    (a, b) => order.indexOf(a.label) - order.indexOf(b.label),
+  );
+  result.models.sort((a, b) => Object.values(models).indexOf(a) - Object.values(models).indexOf(b));
+  for (const { label, count, reason } of ordered) {
     if (count > 0) {
       const notes = count === 1 ? "1 release note was" : `${count} release notes were`;
       result.notes.push(
@@ -258,6 +306,11 @@ export async function investigate({
   }
   return result;
 }
+
+const batchesOf = (items: TriagedItem[]) =>
+  Array.from({ length: Math.ceil(items.length / BATCH) }, (_, index) =>
+    items.slice(index * BATCH, (index + 1) * BATCH),
+  );
 
 const causeSchema = fields({ cause: { anyOf: [{ type: "string" }, { type: "null" }] } });
 
@@ -273,19 +326,15 @@ function firstSentences(text: string, count: number): string {
 /**
  * The two rules for the stronger model: a major update with a change that can be breaking, in a
  * package that a file imports as a whole, so that no import names what it uses. And a release note
- * for which the triage could not settle an answer that decides where the report shows it.
+ * that is perhaps breaking or a security fix. A kind that is not clear is no reason: it was true for
+ * up to half of the release notes of an update, and it only tells a feature from a fix.
  */
 function needsStrongerModel(name: string, items: TriagedItem[], { updates, use }: Facts): boolean {
   const isMajor = updates.some((update) => update.name === name && update.level === "major");
   const isOpaque = (findPackage(use, name)?.opaqueFiles.length ?? 0) > 0;
   return (
     (isMajor && isOpaque && items.some(({ breaking }) => breaking !== "no")) ||
-    items.some(
-      ({ breaking, security, kind, result }) =>
-        breaking === "uncertain" ||
-        security === "uncertain" ||
-        (kind === "uncertain" && result === "uncertain"),
-    )
+    items.some(({ breaking, security }) => breaking === "uncertain" || security === "uncertain")
   );
 }
 
@@ -321,6 +370,7 @@ function questionAbout(
   items: Map<string, TriagedItem>,
   { files, gaps, typeFiles }: ReturnType<typeof filesOf>,
   { updates, use }: Facts,
+  passedChecks: string[],
 ): string {
   const used = findPackage(use, name);
   return inBlock({
@@ -344,6 +394,9 @@ function questionAbout(
     importedNames: Object.keys(used?.symbols ?? {}).slice(0, MAX_NAMES),
     importedAsWholeIn: (used?.opaqueFiles ?? []).slice(0, MAX_NAMES),
     packageScripts: (used?.scripts ?? []).slice(0, MAX_NAMES),
+    passedChecks: passedChecks
+      .slice(0, MAX_NAMES)
+      .map((check) => check.slice(0, 200).toWellFormed()),
     workarounds: use.workarounds
       .filter((workaround) => workaround.package === name)
       .slice(0, MAX_NAMES)

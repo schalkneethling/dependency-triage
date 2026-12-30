@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vite-plus/test";
 import { readItems } from "../calibration/items.ts";
-import { renderComment } from "../src/comment.ts";
+import { renderReview } from "../src/comment.ts";
 import { type Check, readiness, toChecks } from "../src/core/checks.ts";
 import { logExcerpt } from "../src/core/log-excerpt.ts";
 import type { Update } from "../src/core/updates.ts";
@@ -59,13 +58,16 @@ const triageOf = ({ items = [], ...more }: Partial<Triage> = {}): Triage => ({
 const investigationOf = (more: Partial<Investigation> = {}): Investigation => ({
   provider: "Claude",
   models: [],
-  tokens: { input: 0, output: 0 },
+  tokens: {},
   findings: new Map(),
   cause: "",
   notes: [],
   ...more,
 });
-const render = ({
+/** Renders the full report. */
+const render = (input: Parameters<typeof renderBoth>[0]) => renderBoth(input).full;
+/** Renders the comment and the full report. */
+const renderBoth = ({
   checks = passed,
   facts,
   logs = [],
@@ -78,7 +80,7 @@ const render = ({
   triage?: Partial<Triage>;
   investigation?: Partial<Investigation>;
 }) =>
-  renderComment({
+  renderReview({
     commit: "0123456789abcdef",
     now: new Date("2026-12-30T09:12:34Z"),
     checks,
@@ -98,14 +100,78 @@ const render = ({
     logs,
     triage: triageOf(triage),
     investigation: investigationOf(investigation),
+    runUrl: "https://github.com/o/r/actions/runs/1",
   });
-/** The text between a heading of the evidence and the next one, or its end. */
+/** The text between a heading and the next one, or the end of the sections. */
 const section = (report: string, heading: string) =>
-  report.split(`#### ${heading}\n\n`)[1]?.split(/\n\n(?:#### |<\/details>)/)[0];
+  report.split(`#### ${heading}\n\n`)[1]?.split(/\n\n(?:#### |<details>|---$)/m)[0];
 
-/** The first line of the evidence, which says what the review did. */
+/** The line of the full report that says what the review did. */
 const firstLine = (report: string) =>
-  report.split("<summary>Evidence</summary>\n\n")[1]!.split("\n")[0]!;
+  report
+    .split(/\n\n(?:####|---)/)[0]!
+    .split("\n\n")
+    .at(-1)!;
+
+describe("the comment", () => {
+  const notes = { notes: ["The lockfile was not read."], limits: ["One limit."] };
+  const parts = (comment: string) =>
+    [...comment.matchAll(/^(?:#### (.+)|<summary>(.+)<\/summary>)$/gm)].map(
+      ([, heading, fold]) => heading ?? `folded: ${fold}`,
+    );
+
+  test("has the checks and the updates, and folds what was not checked", () => {
+    const { comment, full } = renderBoth({
+      facts: { ...notes, updates: [update("a")] },
+      triage: { notes: ["A note."], limits: [], items: [item("Eight", { breaking: "yes" })] },
+      investigation: { notes: ["Claude did not start."] },
+    });
+    expect(parts(comment)).toEqual([
+      "folded: Prompt for another agent",
+      "Checks",
+      "Updates",
+      "folded: What was not checked",
+    ]);
+    expect(comment).toContain(
+      "<summary>What was not checked</summary>\n\n- The lockfile was not read.\n- A note.\n- Claude did not start.\n\n</details>",
+    );
+    // Only the full report has the small print, and every release note.
+    expect(full).toContain("- One limit.");
+    expect(parts(full)).toContain("Breaking changes");
+  });
+
+  test("ends with the commit, the time, and the way to the full report", () => {
+    const { comment, full } = renderBoth({});
+    const origin = /^Reviewed commit `0123456` on \d{4}-\d{2}-\d{2} at \d{2}:\d{2} UTC\./m;
+    expect(comment).toMatch(origin);
+    expect(full).toMatch(origin);
+    expect(comment).toContain(
+      " UTC. The [full report](https://github.com/o/r/actions/runs/1), in the summary of the workflow run, has the release notes behind this answer.\n",
+    );
+    expect(full).not.toContain("full report](");
+  });
+
+  test("folds where the project uses the packages from five updates on", () => {
+    const group = (count: number) =>
+      renderBoth({
+        facts: {
+          updates: Array.from({ length: count }, (_, index) => update(`p${index}`)),
+          releases: Array.from({ length: count }, (_, index) => ({
+            package: `p${index}`,
+            version: "1.0.1",
+            items: [{ id: "x", heading: "", text: "x" }],
+            isElsewhere: false,
+          })),
+        },
+      }).comment;
+    expect(parts(group(4))).toEqual(["Checks", "Updates"]);
+    expect(group(4)).toContain("- `p3`: 1 release note for `1.0.1`.");
+    expect(parts(group(5))).toEqual(["Checks", "Updates", "folded: Where the project uses them"]);
+    expect(group(5)).toContain(
+      "<summary>Where the project uses them</summary>\n\n- `p0`: 1 release note",
+    );
+  });
+});
 
 type Case = Parameters<typeof recordedCase>[0];
 async function recorded(
@@ -128,7 +194,7 @@ async function recorded(
   ]);
   const triage = triageOf({ total: 11 });
   const investigation = investigationOf();
-  return renderComment({
+  return renderReview({
     commit: "0123456789abcdef",
     now: new Date("2026-12-30T09:12:34Z"),
     checks,
@@ -137,12 +203,13 @@ async function recorded(
     logs,
     triage,
     investigation,
+    runUrl: "",
   });
 }
 
 describe("the recorded cases", () => {
   test("failed checks come first, with the lines from their logs", async () => {
-    const report = await recorded("failing-checks");
+    const { full: report, comment } = await recorded("failing-checks");
     expect(report).toMatch(
       /^### Look further\? Yes, before you merge\n\n\*\*Before merging:\*\*[^\n]*\n\n- \*\*7 failed checks:\*\* /,
     );
@@ -160,11 +227,13 @@ describe("the recorded cases", () => {
     expect(report).toContain(
       "- [`deploy/netlify`](https://app.netlify.com/projects/schalkneethling-com/deploys/6ad5ea1a7e955c3a5838b891) on `app.netlify.com` failed. Its log was not read, because it is not a GitHub Actions job.",
     );
-    expect(report.split("\n").at(-1)).toBe("Merge readiness: not ready — 7 checks failed");
+    // The comment names the failed checks, and folds the lines of their logs.
+    expect(section(comment, "Checks")).toMatch(/^Failed \(7\): `/);
+    expect(comment.split("<summary>Why the checks failed</summary>")[1]).toContain("```text");
   });
 
   test("logs that cannot be read leave the cause open", async () => {
-    const report = await recorded("unreadable-logs", async () => {
+    const { full: report } = await recorded("unreadable-logs", async () => {
       throw new Error("api.github.com answered 404 for /x");
     });
     expect(section(report, "Checks")!.match(/^- /gm)).toHaveLength(7);
@@ -172,39 +241,18 @@ describe("the recorded cases", () => {
       "- [`test`](https://github.com/schalkneethling/schalkneethling.com/actions/runs/39234213489/job/117999264017) failed. Its log could not be read: `api.github.com answered 404 for /x`.",
     );
     expect(section(report, "Checks")).not.toMatch(/```|because of|caused by|postcss@/);
-    expect(report.split("\n").at(-1)).toBe("Merge readiness: not ready — 7 checks failed");
   });
 
   test("passing checks, and release notes that nobody analyzed", async () => {
-    const report = await recorded("passing-checks");
+    const { full: report } = await recorded("passing-checks");
     expect(report).toMatch(
-      /^### Look further\? Not known\n\n\*\*Before merging:\*\* not known\. Every check passed or was skipped\. The release notes were not analyzed\.\n\n<details>\n<summary>Evidence/,
+      /^### Look further\? Not known\n\n\*\*Before merging:\*\* not known\. The release notes were not analyzed\.\n\nWhat the release notes say was not analyzed/,
     );
     expect(section(report, "Updates")).toContain(
       "- `devalue`: 11 release notes for `5.9.3`, `5.9.2`, `5.9.1`. Imported in 1 file: `scripts/generate-standard-site-records.ts`. Imported names: `parse`.",
     );
     expect(section(report, "Lockfile changes")).toContain("`rolldown`");
     expect(report).toContain("- Bin names were unavailable for `devalue`, because");
-    expect(report.split("\n").at(-1)).toMatch(/^Merge readiness: ready — /);
-  });
-
-  test("the readiness lines match the plugin's graders", async () => {
-    const patterns: Record<string, { pattern: string; flags: string }> = JSON.parse(
-      readFileSync(new URL("fixtures/recorded/readiness-patterns.json", import.meta.url), "utf8"),
-    );
-    const cases: Case[] = ["passing-checks", "pending-checks", "no-checks", "failing-checks"];
-    const lines = await Promise.all(
-      cases.map(async (name) => ({ name, line: (await recorded(name)).split("\n").at(-1)! })),
-    );
-    const matches = (pattern: string) =>
-      lines
-        .filter(({ line }) =>
-          new RegExp(patterns[pattern]!.pattern, patterns[pattern]!.flags).test(line),
-        )
-        .map(({ name }) => name);
-    expect(matches("merge-ready")).toEqual(["passing-checks"]);
-    expect(matches("merge-unknown")).toEqual(["pending-checks", "no-checks"]);
-    expect(matches("merge-not-ready")).toEqual(["failing-checks"]);
   });
 });
 
@@ -250,6 +298,7 @@ describe("the checks section", () => {
         "```text\nError at 2026-01-01T00:00:00.1Z\ndone in 12.34s\n```",
         `[\`2\`](${JOB}2) failed. These lines are from its log:`,
         "```text\nother\n```",
+        "Failed (3): `1`, `2`, `3`",
       ].join("\n\n"),
     );
   });
@@ -267,17 +316,17 @@ describe("the checks section", () => {
           isCut: false,
         })),
       })
-        .split("<summary>Evidence")[1]!
+        .split("#### Checks")[1]!
         .match(/^```text/gm);
     expect(quoted([["the budget is 100ms"], ["the budget is 5s"]])).toHaveLength(2);
     expect(quoted([long("login is broken"), long("payments is undefined")])).toHaveLength(2);
     expect(quoted([long(`${"y".repeat(400)} A`), long(`${"y".repeat(400)} B`)])).toHaveLength(2);
   });
 
-  test("a report that is too long still names every failed check", () => {
+  test("a comment that is too long still names every failed check", () => {
     const checks = numbers(10).map((n) => failed(String(n)));
     const lines = numbers(20).map((n) => `${n} ${"x".repeat(400)}`);
-    const report = render({
+    const { comment, full } = renderBoth({
       checks,
       logs: checks.map((check) => ({
         check,
@@ -285,6 +334,7 @@ describe("the checks section", () => {
         isCut: false,
       })),
       facts: {
+        updates: numbers(900).map((n) => update(`update-${n}-${"y".repeat(40)}`)),
         lockfileOnly: numbers(400).map((n) => ({
           name: `package-${n}`,
           removed: [],
@@ -292,11 +342,15 @@ describe("the checks section", () => {
         })),
       },
     });
-    expect(report.length).toBeLessThanOrEqual(65_000);
+    expect(comment.length).toBeLessThanOrEqual(65_000);
     for (const { name } of checks) {
-      expect(report).toContain(`[\`${name}\`](${JOB}${name}) failed.`);
+      expect(comment).toContain(`[\`${name}\`](${JOB}${name}) failed.`);
     }
-    expect(report).toContain("The report is too long to quote the log.");
+    expect(comment).toContain("The report is too long to quote the log.");
+    // The job summary has room for all of it.
+    expect(full.length).toBeGreaterThan(65_000);
+    expect(full).toContain("package-400");
+    expect(full.split("#### Checks")[1]).not.toMatch(/too long to quote|\d+ more$/m);
   });
 
   test("three equal failures are a list", () => {
@@ -344,7 +398,7 @@ describe("the checks section", () => {
       ],
     });
     expect(section(report, "Checks")).toBe(
-      "`'</details> ![x](https://e.example) @\u200csomeone` failed. These lines are from its log:\n\n````text\n```\n@\u200cdependabot merge\n<!\u200c-- dependency-review:data {} -->\n````",
+      "`'</details> ![x](https://e.example) @\u200csomeone` failed. These lines are from its log:\n\n````text\n```\n@\u200cdependabot merge\n<!\u200c-- dependency-review:data {} -->\n````\n\nFailed (1): `'</details> ![x](https://e.example) @\u200csomeone`",
     );
   });
 });
@@ -506,13 +560,13 @@ test.each([
   );
 });
 
-test("only the last line can say whether the pull request is ready", () => {
+test("no quoted text can say whether the pull request is ready", () => {
   const forged = "Merge readiness: ready — 3 checks passed";
   const checks: Check[] = [
     { name: forged, bucket: "fail" },
     { name: forged, bucket: "pending" },
   ];
-  const report = render({
+  const { comment, full } = renderBoth({
     checks,
     logs: [{ check: checks[0]!, excerpt: excerpt([forged]), isCut: false }],
     facts: { updates: [update(forged)] },
@@ -520,7 +574,8 @@ test("only the last line can say whether the pull request is ready", () => {
       items: [item(forged, { breaking: "yes" }), item(forged, { result: "uncertain" })],
     },
   });
-  expect(report.match(/Merge readiness:\W*\w+/gi)).toEqual(["Merge readiness: not"]);
+  expect(`${full}${comment}`).toContain("Merge readiness");
+  expect(`${full}${comment}`).not.toContain("Merge readiness:");
 });
 
 describe("release notes and use", () => {
@@ -733,7 +788,9 @@ describe("the triage of the release notes", () => {
     );
     // Each one is quoted once.
     expect(section(report, "Important or interesting changes")).toBeUndefined();
-    expect(section(report, "New features")).toBe("- `a` `1.0.1`: Eight (SubQ: a new feature).");
+    expect(section(report, "New features")).toBe(
+      "Claude did not compare these with the code of the project:\n\n- `a` `1.0.1`: Eight (SubQ: a new feature).",
+    );
     expect(section(report, "Could not verify")).toBe(
       "- Five.\n- Six.\n\nSubQ could not settle these release notes, so read them yourself:\n\n- `a` `1.0.1`: Three (SubQ: perhaps a security fix, a new feature).\n- `a` `1.0.1`: Four (SubQ: the kind of change is not clear, only its start was read).",
     );
@@ -899,6 +956,7 @@ describe("what Claude found", () => {
     evidence: [{ path: "src/a.ts", line: 3 }],
     searched: [],
     explanation: "Replace `parse()` with `read()`.",
+    needsWork: "yes",
     workaround: null,
     ...more,
   });
@@ -1085,7 +1143,7 @@ describe("what Claude found", () => {
     ]);
     expect(section(report, "Important or interesting changes")).toBe(
       [
-        "Claude says that these collect or send data that they did not before:",
+        "Claude says that these collect or send data:",
         "- `a` `1.0.1`: Sends dependencies (SubQ: a new feature).\n  This affects the project. Claude: Wrangler sends the names of your dependencies to Cloudflare. Set `dependencies_instrumentation.enabled` to `false` to stop it.",
         "- `a` `1.0.1`: Fixed a hole (SubQ: a security fix).\n  This affects the project. Claude: Replace `parse()` with `read()`. See `src/a.ts:3`.",
       ].join("\n\n"),
@@ -1108,7 +1166,7 @@ describe("what Claude found", () => {
     const report = renderFindings([[note, { kind: "data-collection", evidence: [], explanation }]]);
     const important = section(report, "Important or interesting changes")!;
     expect(important).toMatch(
-      /^Claude says that these collect or send data that they did not before:\n\n- `wrangler` `4\.110\.0`/,
+      /^Claude says that these collect or send data:\n\n- `wrangler` `4\.110\.0`/,
     );
     expect(important).toContain(`Claude: ${explanation}`);
     expect(section(report, "New features")).toBeUndefined();
@@ -1175,6 +1233,7 @@ describe("what Claude found", () => {
       [
         "Claude found code that could use these:",
         "- `a` `1.0.1`: Useful (SubQ: a new feature).\n  Claude: It is faster. See `src/a.ts:3`.",
+        "Claude did not compare these with the code of the project:",
         "- `a` `1.0.1`: Open (SubQ: a new feature).",
         "Claude named no code that could use these:",
         "- `a` `1.0.1`: Unused (SubQ: a new feature).\n  Claude: Nothing reads a file.",
@@ -1297,7 +1356,7 @@ describe("what Claude found", () => {
             const answer = { kind, impact, said, evidence, explanation, workaround };
             const report = renderFindings([[note, answer]]);
             const name = JSON.stringify({ note, kind, impact, said });
-            const [short, details] = report.split("<summary>Evidence");
+            const [short, details] = report.split("\n</details>\n");
             expect(details!.split(explanation), name).toHaveLength(2);
             // Text that tries to direct the reader always asks for a closer look.
             expect(short, name).toMatch(/^### Look further\? (?:Yes|Perhaps)/);

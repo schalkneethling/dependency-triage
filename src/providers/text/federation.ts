@@ -102,10 +102,13 @@ export function createFederation({ env, fetch }: { env: Env; fetch: typeof globa
     expiresAt = Date.now() + seconds * 1000;
   }
 
+  // Conversations run at the same time, and one new token is enough for all of them.
+  let signIn: Promise<void> | undefined;
   return async (signal: AbortSignal) => {
     if (Date.now() >= expiresAt - REFRESH_MS) {
+      signIn ??= authenticate(signal).finally(() => (signIn = undefined));
       try {
-        await authenticate(signal);
+        await signIn;
       } catch (error) {
         throw markFinal(error); // It had its own tries.
       }

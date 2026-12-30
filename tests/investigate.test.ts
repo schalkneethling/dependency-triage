@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { defaultConfig } from "../src/config.ts";
+import type { Check } from "../src/core/checks.ts";
 import { logExcerpt } from "../src/core/log-excerpt.ts";
 import type { Update } from "../src/core/updates.ts";
 import type { FailureLog } from "../src/facts.ts";
@@ -58,7 +59,7 @@ async function reviewWith(more: Partial<Parameters<typeof runAction>[0]> = {}) {
     await vi.advanceTimersByTimeAsync(1_000);
   }
   const result = await running;
-  return { ...result, comment: result.writes[0]?.body ?? "" };
+  return { ...result, comment: result.writes[0]?.body ?? "", full: result.summary };
 }
 
 const foreign = ({ requests }: { requests: string[] }) =>
@@ -70,17 +71,17 @@ describe("federation that is not configured", () => {
     const result = await reviewWith({ env: job });
     const { comment, exitCode } = result;
     expect(exitCode).toBe(0);
-    expect(comment).toContain("Merge readiness: ready");
+    expect(comment).toContain("Passed: 10");
     expect(comment).toContain(
       `${LIMIT} Anthropic federation is not configured. The [setup guide](https://github.com/schalkneethling/dependency-triage#step-2-`,
     );
-    expect(comment.indexOf(LIMIT)).toBeGreaterThan(comment.indexOf("Could not verify"));
+    expect(comment.indexOf(LIMIT)).toBeGreaterThan(comment.indexOf("What was not checked"));
     expect(foreign(result)).toEqual([]);
   });
 
   test("is not mentioned when no release note needs a closer look", async () => {
     const { comment } = await reviewWith({ subq: undefined });
-    expect(comment).toContain("Merge readiness: ready");
+    expect(comment).toContain("Passed: 10");
     expect(comment).not.toContain(LIMIT);
   });
 
@@ -115,9 +116,9 @@ describe("federation that is configured", () => {
 
   test("lets Haiku compare the release notes, and the comment has what it found", async () => {
     const claude = claudeStub({ messages: [answering({ kind: "breaking" })] });
-    const { comment, printed, exitCode } = await reviewWith({ env, claude });
+    const { comment, full, printed, exitCode } = await reviewWith({ env, claude });
     expect(exitCode).toBe(0);
-    expect(comment).toContain("Claude could not determine whether these affect the project:");
+    expect(full).toContain("Claude could not determine whether these affect the project:");
     expect(comment).toContain("Claude: It adds an option.");
     expect(comment).not.toContain(LIMIT);
     // One conversation is about at most 8 of the 11 release notes.
@@ -129,9 +130,11 @@ describe("federation that is configured", () => {
     expect(data).toMatchObject({
       engines: ["subq-snap-1.3", "claude-haiku-5-5"],
       modelReviews: 1,
-      tokens: { output: 10 },
+      tokens: {
+        "subq-snap-1.3": { input: 1100, output: 0 },
+        "claude-haiku-5-5": { input: 20, output: 10 },
+      },
     });
-    expect(data.tokens.input % 100).toBe(20);
     // The token is masked, and is nowhere else.
     expect(printed.join("\n")).toContain("::add-mask::sk-ant-oat01-test-1");
     expect(comment).not.toMatch(/sk-ant|test-jwt/);
@@ -140,18 +143,18 @@ describe("federation that is configured", () => {
   test("sends nothing when all checks passed and no release note is a candidate", async () => {
     const claude = claudeStub();
     const { comment } = await reviewWith({ env, claude, subq: undefined });
-    expect(comment).toContain("Merge readiness: ready");
+    expect(comment).toContain("Passed: 10");
     expect(claude.requests).toEqual([]);
   });
 
   test("that Anthropic refuses is tried once, and the comment says why", async () => {
     const claude = claudeStub({ exchange: [() => failure(400, {}, "invalid_grant")] });
-    const { comment, exitCode } = await reviewWith({ env, claude });
+    const { comment, full, exitCode } = await reviewWith({ env, claude });
     expect(exitCode).toBe(0);
     expect(claude.exchanges()).toHaveLength(1);
     expect(claude.turns()).toEqual([]);
     expect(comment).toMatch(/not compared with the code of the project, because .+/);
-    expect(comment).toContain("(SubQ: breaking)");
+    expect(full).toContain("(SubQ: breaking)");
     expect(comment).toContain('"engines":["subq-snap-1.3"]');
   });
 
@@ -259,6 +262,11 @@ const isAboutChecks = ({ tools }: Request) => tools.length === 0;
 const packageOf = (request: Request) =>
   dataIn((request.messages[0] as { text: string }).text).package as string;
 
+const notesIn = (request: Request) =>
+  dataIn((request.messages[0] as { text: string }).text).releaseNotes.map(
+    ({ text }: { text: string }) => text,
+  );
+
 /** Runs the investigation with a provider that follows a script, on a project that imports each package. */
 async function run({
   items = [],
@@ -268,6 +276,8 @@ async function run({
   config = {},
   triage = {},
   problem = "",
+  checks = [],
+  before = async () => {},
   script = (request) => (isAboutChecks(request) ? '{"cause":null}' : answer(request)),
 }: {
   items?: TriagedItem[];
@@ -277,6 +287,9 @@ async function run({
   config?: Partial<typeof defaultConfig>;
   triage?: Partial<Triage>;
   problem?: string;
+  checks?: Check[];
+  /** Waits before the answer to a request. */
+  before?: (index: number) => Promise<void>;
   script?: Script;
 }) {
   const names = [...new Set(items.map((item) => item.package))];
@@ -291,8 +304,9 @@ async function run({
   });
   const requests: Request[] = [];
   const connect = vi.fn((): TakeTurn => async (request) => {
-    requests.push(request);
-    const said = script(request, requests.length - 1);
+    const index = requests.push(request) - 1;
+    await before(index);
+    const said = script(request, index);
     return {
       text: typeof said === "string" ? [said] : [],
       toolCalls: [],
@@ -349,6 +363,7 @@ async function run({
     env: {},
     fetch,
     config: { ...defaultConfig, ...config },
+    checks,
   });
   /** The role that each package ran on. */
   const roles = Object.fromEntries(
@@ -391,7 +406,7 @@ describe("the model for a package", () => {
     [
       "a kind that is not clear, and nothing else",
       { items: [note("a", { kind: "uncertain", result: "uncertain" })] },
-      "escalated",
+      "standard",
     ],
     [
       "a kind that is not clear, and a breaking change",
@@ -422,12 +437,20 @@ describe("the model for a package", () => {
   });
 
   test("one of many release notes and imports is enough", async () => {
-    const { roles } = await run({
+    const { requests } = await run({
       items: [note("a"), note("a", breaking), note("b"), note("b", { security: "uncertain" })],
       updates: [update("b"), update("a", major)],
       files: opaque,
     });
-    expect(roles).toEqual({ a: "escalated", b: "escalated" });
+    // Only the release note that needs the stronger model goes to it.
+    expect(
+      requests.map((request) => `${packageOf(request)} ${request.role} ${notesIn(request)}`),
+    ).toEqual([
+      "a escalated About a",
+      "b escalated About b",
+      "a standard About a",
+      "b standard About b",
+    ]);
   });
 
   test("a package that needs no stronger model has no note about it", async () => {
@@ -442,7 +465,7 @@ describe("the model for a package", () => {
     const items = ["a", "b", "c"].map((name) => note(name, { breaking: "uncertain" }));
     const { roles, notes, models } = await run({ items });
     expect(roles).toEqual({ a: "escalated", b: "escalated", c: "standard" });
-    expect(models).toEqual(["large", "small"]);
+    expect(models).toEqual(["small", "large"]);
     expect(notes).toEqual([
       "`c`: `small` compared it, and not the stronger `large`, because a review uses that for at most 2 packages (`maxEscalations`).",
     ]);
@@ -451,20 +474,16 @@ describe("the model for a package", () => {
 
 describe("many release notes of one package", () => {
   const plain = Array.from({ length: 10 }, (_, index) => note("a", { text: `feature ${index}` }));
-  const notesIn = (request: Request) =>
-    dataIn((request.messages[0] as { text: string }).text).releaseNotes.map(
-      ({ text }: { text: string }) => text,
-    );
 
-  test("are compared 8 at a time, and the stronger model gets only the batch that needs it", async () => {
+  test("are compared 8 at a time, and the stronger model gets only those that need it", async () => {
     const items = [...plain, note("a", { text: "perhaps", breaking: "uncertain" })];
     const { requests, findings, notes } = await run({ items });
-    expect(requests.map(({ role }) => role)).toEqual(["escalated", "standard"]);
-    expect(notesIn(requests[0]!)).toEqual([
-      "perhaps",
-      ...plain.slice(0, 7).map(({ text }) => text),
+    expect(requests.map(({ role }) => role)).toEqual(["escalated", "standard", "standard"]);
+    expect(requests.map(notesIn)).toEqual([
+      ["perhaps"],
+      plain.slice(0, 8).map(({ text }) => text),
+      plain.slice(8).map(({ text }) => text),
     ]);
-    expect(notesIn(requests[1]!)).toEqual(plain.slice(7).map(({ text }) => text));
     expect(findings.size).toBe(11);
     expect(notes).toEqual([]);
   });
@@ -479,6 +498,109 @@ describe("many release notes of one package", () => {
     expect(notes).toEqual([
       "`a`: 12 release notes were not compared with the code of the project, because the findings of Fake do not have the form that was asked for.",
     ]);
+  });
+});
+
+describe("the conversations", () => {
+  const items = Array.from({ length: 80 }, (_, index) =>
+    note(index < 40 ? "a" : "b", { text: `feature ${index}` }),
+  );
+  /** Runs all of them, with answers that arrive later, and records how many are open at a time. */
+  async function runSlowly(more: Partial<Parameters<typeof run>[0]> = {}) {
+    const open: number[] = [];
+    let now = 0;
+    const running = run({
+      items,
+      ...more,
+      before: async (index) => {
+        open.push(++now);
+        await new Promise((resolve) => setTimeout(resolve, 1_000 + (index % 3) * 500));
+        now--;
+      },
+    });
+    await vi.runAllTimersAsync();
+    return { ...(await running), open };
+  }
+
+  test("run at the same time, after a first one alone, and at most five", async () => {
+    const start = Date.now();
+    const config = { maxOutputTokens: 60_000 };
+    const { open, findings, requests } = await runSlowly({ config });
+    expect(requests).toHaveLength(10);
+    expect(findings.size).toBe(80);
+    expect(open.slice(0, 2)).toEqual([1, 1]);
+    expect(Math.max(...open)).toBe(5);
+    // One after the other, they would need more than 14 seconds.
+    expect(Date.now() - start).toBeLessThan(6_000);
+  });
+
+  test("do not start again after the first one shows that the provider does not work", async () => {
+    const { requests, notes } = await runSlowly({
+      script: () => {
+        throw new ProviderError("auth", "401");
+      },
+    });
+    expect(requests).toHaveLength(1);
+    expect(notes).toHaveLength(2);
+  });
+
+  test("compare the second part of each package before the third of any", async () => {
+    const { requests } = await runSlowly();
+    const starts = requests.map((request) => `${packageOf(request)} ${notesIn(request)[0]}`);
+    expect(starts).toEqual(
+      [0, 1, 2, 3, 4].flatMap((round) => [`a feature ${round * 8}`, `b feature ${40 + round * 8}`]),
+    );
+  });
+
+  test("leave their notes in the order of the packages, whichever ends first", async () => {
+    const running = run({
+      items: ["a", "b", "c", "d"].map((name) => note(name)),
+      before: (index) => new Promise((resolve) => setTimeout(resolve, 5_000 - index * 1_000)),
+      script: (request) => (packageOf(request) === "d" ? "no JSON" : '{"findings":[]}'),
+    });
+    await vi.runAllTimersAsync();
+    const { notes } = await running;
+    expect(notes.map((text) => text.slice(0, 3))).toEqual(["`a`", "`b`", "`c`", "`d`"]);
+  });
+
+  test("all end when the code has a mistake, and none starts", async () => {
+    const signals: AbortSignal[] = [];
+    const running = run({
+      items: ["a", "b", "c", "d", "e", "f", "g", "h"].map((name) => note(name)),
+      before: () => new Promise((resolve) => setTimeout(resolve, 1_000)),
+      script: (request, index) => {
+        signals.push(request.signal);
+        if (index === 1) {
+          throw new TypeError("a mistake");
+        }
+        return answer(request);
+      },
+    });
+    const failed = expect(running).rejects.toThrow("a mistake");
+    await vi.runAllTimersAsync();
+    await failed;
+    // The first one, and the five that ran at the same time.
+    expect(signals).toHaveLength(6);
+    expect(signals.at(-1)!.aborted).toBe(true);
+  });
+
+  test("add up their tokens for each model, also those of the cache", async () => {
+    const { tokens } = await run({
+      items: items.slice(0, 16),
+      script: (request) => ({
+        text: [answer(request)],
+        tokens: { input: 10, output: 1, cacheRead: 5, cacheWrite: 2 },
+      }),
+    });
+    expect(tokens).toEqual({ small: { input: 20, output: 2, cacheRead: 10, cacheWrite: 4 } });
+  });
+
+  test("wait for a place in the budget, and do not end because others are open", async () => {
+    const { findings, notes } = await runSlowly({
+      config: { maxOutputTokens: 9_000 },
+    });
+    expect(notes).toEqual([]);
+    expect(findings.size).toBe(80);
   });
 });
 
@@ -557,18 +679,11 @@ describe("the limits", () => {
       note("a", { text: "breaking", breaking: "yes" }),
     ];
     const { requests, notes, findings } = await run({ items, config: { maxCandidates: 7 } });
-    const { releaseNotes } = dataIn((requests[0]!.messages[0] as { text: string }).text);
-    expect(releaseNotes).toEqual(
-      [
-        "breaking",
-        "security",
-        "perhaps breaking",
-        "used",
-        "perhaps security",
-        "workaround",
-        "unclear",
-      ].map((text, index) => ({ id: `n${index + 1}`, version: "1.0.1", text })),
-    );
+    expect(requests.map(({ role }) => role)).toEqual(["standard", "escalated"]);
+    expect(requests.map(notesIn)).toEqual([
+      ["breaking", "security", "used", "workaround", "unclear"],
+      ["perhaps breaking", "perhaps security"],
+    ]);
     expect(notes).toEqual([
       "`a`: 1 release note was not compared with the code of the project, because a review compares at most 7 of each package (`maxCandidates`).",
     ]);
@@ -586,8 +701,7 @@ describe("the limits", () => {
       note("a", { text: "breaking, used", breaking: "yes", touchesUsage: "yes" }),
     ];
     const { requests } = await run({ items });
-    const { releaseNotes } = dataIn((requests[0]!.messages[0] as { text: string }).text);
-    expect(releaseNotes.map(({ text }: { text: string }) => text)).toEqual([
+    expect(requests.flatMap(notesIn)).toEqual([
       "breaking, used",
       "breaking",
       "breaking, perhaps used",
@@ -725,7 +839,7 @@ describe("a problem", () => {
     ]);
     // It cost something, so it counts.
     expect(models).toEqual(["small"]);
-    expect(tokens).toEqual({ input: 10, output: 1 });
+    expect(tokens).toEqual({ small: { input: 10, output: 1 } });
   });
 
   test("that the checks of the findings see is in the notes", async () => {
@@ -777,6 +891,7 @@ describe("the question", () => {
       importedNames: ["x", "Options"],
       importedAsWholeIn: ["whole.js"],
       packageScripts: ["go"],
+      passedChecks: [],
       workarounds: [{ path: "whole.js", line: 2, description: "it is slow" }],
     });
   });
@@ -798,11 +913,34 @@ describe("the question", () => {
       importedNames: ["x"],
       importedAsWholeIn: [],
       packageScripts: [],
+      passedChecks: [],
       workarounds: [],
     });
     expect(data.releaseNotes).toEqual([
       { id: "n1", version: "1.0.1", heading: "h".repeat(200), text: "x".repeat(4_000) },
     ]);
+  });
+
+  test("has the names of the checks that passed", async () => {
+    const checks: Check[] = [
+      { name: "lint", bucket: "pass" },
+      { name: "e2e", bucket: "fail" },
+      { name: "deploy", bucket: "skipping" },
+    ];
+    const { requests } = await run({ items: [note("a")], checks });
+    const { passedChecks } = dataIn((requests[0]!.messages[0] as { text: string }).text);
+    expect(passedChecks).toEqual(["lint"]);
+  });
+
+  test("has at most 100 names of checks, and none longer than 200 characters", async () => {
+    const checks = Array.from({ length: 101 }, (_, index): Check => ({
+      name: `${index}`.padEnd(300, "x"),
+      bucket: "pass",
+    }));
+    const { requests } = await run({ items: [note("a")], checks });
+    const { passedChecks } = dataIn((requests[0]!.messages[0] as { text: string }).text);
+    expect(passedChecks).toHaveLength(100);
+    expect(passedChecks[0]).toHaveLength(200);
   });
 
   test("names at most 100 things of a kind, and 20 gaps", async () => {

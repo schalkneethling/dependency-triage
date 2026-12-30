@@ -44,12 +44,21 @@ const finding = (more: Partial<Finding> = {}): Finding => ({
   evidence: [{ path: "src/a.ts", line: 3 }],
   searched: ["parse("],
   explanation: "Replace `parse()` with `read()`.",
+  needsWork: "yes",
   workaround: null,
   ...more,
 });
-const unknown = { impact: "unable-to-determine", said: "unable-to-determine" } as const;
+const unknown = {
+  impact: "unable-to-determine",
+  said: "unable-to-determine",
+  needsWork: "unknown",
+} as const;
 /** Claude found nothing, but it could not search every file. */
-const clear = { impact: "unable-to-determine", said: "does-not-impact" } as const;
+const clear = {
+  impact: "unable-to-determine",
+  said: "does-not-impact",
+  needsWork: "no",
+} as const;
 
 type Package = Facts["use"]["packages"][number];
 const entry = (name: string, more: Partial<Package> = {}): Package => ({
@@ -131,7 +140,7 @@ function run(
     investigation: {
       provider: "Claude",
       models: [],
-      tokens: { input: 0, output: 0 },
+      tokens: {},
       findings: new Map(notes.flatMap(([note, more]) => (more ? [[note, finding(more)]] : []))),
       cause: "",
       notes: [],
@@ -161,8 +170,13 @@ describe("the answer", () => {
     ["a fix that affects the project", [[[item("x"), { kind: "fix" }]]], "Yes, before you merge"],
     [
       "new data collection, although the model cites no line",
-      [[[feature("x"), { ...clear, kind: "data-collection", evidence: [] }]]],
+      [[[feature("x"), { ...unknown, kind: "data-collection", evidence: [] }]]],
       "Yes, before you merge",
+    ],
+    [
+      "data that the package sent before the update too",
+      [[[feature("x"), { ...clear, kind: "data-collection" }]]],
+      "Only for the data that it sends",
     ],
     [
       "data collection that a search of every file rules out",
@@ -209,7 +223,56 @@ describe("the answer", () => {
     ],
     [
       "a breaking change that the model calls routine",
-      [[[breaking("x"), { ...clear, kind: "routine", said: "not-applicable" }]]],
+      [
+        [
+          [
+            breaking("x"),
+            { ...clear, kind: "routine", said: "not-applicable", searched: [], evidence: [] },
+          ],
+        ],
+      ],
+      "No",
+    ],
+    [
+      "perhaps a breaking change that the model calls routine without a search",
+      [
+        [
+          [
+            item("x", { breaking: "uncertain" }),
+            { ...clear, kind: "routine", said: "not-applicable", searched: [], evidence: [] },
+          ],
+        ],
+      ],
+      "Perhaps",
+    ],
+    [
+      "a breaking change that applies without any work",
+      [[[breaking("x"), { needsWork: "no" }]]],
+      "No",
+    ],
+    [
+      "a breaking change that touches the project, and may need work",
+      [[[breaking("x"), { needsWork: "unknown" }]]],
+      "Perhaps",
+    ],
+    [
+      "a fix that touches the project, and may need work",
+      [[[item("x"), { kind: "fix", needsWork: "unknown" }]]],
+      "Perhaps",
+    ],
+    [
+      "a fix that applies without any work",
+      [[[item("x"), { kind: "fix", needsWork: "no" }]]],
+      "No",
+    ],
+    [
+      "a security fix that applies without any work",
+      [[[item("x", { security: "yes" }), { kind: "security", needsWork: "no" }]]],
+      "No",
+    ],
+    [
+      "a breaking change for which the model found nothing, but names open work",
+      [[[breaking("x"), { ...clear, needsWork: "unknown" }]]],
       "Perhaps",
     ],
     [
@@ -301,7 +364,7 @@ describe("the answer", () => {
     const { answer, rest } = run([[routine]], { facts });
     expect(answer).toBe("Not known for `b`");
     expect(rest[0]).toBe(
-      "**Before merging:** nothing found in what was read. Every check passed or was skipped. No release notes were found for `b`.",
+      "**Before merging:** nothing found in what was read. No release notes were found for `b`.",
     );
     expect(run([[breaking("x"), {}]], { facts }).answer).toBe("Yes, before you merge");
   });
@@ -339,7 +402,7 @@ describe("a package that the project does not use itself", () => {
   test("gets one sentence, which names what brings it in", () => {
     const { short, prompt } = run(notes, { facts: { use: use(["b", "@x/c"]) } });
     expect(short).toBe(
-      "### Look further? No\n\n**Before merging:** nothing found. Every check passed or was skipped. The update of `a` has breaking changes and security fixes, but no use of it was found in this project. It comes in through `b` and `@x/c`.",
+      "### Look further? No\n\n**Before merging:** nothing found. The update of `a` has breaking changes and security fixes, but no use of it was found in this project. It comes in through `b` and `@x/c`.",
     );
     expect(prompt).toBe("");
   });
@@ -379,7 +442,7 @@ describe("a package that the project does not use itself", () => {
       use: { packages: [], actions: [], workarounds: [], undeclared },
     };
     expect(run([[breaking("x", { package: "p3" })]], { facts }).short).toBe(
-      "### Look further? No\n\n**Before merging:** nothing found. Every check passed or was skipped. No use of these 25 packages was found in this project: `p0`, `p1`, `p2`, `p3`, `p4` and 20 more. Their updates have breaking changes.",
+      "### Look further? No\n\n**Before merging:** nothing found. No use of these 25 packages was found in this project: `p0`, `p1`, `p2`, `p3`, `p4` and 20 more. Their updates have breaking changes.",
     );
   });
 });
@@ -388,7 +451,7 @@ describe("the reasons", () => {
   test("say what changes, what it means here, and where", () => {
     const note = breaking(`[#7](${REPO}/pull/7) Thanks @x! - Renames parse`);
     expect(run([[note, {}]]).rest).toEqual([
-      "**Before merging:** Every check passed or was skipped.",
+      "**Before merging:**",
       "- **Breaking:** The parser has another name ([`#7`](https://redirect.github.com/o/a/pull/7)). Claude: Replace `parse()` with `read()`. See `src/a.ts:3`.",
     ]);
   });
@@ -413,12 +476,113 @@ describe("the reasons", () => {
       [breaking("x"), { ...clear, change: "Node.js 22 is required", explanation: "CI uses 26" }],
       [breaking("y"), { ...clear, kind: "fix", change: "Internal", explanation: "", evidence: [] }],
       [item("z", { breaking: "uncertain" }), { ...clear, kind: "fix", change: "Small" }],
+      [
+        item("v", { breaking: "uncertain" }),
+        { needsWork: "no", kind: "fix", change: "Used", explanation: "It is safe" },
+      ],
     ]);
     expect(rest).toEqual([
-      "**Before merging:** nothing found. Every check passed or was skipped.",
-      "These changes are breaking, but Claude found nothing in the project that they affect:",
-      "- Node.js 22 is required. Claude: CI uses 26. See `src/a.ts:3`.\n- Internal.",
+      "**Before merging:** nothing found.",
+      "These changes are breaking, but Claude says that nothing in the project has to change:",
+      "- Node.js 22 is required. Claude: CI uses 26. See `src/a.ts:3`.\n- Internal.\n- Used. Claude: It is safe. See `src/a.ts:3`.",
     ]);
+  });
+
+  test("quote a breaking change that Claude calls routine without a look at the project, first", () => {
+    const { answer, rest } = run([
+      [breaking("x"), { ...clear, change: "Node.js 22 is required", explanation: "CI uses 26" }],
+      [
+        breaking("Removed parse()"),
+        {
+          ...clear,
+          kind: "routine",
+          said: "not-applicable",
+          searched: [],
+          evidence: [],
+          change: "Internal refactor",
+          explanation: "Nothing to do",
+        },
+      ],
+    ]);
+    expect(answer).toBe("No");
+    expect(rest[2]).toBe(
+      '- The release note says: "Removed parse()". Claude: Nothing to do.\n- Node.js 22 is required. Claude: CI uses 26. See `src/a.ts:3`.',
+    );
+  });
+
+  test("name something deprecated that the project uses, although it still works", () => {
+    const { answer, rest, prompt } = run([
+      [item("x", { kind: "deprecation" }), { kind: "deprecation", needsWork: "no" }],
+    ]);
+    expect(answer).toBe("Only for a deprecation");
+    expect(rest[1]).toBe("**Worth a look:**");
+    expect(rest[2]).toMatch(/^- \*\*Deprecation:\*\* /);
+    expect(prompt).toContain("Find out what replaces the deprecated part");
+  });
+
+  test("name a breaking change that touches the project, but needs no work", () => {
+    const { answer, rest, prompt } = run([
+      [breaking("x"), { needsWork: "no", explanation: "The check `lint` ran it and passed." }],
+    ]);
+    expect(answer).toBe("No");
+    expect(rest).toEqual([
+      "**Before merging:** nothing found.",
+      "This change is breaking, but Claude says that nothing in the project has to change:",
+      "- The parser has another name. Claude: The check `lint` ran it and passed. See `src/a.ts:3`.",
+    ]);
+    expect(prompt).toBe("");
+  });
+
+  test("name a change that only Claude calls breaking, and that needs no work", () => {
+    const { answer, rest } = run([[item("x"), { needsWork: "no" }]]);
+    expect(answer).toBe("No");
+    expect(rest[1]).toMatch(/^This change is breaking, but/);
+  });
+
+  test("name new data only as something to decide before the merge", () => {
+    const { answer, rest } = run([[feature("x"), { ...unknown, kind: "data-collection" }]]);
+    expect(answer).toBe("Yes, before you merge");
+    expect(rest.join("\n")).not.toContain("Worth a look");
+  });
+
+  test.each([
+    [
+      "Perhaps",
+      "a search of every file found nothing, but the model names work",
+      { impact: "not-affected", needsWork: "yes" },
+    ],
+    [
+      "Perhaps",
+      "the model names work without a line that it read",
+      { impact: "unable-to-determine", kind: "fix", needsWork: "yes" },
+    ],
+    [
+      "No",
+      "a search of every file found nothing",
+      { impact: "not-affected", needsWork: "unknown" },
+    ],
+    [
+      "Perhaps",
+      "the model could not tell, although it says that no work is needed",
+      { ...unknown, needsWork: "no" },
+    ],
+  ] as const)("%s, when %s", (expected, _case, more) => {
+    expect(run([[breaking("x"), more]]).answer).toBe(expected);
+  });
+
+  test("name the data that a package sends once, also when it is breaking", () => {
+    const { rest, prompt } = run([
+      [
+        breaking("x"),
+        { ...clear, kind: "data-collection", change: "Sends usage", explanation: "Not turned off" },
+      ],
+    ]);
+    expect(rest).toEqual([
+      "**Before merging:** nothing found.",
+      "**Worth a look:**",
+      "- **Sends data:** Sends usage. Claude: Not turned off. See `src/a.ts:3`.",
+    ]);
+    expect(prompt).toContain("how to turn it off");
   });
 
   test("are at most three of a kind", () => {
@@ -428,7 +592,7 @@ describe("the reasons", () => {
     ]);
     const lines = run(notes).rest[1]!.split("\n");
     expect(lines).toHaveLength(4);
-    expect(lines[3]).toBe("- And 2 more, in the evidence.");
+    expect(lines[3]).toBe("- And 2 more, in the full report.");
   });
 
   test("have the names of failed checks, and what Claude says about them", () => {
@@ -459,7 +623,7 @@ describe("the reasons", () => {
       triage: { total: 5 },
     });
     expect(rest[0]).toContain(
-      "Someone added a commit. 2 release notes were not analyzed. 1 other release note was not compared with the code of the project. 1 security fix is not settled, so see the evidence.",
+      "Someone added a commit. 2 release notes were not analyzed. 1 other release note was not compared with the code of the project. 1 security fix is not settled, so see the full report.",
     );
   });
 
@@ -471,9 +635,9 @@ describe("the reasons", () => {
       [item("z", { security: "yes" }), clear],
     ]);
     expect(answer).toBe("No");
-    expect(rest[0]).toContain("2 security fixes are not settled, so see the evidence.");
+    expect(rest[0]).toContain("2 security fixes are not settled, so see the full report.");
     expect(run([[fix], [item("y"), { ...clear, kind: "fix" }]]).rest[0]).toContain(
-      "skipped. 1 security fix is not settled",
+      "nothing found. 1 security fix is not settled",
     );
   });
 
@@ -631,7 +795,7 @@ describe("details of the visible part", () => {
 
   test("one breaking change that reaches nothing", () => {
     expect(run([[breaking("x"), clear]]).rest[1]).toBe(
-      "This change is breaking, but Claude found nothing in the project that it affects:",
+      "This change is breaking, but Claude says that nothing in the project has to change:",
     );
   });
 
@@ -668,7 +832,7 @@ describe("details of the visible part", () => {
     ];
     const { rest } = run([[routine]], { facts: { updates, releases }, triage: { total: 2 } });
     expect(rest[0]).toBe(
-      "**Before merging:** Every check passed or was skipped. Release notes of `b` are on another page, which was not read. No release notes were found for `c`. 1 release note was not analyzed.",
+      "**Before merging:** Release notes of `b` are on another page, which was not read. No release notes were found for `c`. 1 release note was not analyzed.",
     );
     expect(run([], { facts: { updates: [] } }).rest[0]).toContain(
       "The pull request does not say which packages it updates.",
