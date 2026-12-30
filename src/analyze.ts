@@ -53,7 +53,16 @@ export async function analyze({
   const result = readiness(checks);
   return {
     readiness: result.value,
-    report: renderComment({ checks, readiness: result, facts, logs, triage, investigation }),
+    report: renderComment({
+      commit: pull.head.sha,
+      now: new Date(),
+      checks,
+      readiness: result,
+      facts,
+      logs,
+      triage,
+      investigation,
+    }),
     /** The models that answered. A key that does not work must not use up the limit. */
     engines: [...(triage.isUsed ? [triage.model] : []), ...investigation.models],
     tokens: {

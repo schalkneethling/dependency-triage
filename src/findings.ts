@@ -5,12 +5,13 @@ import type { Tools } from "./tools.ts";
 // What a text model says about each release note, and the checks on it. The model can be wrong, and
 // a release note can try to direct it, so a finding counts only as far as the tools support it.
 
-/** Spike #3 recorded that both models accept this schema, without `data-collection`. */
+/** Spike #3 recorded that both models accept this schema, without `change` and `data-collection`. */
 export const findingsSchema = fields({
   findings: {
     type: "array",
     items: fields({
       itemId: { type: "string" },
+      change: { type: "string" },
       kind: {
         type: "string",
         enum: [

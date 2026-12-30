@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { parseDiff } from "../src/core/diff.ts";
 import {
+  dependentsOf,
   groupFamilies,
   hasMajorBump,
   importedVersion,
@@ -213,4 +214,52 @@ test("the lockfile of a project is in the nearest folder that has one", () => {
     "a/package-lock.json",
   ]);
   expect(find("c/yarn.lock")).toEqual([]);
+});
+
+test.each([
+  ["9.0", "packages:\n\n  c@1.0.0:\n    peerDependencies:\n      a: ^1\n\nsnapshots:"],
+  ["6.0", "packages:"],
+])("the packages that need another one, in lockfile version %s", (version, sections) => {
+  const lockfile = `lockfileVersion: '${version}'
+
+importers:
+
+  .:
+    dependencies:
+      a:
+        specifier: ^1
+        version: 1.0.0
+
+${sections}
+
+  a@1.0.0: {}
+
+  '@x/b@2.0.0(a@1.0.0)':
+    dependencies:
+      a: 1.0.0
+
+  '@x/b@3.0.0':
+    dependencies:
+      a: 1.1.0
+
+  d@1.0.0:
+    dependencies:
+      a-b: 1.0.0
+    optionalDependencies:
+      a: 1.0.0(c@1.0.0)
+
+  old@1.0.0:
+    dependencies:
+      a: 0.9.0
+
+  e@1.0.0:
+    dependencies:
+      '@x/a': 1.0.0
+    transitivePeerDependencies:
+      - a
+`;
+  expect(dependentsOf(lockfile, "a", ["1.0.0", "1.1.0"])).toEqual(["@x/b", "d"]);
+  expect(dependentsOf(lockfile, "@x/a", ["1.0.0"])).toEqual(["e"]);
+  expect(dependentsOf(lockfile.replaceAll("\n", "\r\n"), "a", ["1.0.0"])).toEqual(["@x/b", "d"]);
+  expect(dependentsOf(lockfile, "z", ["1.0.0"])).toEqual([]);
 });

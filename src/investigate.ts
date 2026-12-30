@@ -12,6 +12,7 @@ import type { Tokens } from "./providers/types.ts";
 import type { Env } from "./runtime.ts";
 import { createTools } from "./tools.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
+import { findPackage, hasNoUse } from "./use.ts";
 
 // Lets a text model compare the release notes that need a closer look with the code of the project,
 // one package after the other, and say why a check failed. Every limit that cuts something off
@@ -32,6 +33,9 @@ export interface Investigation {
 
 // The comment is written after this, so a slow provider must not use up the time limit of the job.
 const MAX_MINUTES = 10;
+// How many release notes one conversation is about. The answer to more of them can be too long, and
+// a text model looks less closely at each one.
+const BATCH = 8;
 
 export async function investigate({
   facts,
@@ -121,13 +125,11 @@ export async function investigate({
     }
     return outcome;
   };
+  // The release notes of one package that have the same reason get one sentence.
+  const left = new Map<string, { label: string; count: number; reason: string }>();
   const notInvestigated = (label: string, count: number, reason: string) => {
-    if (count > 0) {
-      const notes = count === 1 ? "1 release note was" : `${count} release notes were`;
-      result.notes.push(
-        `${codeSpan(label)}: ${notes} not compared with the code of the project, because ${reason}.`,
-      );
-    }
+    const key = JSON.stringify([label, reason]);
+    left.set(key, { label, reason, count: count + (left.get(key)?.count ?? 0) });
   };
 
   try {
@@ -154,44 +156,58 @@ export async function investigate({
       }
     }
 
-    const chosen = packages.slice(0, config.maxPackages).map(([label, all]) => {
+    // A package that the project does not use itself takes no place from the others.
+    const [used, unused] = [false, true].map((isUnused) =>
+      packages.filter(([label]) => hasNoUse(facts.use, label) === isUnused),
+    );
+    for (const [label, { length }] of unused!) {
+      notInvestigated(label, length, "nothing in the project was found that uses the package");
+    }
+    const chosen = used!.slice(0, config.maxPackages).map(([label, all]) => {
       const items = all
         .toSorted((a, b) => urgency(a) - urgency(b) || Number(isUsed(b)) - Number(isUsed(a)))
         .slice(0, config.maxCandidates);
       return { label, all, items };
     });
-    for (const [label, { length }] of packages.slice(config.maxPackages)) {
+    for (const [label, { length }] of used!.slice(config.maxPackages)) {
       const limit = config.maxPackages === 1 ? "1 package" : `${config.maxPackages} packages`;
       notInvestigated(label, length, `a review compares at most ${limit} (\`maxPackages\`)`);
     }
     const hard = chosen.filter(({ label, items }) => needsStrongerModel(label, items, facts));
     const escalated = new Set(hard.slice(0, config.maxEscalations).map(({ label }) => label));
+    const rounds: { round: number; label: string; batch: TriagedItem[] }[] = [];
     for (const { label, all, items } of chosen) {
-      const isEscalated = escalated.has(label);
-      const role = isEscalated ? "escalated" : "standard";
-      const reason = stopped.get(models[role]);
-      if (reason) {
-        notInvestigated(label, all.length, reason);
-        continue;
-      }
       notInvestigated(
         label,
         all.length - items.length,
         `a review compares at most ${config.maxCandidates} of each package (\`maxCandidates\`)`,
       );
-      if (items.length === 0) {
-        continue;
-      }
-      if (!isEscalated && hard.some((other) => other.label === label)) {
+      if (!escalated.has(label) && hard.some((other) => other.label === label)) {
         result.notes.push(
           `${codeSpan(label)}: ${codeSpan(models.standard)} compared it, and not the stronger ${codeSpan(models.escalated)}, because a review uses that for at most ${config.maxEscalations} packages (\`maxEscalations\`).`,
         );
       }
+      for (let start = 0; start < items.length; start += BATCH) {
+        rounds.push({ round: start, label, batch: items.slice(start, start + BATCH) });
+      }
+    }
 
+    const notes = new Set<string>();
+    // The most urgent release notes of every package go before the rest of any, so that the new
+    // features of one cannot use up what the security fix of another needs.
+    for (const { label, batch } of rounds.toSorted((a, b) => a.round - b.round)) {
+      const isHard = escalated.has(label) && needsStrongerModel(label, batch, facts);
+      const role = isHard ? "escalated" : "standard";
+      const reason = stopped.get(models[role]);
+      if (reason) {
+        notInvestigated(label, batch.length, reason);
+        continue;
+      }
       const { files, gaps, typeFiles } = filesOf(label, facts.use);
       const releases = facts.releases.filter((release) => release.package === label);
+      // Each conversation gets its own tools, because a line counts only when it was shown there.
       const tools = createTools({ root, files, releases });
-      const ids = new Map(items.map((item, index) => [`n${index + 1}`, item]));
+      const ids = new Map(batch.map((item, index) => [`n${index + 1}`, item]));
       const outcome = await ask(role, {
         system: INVESTIGATE,
         question: questionAbout(label, ids, { files, gaps, typeFiles }, facts),
@@ -200,7 +216,7 @@ export async function investigate({
         maxTurns: config.maxTurns,
       });
       if (outcome.answer === null) {
-        notInvestigated(label, items.length, outcome.problem);
+        notInvestigated(label, batch.length, outcome.problem);
         continue;
       }
       const read = readFindings(outcome.answer, {
@@ -211,16 +227,27 @@ export async function investigate({
         isComplete: gaps.length === 0,
       });
       if (read.findings === null) {
-        notInvestigated(label, items.length, read.problem);
+        notInvestigated(label, batch.length, read.problem);
         continue;
       }
       for (const finding of read.findings) {
         result.findings.set(ids.get(finding.itemId)!, finding);
       }
-      result.notes.push(...read.notes);
+      for (const note of read.notes) {
+        notes.add(note);
+      }
     }
+    result.notes.push(...notes);
   } finally {
     clearTimeout(timer);
+  }
+  for (const { label, count, reason } of left.values()) {
+    if (count > 0) {
+      const notes = count === 1 ? "1 release note was" : `${count} release notes were`;
+      result.notes.push(
+        `${codeSpan(label)}: ${notes} not compared with the code of the project, because ${reason}.`,
+      );
+    }
   }
   return result;
 }
@@ -243,9 +270,7 @@ function firstSentences(text: string, count: number): string {
  */
 function needsStrongerModel(name: string, items: TriagedItem[], { updates, use }: Facts): boolean {
   const isMajor = updates.some((update) => update.name === name && update.level === "major");
-  const isOpaque = use.packages.some(
-    (entry) => entry.name === name && entry.opaqueFiles.length > 0,
-  );
+  const isOpaque = (findPackage(use, name)?.opaqueFiles.length ?? 0) > 0;
   return (
     (isMajor && isOpaque && items.some(({ breaking }) => breaking !== "no")) ||
     items.some(
@@ -290,7 +315,7 @@ function questionAbout(
   { files, gaps, typeFiles }: ReturnType<typeof filesOf>,
   { updates, use }: Facts,
 ): string {
-  const used = use.packages.find((entry) => entry.name === name);
+  const used = findPackage(use, name);
   return inBlock({
     package: name,
     updates: updates

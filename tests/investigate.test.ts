@@ -120,14 +120,18 @@ describe("federation that is configured", () => {
     expect(comment).toContain("Claude could not determine whether these affect the project:");
     expect(comment).toContain("Claude: It adds an option.");
     expect(comment).not.toContain(LIMIT);
-    expect(claude.turns().map(({ body }) => body.model)).toEqual(["claude-haiku-5-5"]);
+    // One conversation is about at most 8 of the 11 release notes.
+    expect(claude.turns().map(({ body }) => body.model)).toEqual([
+      "claude-haiku-5-5",
+      "claude-haiku-5-5",
+    ]);
     const data = JSON.parse(/dependency-review:data (.*?) -->/.exec(comment)![1]!);
     expect(data).toMatchObject({
       engines: ["subq-snap-1.3", "claude-haiku-5-5"],
       modelReviews: 1,
-      tokens: { output: 5 },
+      tokens: { output: 10 },
     });
-    expect(data.tokens.input % 100).toBe(10);
+    expect(data.tokens.input % 100).toBe(20);
     // The token is masked, and is nowhere else.
     expect(printed.join("\n")).toContain("::add-mask::sk-ant-oat01-test-1");
     expect(comment).not.toMatch(/sk-ant|test-jwt/);
@@ -323,6 +327,7 @@ async function run({
       })),
       sources: new Map(),
       use,
+      warnings: [],
       notes: [],
       limits: [],
     },
@@ -442,6 +447,59 @@ describe("the model for a package", () => {
       "`c`: `small` compared it, and not the stronger `large`, because a review uses that for at most 2 packages (`maxEscalations`).",
     ]);
   });
+});
+
+describe("many release notes of one package", () => {
+  const plain = Array.from({ length: 10 }, (_, index) => note("a", { text: `feature ${index}` }));
+  const notesIn = (request: Request) =>
+    dataIn((request.messages[0] as { text: string }).text).releaseNotes.map(
+      ({ text }: { text: string }) => text,
+    );
+
+  test("are compared 8 at a time, and the stronger model gets only the batch that needs it", async () => {
+    const items = [...plain, note("a", { text: "perhaps", breaking: "uncertain" })];
+    const { requests, findings, notes } = await run({ items });
+    expect(requests.map(({ role }) => role)).toEqual(["escalated", "standard"]);
+    expect(notesIn(requests[0]!)).toEqual([
+      "perhaps",
+      ...plain.slice(0, 7).map(({ text }) => text),
+    ]);
+    expect(notesIn(requests[1]!)).toEqual(plain.slice(7).map(({ text }) => text));
+    expect(findings.size).toBe(11);
+    expect(notes).toEqual([]);
+  });
+
+  test("keep the findings of one batch when another fails, and give one sentence for a reason", async () => {
+    const items = [...plain, ...plain.map((item) => ({ ...item }))];
+    const { findings, notes } = await run({
+      items,
+      script: (request, index) => (index === 0 ? answer(request) : "no JSON"),
+    });
+    expect(findings.size).toBe(8);
+    expect(notes).toEqual([
+      "`a`: 12 release notes were not compared with the code of the project, because the findings of Fake do not have the form that was asked for.",
+    ]);
+  });
+});
+
+test("a package without a use is not compared, and takes no place from another", async () => {
+  const { requests, notes } = await run({
+    items: [note("a"), note("b")],
+    files: { "package.json": '{ "dependencies": { "b": "1" } }', "a.js": "" },
+    updates: [update("a", { type: "indirect" }), update("b")],
+    config: { maxPackages: 1 },
+  });
+  expect(requests.map(packageOf)).toEqual(["b"]);
+  expect(notes).toEqual([
+    "`a`: 1 release note was not compared with the code of the project, because nothing in the project was found that uses the package.",
+  ]);
+});
+
+test("the urgent release notes of each package go before the rest of any", async () => {
+  const many = Array.from({ length: 17 }, (_, index) => note("a", { text: `feature ${index}` }));
+  const { requests, findings } = await run({ items: [...many, note("b", { security: "yes" })] });
+  expect(requests.map(packageOf)).toEqual(["a", "b", "a", "a"]);
+  expect(findings.size).toBe(18);
 });
 
 describe("the limits", () => {
@@ -578,7 +636,7 @@ describe("the limits", () => {
     const long = { ...note("a"), text: "x".repeat(4_000) };
     const { requests, notes } = await run({
       items: [long, note("b")],
-      config: { maxInputTokens: 12_000 },
+      config: { maxInputTokens: 13_500 },
     });
     expect(requests.map(packageOf)).toEqual(["b"]);
     expect(notes).toEqual([expect.stringContaining("`a`: 1 release note was not compared")]);
@@ -710,7 +768,7 @@ describe("the question", () => {
     });
   });
 
-  test("has nothing about another package, and little about one that is not declared", async () => {
+  test("has nothing about another package, also for one that is not declared", async () => {
     const { requests } = await run({
       items: [note("b"), note("a", { heading: "h".repeat(201), text: "x".repeat(4_000) })],
       updates: [update("b", { to: "9.0.0" }), update("a")],
@@ -723,7 +781,8 @@ describe("the question", () => {
     expect(data).toMatchObject({
       package: "a",
       updates: [{ to: "1.0.1" }],
-      importedNames: [],
+      files: ["a.js"],
+      importedNames: ["x"],
       importedAsWholeIn: [],
       packageScripts: [],
       workarounds: [],

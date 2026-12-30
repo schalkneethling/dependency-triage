@@ -3,6 +3,7 @@ import { readFindings } from "../src/findings.ts";
 
 const finding = (more: object = {}) => ({
   itemId: "i1",
+  change: "The parser has another name.",
   kind: "breaking",
   impact: "impacts",
   evidence: [{ path: "a.js", line: 1 }],

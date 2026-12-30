@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vite-plus/test";
 import { readItems } from "../calibration/items.ts";
 import { renderComment } from "../src/comment.ts";
-import { addMissingRequired, type Check, readiness, toChecks } from "../src/core/checks.ts";
+import { type Check, readiness, toChecks } from "../src/core/checks.ts";
 import { logExcerpt } from "../src/core/log-excerpt.ts";
 import type { Update } from "../src/core/updates.ts";
 import { type Facts, type FailureLog, gatherFacts, gatherLogs } from "../src/facts.ts";
@@ -79,6 +79,8 @@ const render = ({
   investigation?: Partial<Investigation>;
 }) =>
   renderComment({
+    commit: "0123456789abcdef",
+    now: new Date("2026-12-30T09:12:34Z"),
     checks,
     readiness: readiness(checks),
     facts: {
@@ -88,6 +90,7 @@ const render = ({
       releases: [],
       sources: new Map(),
       use: { packages: [], actions: [], workarounds: [] },
+      warnings: [],
       notes: [],
       limits: [],
       ...facts,
@@ -96,9 +99,13 @@ const render = ({
     triage: triageOf(triage),
     investigation: investigationOf(investigation),
   });
-/** The text between a heading and the next one, or the footer. */
+/** The text between a heading of the evidence and the next one, or its end. */
 const section = (report: string, heading: string) =>
-  report.split(`### ${heading}\n\n`)[1]?.split(/\n\n(?:### |---\n)/)[0];
+  report.split(`#### ${heading}\n\n`)[1]?.split(/\n\n(?:#### |<\/details>)/)[0];
+
+/** The first line of the evidence, which says what the review did. */
+const firstLine = (report: string) =>
+  report.split("<summary>Evidence</summary>\n\n")[1]!.split("\n")[0]!;
 
 type Case = Parameters<typeof recordedCase>[0];
 async function recorded(
@@ -122,6 +129,8 @@ async function recorded(
   const triage = triageOf({ total: 11 });
   const investigation = investigationOf();
   return renderComment({
+    commit: "0123456789abcdef",
+    now: new Date("2026-12-30T09:12:34Z"),
     checks,
     readiness: readiness(checks),
     facts,
@@ -135,13 +144,13 @@ describe("the recorded cases", () => {
   test("failed checks come first, with the lines from their logs", async () => {
     const report = await recorded("failing-checks");
     expect(report).toMatch(
-      /^\*\*This pull request cannot be merged as it is: 7 checks failed\.\*\* [^\n]+\n\n### Checks\n/,
+      /^### Look further\? Yes, before you merge\n\n\*\*Before merging:\*\*[^\n]*\n\n- \*\*7 failed checks:\*\* /,
     );
-    const [, quoted] = /```text\n([\s\S]*?)\n```/.exec(report)!;
+    const [, quoted] = /```text\n([\s\S]*?)\n```/.exec(section(report, "Checks")!)!;
     expect(quoted).toContain("[ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION] 1 lockfile entries");
     expect(quoted).toContain("  postcss@8.5.31 was published at");
     // The three logs differ only in times, so the lines are quoted once.
-    expect(report.match(/```text/g)).toHaveLength(1);
+    expect(section(report, "Checks")!.match(/```text/g)).toHaveLength(1);
     expect(report).toContain("`postcss@8.5.31` changes only in the lockfile.");
     for (const name of ["test", "Unit tests and typecheck", "Production build"]) {
       expect(report).toContain(
@@ -162,21 +171,19 @@ describe("the recorded cases", () => {
     expect(report).toContain(
       "- [`test`](https://github.com/schalkneethling/schalkneethling.com/actions/runs/39234213489/job/117999264017) failed. Its log could not be read: `api.github.com answered 404 for /x`.",
     );
-    expect(report).not.toMatch(/```|because of|caused by|postcss@/);
+    expect(section(report, "Checks")).not.toMatch(/```|because of|caused by|postcss@/);
     expect(report.split("\n").at(-1)).toBe("Merge readiness: not ready — 7 checks failed");
   });
 
-  test("passing checks and a small update give the brief form", async () => {
+  test("passing checks, and release notes that nobody analyzed", async () => {
     const report = await recorded("passing-checks");
-    expect(report).not.toContain("### ");
-    expect(report).toContain("`devalue`: `5.9.0` to `5.9.3` (patch, development)");
-    expect(report).toContain(
-      "The lockfile also has changes to 31 packages that Dependabot does not list, of which 12 are new.",
+    expect(report).toMatch(
+      /^### Look further\? Not known\n\n\*\*Before merging:\*\* not known\. Every check passed or was skipped\. The release notes were not analyzed\.\n\n<details>\n<summary>Evidence/,
     );
-    expect(report).toContain("What the release notes say was not analyzed, so read them");
-    expect(report).toContain(
+    expect(section(report, "Updates")).toContain(
       "- `devalue`: 11 release notes for `5.9.3`, `5.9.2`, `5.9.1`. Imported in 1 file: `scripts/generate-standard-site-records.ts`. Imported names: `parse`.",
     );
+    expect(section(report, "Lockfile changes")).toContain("`rolldown`");
     expect(report).toContain("- Bin names were unavailable for `devalue`, because");
     expect(report.split("\n").at(-1)).toMatch(/^Merge readiness: ready — /);
   });
@@ -198,118 +205,6 @@ describe("the recorded cases", () => {
     expect(matches("merge-ready")).toEqual(["passing-checks"]);
     expect(matches("merge-unknown")).toEqual(["pending-checks", "no-checks"]);
     expect(matches("merge-not-ready")).toEqual(["failing-checks"]);
-  });
-});
-
-describe("the first sentence", () => {
-  const pending = addMissingRequired([], ["e2e"]);
-  test.each([
-    [
-      "failed",
-      [{ name: "a", bucket: "fail" }],
-      "This pull request cannot be merged as it is: 1 check failed.",
-    ],
-    [
-      "pending",
-      pending,
-      "It is not known yet whether this pull request can be merged: waiting for `e2e`.",
-    ],
-    [
-      "none",
-      [],
-      "It is not known yet whether this pull request can be merged: no checks have reported.",
-    ],
-    [
-      "unreadable",
-      null,
-      "It is not known yet whether this pull request can be merged: checks could not be read.",
-    ],
-    ["passed", passed, "Every check passed or was skipped."],
-  ] as [string, Check[] | null, string][])("%s", (_case, checks, sentence) => {
-    expect(render({ checks }).startsWith(`**${sentence}**`)).toBe(true);
-  });
-});
-
-describe("the brief form", () => {
-  test.each<[string, Parameters<typeof render>[0]]>([
-    ["a tier A update", { facts: { updates: [update("a", { tier: "A" })] } }],
-    ["an unknown level", { facts: { updates: [update("a", { level: "unknown" })] } }],
-    ["a removed package", { facts: { updates: [update("a", { level: "removed", to: "" })] } }],
-    ["no update that could be read", { facts: { notes: ["x"] } }],
-    ["an old version that is not known", { facts: { updates: [update("a", { from: "" })] } }],
-    ["a downgrade", { facts: { updates: [update("a", { from: "1.0.5" })] } }],
-    [
-      "a downgrade of a range",
-      { facts: { updates: [update("a", { from: "~1.2.0", to: "~1.1.0", level: "minor" })] } },
-    ],
-    [
-      "a downgrade of a prerelease",
-      {
-        facts: {
-          updates: [update("a", { from: "1.0.0-beta.2", to: "1.0.0-beta.1", level: "prerelease" })],
-        },
-      },
-    ],
-    ["one tier A update of two", { facts: { updates: [update("a"), update("b", { tier: "A" })] } }],
-    ["a note", { facts: { updates: [update("a")], notes: ["x"] } }],
-    [
-      "a major bump in the lockfile",
-      {
-        facts: {
-          updates: [update("a")],
-          lockfileOnly: [
-            { name: "b", removed: ["1.0.0"], added: ["2.0.0"] },
-            { name: "c", removed: ["1.0.0"], added: ["1.0.1"] },
-          ],
-        },
-      },
-    ],
-    [
-      "a release note that needs a closer look",
-      {
-        facts: { updates: [update("a")] },
-        triage: { items: [item("x"), item("y", { result: "uncertain" })] },
-      },
-    ],
-    [
-      "a release note that was not triaged",
-      { facts: { updates: [update("a")] }, triage: { items: [item("x")], notes: ["y"] } },
-    ],
-    [
-      "a pending check",
-      { checks: [{ name: "x", bucket: "pending" }], facts: { updates: [update("a")] } },
-    ],
-  ])("is not used for %s", (_case, input) => {
-    expect(render(input)).toContain("### ");
-  });
-
-  test("is used when every release note is routine and the lockfile has no other change", () => {
-    const report = render({
-      facts: { updates: [update("a")], limits: ["One."] },
-      triage: { items: [item("x")], limits: ["Two."] },
-    });
-    expect(report).toContain("SubQ found only routine changes in the 1 release note that it read.");
-    expect(report).toContain("- One.\n- Two.");
-    expect(report).not.toContain("### ");
-    expect(report).not.toContain("lockfile");
-  });
-
-  test("lists every update, and one more package in the lockfile", () => {
-    const report = render({
-      facts: {
-        updates: [update("a"), update("b", { level: "minor", to: "1.1.0" })],
-        lockfileOnly: [{ name: "c", removed: [], added: ["2.0.0"] }],
-      },
-      checks: [...passed, { name: "e2e", bucket: "skipping" }],
-    });
-    expect(report).toContain("Skipped (1): `e2e`");
-    expect(report).not.toContain("### ");
-    expect(report).toContain(
-      "- `a`: `1.0.0` to `1.0.1` (patch, development)\n- `b`: `1.0.0` to `1.1.0` (minor, development)",
-    );
-    expect(report).toContain(
-      "The lockfile also has changes to 1 package that Dependabot does not list, of which 1 is new.",
-    );
   });
 });
 
@@ -371,7 +266,9 @@ describe("the checks section", () => {
           excerpt: excerpt(lines),
           isCut: false,
         })),
-      }).match(/^```text/gm);
+      })
+        .split("<summary>Evidence")[1]!
+        .match(/^```text/gm);
     expect(quoted([["the budget is 100ms"], ["the budget is 5s"]])).toHaveLength(2);
     expect(quoted([long("login is broken"), long("payments is undefined")])).toHaveLength(2);
     expect(quoted([long(`${"y".repeat(400)} A`), long(`${"y".repeat(400)} B`)])).toHaveLength(2);
@@ -508,7 +405,7 @@ describe("the updates", () => {
     section(render({ checks: null, facts }), heading)?.split("\n\n");
 
   test("nothing to report gives no sections", () => {
-    expect(render({ checks: [] })).not.toContain("### ");
+    expect(render({ checks: [] })).not.toContain("#### ");
   });
 
   test("four updates are all in the table", () => {
@@ -704,12 +601,9 @@ describe("release notes and use", () => {
     ]);
   });
 
-  test("a gap that every pull request has does not end the brief form", () => {
-    const report = render({ facts: { updates: [update("a")], limits: ["Always so."] } });
-    expect(report).not.toContain("### ");
-    expect(report).toContain("\n\n- Always so.\n\n");
-    const full = render({ facts: { notes: ["Only here."], limits: ["Always so."] } });
-    expect(section(full, "Could not verify")).toBe("- Only here.\n- Always so.");
+  test("the gaps of this pull request come before those that every one has", () => {
+    const report = render({ facts: { notes: ["Only here."], limits: ["Always so."] } });
+    expect(section(report, "Could not verify")).toBe("- Only here.\n- Always so.");
   });
 
   test("workarounds that the new version decides come before the others", () => {
@@ -780,8 +674,7 @@ describe("the triage of the release notes", () => {
       "SubQ found only routine changes in the 1 release note that it read. Read the other one before you merge.",
     ],
   ])("%s", (_case, triage, sentence) => {
-    const [first] = render({ triage }).split("\n");
-    expect(first).toBe(`**Every check passed or was skipped.** ${sentence}`);
+    expect(firstLine(render({ triage }))).toBe(sentence);
   });
 
   test.each<[number, Partial<Triage>, string]>([
@@ -817,8 +710,7 @@ describe("the triage of the release notes", () => {
       items: [],
       isElsewhere: index < count,
     }));
-    const [first] = render({ facts: { releases }, triage }).split("\n");
-    expect(first).toBe(`**Every check passed or was skipped.** ${sentence}`);
+    expect(firstLine(render({ facts: { releases }, triage }))).toBe(sentence);
   });
 
   test("each release note is quoted where it matters, with everything that SubQ says about it", () => {
@@ -839,9 +731,8 @@ describe("the triage of the release notes", () => {
     expect(section(report, "Breaking changes")).toBe(
       "Whether these affect the project was not checked:\n\n- `a` `1.0.1`: One (SubQ: breaking, a security fix, a new feature).\n\nSubQ could not tell whether these are breaking:\n\n- `a` `1.0.1`: Two (SubQ: perhaps breaking, a security fix, changes something that the project uses).\n- `a` `1.0.1`: Seven (SubQ: perhaps breaking, a new feature).",
     );
-    expect(section(report, "Important or interesting changes")).toBe(
-      "- `a` `1.0.1`: One (SubQ: breaking, a security fix, a new feature).\n- `a` `1.0.1`: Two (SubQ: perhaps breaking, a security fix, changes something that the project uses).",
-    );
+    // Each one is quoted once.
+    expect(section(report, "Important or interesting changes")).toBeUndefined();
     expect(section(report, "New features")).toBe("- `a` `1.0.1`: Eight (SubQ: a new feature).");
     expect(section(report, "Could not verify")).toBe(
       "- Five.\n- Six.\n\nSubQ could not settle these release notes, so read them yourself:\n\n- `a` `1.0.1`: Three (SubQ: perhaps a security fix, a new feature).\n- `a` `1.0.1`: Four (SubQ: the kind of change is not clear, only its start was read).",
@@ -866,7 +757,7 @@ describe("the triage of the release notes", () => {
             packages: [
               {
                 name,
-                declared: [],
+                declared: [{ manifest: "package.json", section: "dependencies", range: "1" }],
                 files: [],
                 symbols: {},
                 opaqueFiles: [],
@@ -897,9 +788,9 @@ describe("the triage of the release notes", () => {
       "Breaking changes",
     )!.split("\n")[0];
 
-  test("a breaking change in a package without a known use should not impact the project", () => {
+  test("a breaking change in a declared package without a known use says what was searched", () => {
     expect(impact({})).toBe(
-      "No use of `a` was found, so these should not impact the code of this project: nothing was found that imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as `import(name)`, short names in a configuration, such as `react` for `eslint-plugin-react`, the configuration of a tool inside `package.json`, and commands that code starts were not searched.",
+      "No use of `a` was found, but another package can load it, so whether these affect the project is not known: nothing was found that imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as `import(name)`, short names in a configuration, such as `react` for `eslint-plugin-react`, the configuration of a tool inside `package.json`, and commands that code starts were not searched.",
     );
   });
 
@@ -922,12 +813,22 @@ describe("the triage of the release notes", () => {
     );
   });
 
-  test("it is not certain when the search was not complete", () => {
-    const unsure =
-      '`a`: nothing that imports or configures this package was found, but the search was not complete, as "Could not verify" says.';
-    const unknown = { names: null, source: "x" } as unknown as Package["bins"];
-    expect(impact({ bins: unknown })).toBe(unsure);
-    expect(impact({}, "a", true)).toBe(unsure);
+  test("a package that only comes in through others should not impact the project", () => {
+    const entry = { name: "a", declared: [], files: [], opaqueFiles: [], configFiles: [] };
+    const none = { namedFiles: [], scripts: [], runFiles: [], markers: [], symbols: {} };
+    const undeclared = [{ ...entry, ...none, isIndirect: true, neededBy: ["b"] }];
+    const start = (isPartial?: boolean) =>
+      section(
+        render({
+          facts: {
+            use: { packages: [], actions: [], workarounds: [], undeclared, isPartial } as never,
+          },
+          triage: { items: [item("x", { breaking: "yes" })] },
+        }),
+        "Breaking changes",
+      );
+    expect(start()).toMatch(/^No use of `a` was found, so these should not impact the code/);
+    expect(start(true)).toMatch(/^No use of `a` was found, but another package can load it/);
   });
 
   test.each<[string, Partial<Package>, string?]>([
@@ -945,6 +846,7 @@ describe("the triage of the release notes", () => {
 describe("what Claude found", () => {
   const finding = (more: Partial<Finding> = {}): Finding => ({
     itemId: "n1",
+    change: "The parser has another name.",
     kind: "breaking",
     impact: "impacts",
     said: "impacts",
@@ -992,7 +894,7 @@ describe("what Claude found", () => {
         "- `a` `1.0.1`: Safe (SubQ: breaking).\n  Claude: Nothing calls `x()`. Claude searched for `parse(`.",
       ].join("\n\n"),
     );
-    expect(report.split("\n")[0]).toMatch(
+    expect(firstLine(report)).toMatch(
       / Claude compared 3 release notes with the files that have to do with each package: 1 affects the project, and 1 is not settled\.$/,
     );
   });
@@ -1020,7 +922,7 @@ describe("what Claude found", () => {
     ],
   ])("the first sentence counts them: %s", (_case, all, sentence) => {
     const report = renderFindings(all.map((more, index) => [breaking(`x${index}`), more]));
-    expect(report.split("\n")[0]).toMatch(new RegExp(`Claude compared ${sentence}$`));
+    expect(firstLine(report)).toMatch(new RegExp(`Claude compared ${sentence}$`));
   });
 
   test.each<[Finding["said"], string]>([
@@ -1072,7 +974,7 @@ describe("what Claude found", () => {
       [feature("New"), { kind: "feature" }],
       [feature("Changed"), { kind: "fix" }],
     ]);
-    expect(report.split("\n")[0]).toMatch(/2 release notes .+: 1 affects the project\.$/);
+    expect(firstLine(report)).toMatch(/2 release notes .+: 1 affects the project\.$/);
     expect(section(report, "New features")).not.toContain("Changed");
     expect(section(report, "Important or interesting changes")).toMatch(
       /^- .+Changed .+\n {2}This affects the project\./,
@@ -1093,7 +995,7 @@ describe("what Claude found", () => {
       expect(section(report, title)).toContain("Drops sync");
       expect(section(report, title)).toContain(explanation);
       expect(section(report, "New features")).toBeUndefined();
-      expect(report.split("\n")[0]).toMatch(
+      expect(firstLine(report)).toMatch(
         /none was found to affect the project, and 1 is not settled\.$/,
       );
     },
@@ -1204,9 +1106,7 @@ describe("what Claude found", () => {
     (kind) => {
       const report = renderFindings([[breaking("Both"), { kind }]]);
       expect(section(report, "Breaking changes")).toContain("Claude: Replace");
-      expect(section(report, "Important or interesting changes")).toMatch(
-        /Both \(SubQ: breaking\)\.$/,
-      );
+      expect(section(report, "Important or interesting changes")).toBeUndefined();
     },
   );
 
@@ -1351,11 +1251,13 @@ describe("what Claude found", () => {
             const answer = { kind, impact, said, evidence, explanation, workaround };
             const report = renderFindings([[note, answer]]);
             const name = JSON.stringify({ note, kind, impact, said });
-            expect(report.split(explanation), name).toHaveLength(2);
+            const [short, details] = report.split("<summary>Evidence");
+            expect(details!.split(explanation), name).toHaveLength(2);
+            // Text that tries to direct the reader always asks for a closer look.
+            expect(short, name).toMatch(/^### Look further\? (?:Yes|Perhaps)/);
+            expect(short, name).toContain(explanation);
             const isAffecting = /These affect the project:|This affects the project\./.test(report);
-            expect(report.split("\n")[0]!.includes("1 affects the project"), name).toBe(
-              isAffecting,
-            );
+            expect(firstLine(report).includes("1 affects the project"), name).toBe(isAffecting);
           }
         }
       }
@@ -1390,6 +1292,7 @@ describe("what Claude found", () => {
       "Claude reads these lines as follows, and it can be wrong: The test broke. x",
     );
     expect(render({ checks: failed, logs })).not.toContain("Claude reads");
+    expect(report.split("<details>")[0]).toContain("`test`. Claude: The test broke. x");
   });
 
   test('what was not investigated is under "Could not verify"', () => {

@@ -37,13 +37,12 @@ async function review({
   expect(result.exitCode).toBe(0);
   expect(result.writes).toHaveLength(1);
   const comment = result.writes[0]!.body;
-  const gaps = comment.split("### Could not verify\n\n")[1]?.split("\n\n---")[0];
+  const gaps = comment.split("### Could not verify\n\n")[1]?.split("\n\n</details>")[0];
   return { ...result, comment, gaps };
 }
 
-test("a routine update keeps the brief form, with its use and its limits", async () => {
+test("the evidence of a routine update has its use and its limits", async () => {
   const { comment } = await review({ files: project });
-  expect(comment).not.toContain("### ");
   expect(comment).toContain("11 release notes for `5.9.3`, `5.9.2`, `5.9.1`.");
   expect(comment).toContain(
     "Imported in 1 file: `scripts/generate-standard-site-records.ts`. Imported names: `parse`.",
@@ -78,10 +77,10 @@ test("a link to another repository in the body is a gap, and is never followed",
   expect(requests.join("\n")).not.toContain("attacker");
 });
 
-test("a commit by a person is a gap", async () => {
+test("everyone sees that a person has added a commit", async () => {
   const person = { commit: { message: "x" }, author: { login: "octocat", type: "User" } };
-  const { gaps } = await review({ files: project, commits: [...passing.commits, person] });
-  expect(gaps).toContain("contains commits not authored by Dependabot");
+  const { comment } = await review({ files: project, commits: [...passing.commits, person] });
+  expect(comment.split("<details>")[0]).toContain("contains commits not authored by Dependabot");
 });
 
 test.each([

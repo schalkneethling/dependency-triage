@@ -18,6 +18,8 @@ export interface Facts {
   /** The address of the repository of each package. */
   sources: Map<string, string>;
   use: Use;
+  /** Whole sentences about gaps that every reader must know, because the review misses a change. */
+  warnings: string[];
   /** Whole sentences for the "Could not verify" section. */
   notes: string[];
   /** The same, for gaps that every pull request of the project has. */
@@ -54,8 +56,8 @@ export async function gatherFacts(github: GitHub, pull: PullRequest, root: strin
     sources: read.sources,
     use,
     limits,
+    warnings: foreignCommits(commits),
     notes: [
-      ...foreignCommits(commits),
       ...notes,
       ...(diff === null
         ? [

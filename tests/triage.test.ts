@@ -63,6 +63,7 @@ const factsOf = (more: Partial<Facts>): Facts => ({
   releases: [],
   sources: new Map([["devalue", "https://github.com/sveltejs/devalue"]]),
   use: { packages: [used()], actions: [], workarounds: [] },
+  warnings: [],
   notes: [],
   limits: [],
   ...more,
