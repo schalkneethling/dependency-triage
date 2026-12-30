@@ -94,6 +94,14 @@ describe("a release note", () => {
     ["names a package of another family", "**core:** x", undefined],
     ["starts with the type of a commit", "types: `parse()` returns `unknown`", undefined],
     ["says that the change is breaking", "feat(client-ec2)!: x", undefined],
+    [
+      "names more in a list",
+      "**client-ec2:** x\n- **client-kms:** y\n- z",
+      ["client-ec2", "client-kms"],
+    ],
+    ["names the updated package in a list", "**client-ec2:** x\n- **client-s3:** y", undefined],
+    ["names a topic in a list", "**client-ec2:** x\n* css: y", undefined],
+    ["names a package only in a list", "Changes:\n- **client-ec2:** y", undefined],
     ["names a package later", "Fixes client-ec2: x", undefined],
     ["names nothing", "Adds a type.", undefined],
   ])("that %s", async (_case, text, expected) => {
@@ -147,8 +155,17 @@ test("packages in different folders of a repository are listed apart", async () 
     "https://api.github.com/repos/aws/sdk/contents/clients",
     "https://api.github.com/repos/aws/sdk/contents/packages",
   ]);
-  // The folder of a package can have another name than the package.
+  // The folder of a package can have another name than the package, and counts for every release.
   expect(marks).toEqual([["client-ec2"], undefined, undefined, undefined, ["lib-a"], undefined]);
+});
+
+test("a package that the same pull request updates is known by its folder", async () => {
+  const message = [
+    link("@aws/client-s3", "/tree/HEAD/clients/client-s3"),
+    link("@aws/keys", "/tree/HEAD/clients/client-kms"),
+  ].join("\n");
+  const { marks } = await mark(["**client-kms:** x"], { message, more: ["@aws/keys"] });
+  expect(marks).toEqual([undefined, undefined]);
 });
 
 test("the updated package is known by its name, also when no lockfile has it", async () => {

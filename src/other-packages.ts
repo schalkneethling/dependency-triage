@@ -37,6 +37,12 @@ export async function markOtherPackages({
   if (!installed) {
     return releases;
   }
+  // The folder of an updated package can have another name than the package.
+  const updated = new Set(
+    [...sources].flatMap(([name, source]) =>
+      [name, folderOf(message, name, source) ?? name].map((path) => posix.basename(path)),
+    ),
+  );
   // Every package of a group asks for the same folder.
   const listed = new Map<string, Promise<string[]>>();
   const listFolders = (source: string, path: string) => {
@@ -51,17 +57,18 @@ export async function markOtherPackages({
       const source = sources.get(release.package);
       const folder = source && folderOf(message, release.package, source);
       const parent = folder && posix.dirname(folder);
-      const own = [posix.basename(release.package), posix.basename(folder ?? "")];
-      const family = /^[^-]+-/.exec(own[1]!)?.[0];
+      const family = /^[^-]+-/.exec(posix.basename(folder ?? ""))?.[0];
       // The folders at the root of a repository are also docs, scripts, and the like.
       if (!family || !parent || parent === ".") {
         return release;
       }
       const isOther = (name: string) =>
-        name.startsWith(family) && !own.includes(name) && !installed(name);
+        name.startsWith(family) && !updated.has(name) && !installed(name);
       const named = release.items.map(({ text }) => {
-        const scopes = scopesOf(text);
-        return scopes.every(isOther) ? scopes : [];
+        // A list inside the note can name more packages.
+        const lines = text.split("\n").map((line) => scopesOf(line.replace(/^[-*+]\s+/, "")));
+        const scopes = [...new Set(lines.flat())];
+        return lines[0]!.length > 0 && scopes.every(isOther) ? scopes : [];
       });
       if (named.every(({ length }) => length === 0)) {
         return release;

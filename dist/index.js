@@ -5212,6 +5212,7 @@ function installedSource(root, ecosystem, name) {
 async function markOtherPackages({ github, root, files, releases, sources, message }) {
 	const installed = installedNames(root, files);
 	if (!installed) return releases;
+	const updated = new Set([...sources].flatMap(([name, source]) => [name, folderOf(message, name, source) ?? name].map((path) => posix.basename(path))));
 	const listed = /* @__PURE__ */ new Map();
 	const listFolders = (source, path) => {
 		const key = `${source}/${path}`;
@@ -5223,13 +5224,13 @@ async function markOtherPackages({ github, root, files, releases, sources, messa
 		const source = sources.get(release.package);
 		const folder = source && folderOf(message, release.package, source);
 		const parent = folder && posix.dirname(folder);
-		const own = [posix.basename(release.package), posix.basename(folder ?? "")];
-		const family = /^[^-]+-/.exec(own[1])?.[0];
+		const family = /^[^-]+-/.exec(posix.basename(folder ?? ""))?.[0];
 		if (!family || !parent || parent === ".") return release;
-		const isOther = (name) => name.startsWith(family) && !own.includes(name) && !installed(name);
+		const isOther = (name) => name.startsWith(family) && !updated.has(name) && !installed(name);
 		const named = release.items.map(({ text }) => {
-			const scopes = scopesOf(text);
-			return scopes.every(isOther) ? scopes : [];
+			const lines = text.split("\n").map((line) => scopesOf(line.replace(/^[-*+]\s+/, "")));
+			const scopes = [...new Set(lines.flat())];
+			return lines[0].length > 0 && scopes.every(isOther) ? scopes : [];
 		});
 		if (named.every(({ length }) => length === 0)) return release;
 		const folders = await listFolders(source, parent);
@@ -7963,8 +7964,9 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 		key,
 		fetch
 	});
-	const queue = all.slice(0, config.maxItems);
-	const missed = all.slice(config.maxItems).map((item) => ({
+	const wanted = [...all.filter((item) => !item.otherPackages), ...all.filter((item) => item.otherPackages)];
+	const queue = wanted.slice(0, config.maxItems);
+	const missed = wanted.slice(config.maxItems).map((item) => ({
 		item,
 		reason: `a review sends at most ${config.maxItems} (\`maxItems\`)`
 	}));
@@ -8020,17 +8022,14 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 	});
 	return result;
 }
-/**
-* The items of all packages. In case that there are too many, those of tier A come first, and those
-* about packages that the project does not install come last.
-*/
+/** The items of all packages. Those of tier A come first, in case that there are too many. */
 function byTier({ releases, updates }) {
 	const tierOf = (name) => updates.filter((update) => update.name === name).map(({ tier }) => tier).sort()[0] ?? "C";
 	return releases.toSorted((a, b) => tierOf(a.package).localeCompare(tierOf(b.package))).flatMap(({ package: name, version, items }) => items.map((item) => ({
 		...item,
 		package: name,
 		version
-	}))).toSorted((a, b) => Number(Boolean(a.otherPackages)) - Number(Boolean(b.otherPackages)));
+	})));
 }
 const releasesPage = (source) => source?.startsWith("https://github.com/") ? `${source}/releases` : source;
 /**

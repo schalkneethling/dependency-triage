@@ -431,13 +431,21 @@ describe("the limits", () => {
     ]);
   });
 
-  test("release notes about packages that are not installed come last, and stay marked", async () => {
-    const { package: name, ...rest } = release("devalue", ["other", "own"]);
-    rest.items[0] = { ...rest.items[0]!, otherPackages: ["client-ec2"] } as (typeof rest.items)[0];
-    const { items } = await run({ releases: [{ package: name, ...rest }] });
+  test("release notes about packages that are not installed are the first to be left out", async () => {
+    const { items: own, ...rest } = release("a", ["other", "own"]);
+    const releases = [
+      { ...rest, items: [{ ...own[0]!, otherPackages: ["client-ec2"] }, own[1]!] },
+      release("b", ["b"]),
+    ];
+    const updates = [update("a", "A"), update("b", "B")];
+    const cut = await run({ releases, updates }, undefined, { config: { maxItems: 2 } });
+    expect(cut.items.map(({ text }) => text)).toEqual(["own", "b"]);
+    // The next step compares the packages in this order, so it stays that of the tiers.
+    const { items } = await run({ releases, updates });
     expect(items.map(({ text, otherPackages }) => [text, otherPackages])).toEqual([
-      ["own", undefined],
       ["other", ["client-ec2"]],
+      ["own", undefined],
+      ["b", undefined],
     ]);
   });
 
