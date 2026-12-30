@@ -146,7 +146,7 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
   const isUseful = (item: TriagedItem) => (findings.get(item)?.evidence.length ?? 0) > 0;
   const openGroups = Map.groupBy(
     breaking.filter((item) => isOpen(item) && item.breaking === "yes"),
-    (item) => impactOf(item.package, facts),
+    (item) => useStateOf(item.package, facts),
   );
   return {
     breaking: [
@@ -158,7 +158,10 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
         lead: `${reader} could not determine whether these affect the project:\n`,
         ...explained(breaking.filter(hasImpact("unable-to-determine"))),
       },
-      ...[...openGroups].map(([impact, group]) => ({ lead: `${impact}\n`, ...quote(group) })),
+      ...[...openGroups].map(([state, group]) => ({
+        lead: `${impactOf(state, [...new Set(group.map((item) => item.package))])}\n`,
+        ...quote(group),
+      })),
       {
         lead: `${triage.provider} could not tell whether these are breaking:\n`,
         ...quote(breaking.filter((item) => isOpen(item) && item.breaking === "uncertain")),
@@ -286,13 +289,22 @@ const kinds: Record<string, string> = {
   uncertain: "the kind of change is not clear",
 };
 
-/** What the use of a package says about its breaking changes, when no model compared them. */
-function impactOf(name: string, { use }: Facts): string {
-  const start = hasNoUse(use, name)
-    ? "so these should not impact the code of this project"
-    : "but another package can load it, so whether these affect the project is not known";
-  return isNotFound(use, name)
-    ? `No use of ${codeSpan(name)} was found, ${start}: nothing was found that imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, short names in a configuration, such as \`react\` for \`eslint-plugin-react\`, the configuration of a tool inside \`package.json\`, and commands that code starts were not searched.`
+type UseState = "unused" | "not found" | "used";
+const useStateOf = (name: string, { use }: Facts): UseState =>
+  hasNoUse(use, name) ? "unused" : isNotFound(use, name) ? "not found" : "used";
+
+/**
+ * What the use of some packages says about their breaking changes, when no model compared them. They
+ * share the text, because a grouped update can have a hundred of them. Each change names its package.
+ */
+function impactOf(state: UseState, names: string[]): string {
+  const [it, runs] = names.length === 1 ? ["this package", "it"] : ["these packages", "them"];
+  const start =
+    state === "unused"
+      ? "so these should not impact the code of this project"
+      : `but another package can load ${runs}, so whether these affect the project is not known`;
+  return state !== "used"
+    ? `No use of ${codeSpans(names)} was found, ${start}: nothing was found that imports or configures ${it}, and no package script runs ${runs}. No workflow or shell script was found that runs ${runs}, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, short names in a configuration, such as \`react\` for \`eslint-plugin-react\`, the configuration of a tool inside \`package.json\`, and commands that code starts were not searched.`
     : "Whether these affect the project was not checked:";
 }
 

@@ -348,7 +348,7 @@ Below the answer are at most three points of each kind, each with a link to its 
 
 Two parts are folded:
 
-- **Prompt for another agent** repeats the points as tasks. Its quoted parts come from release notes, logs, and Claude, so it tells the agent to treat them as data. Web addresses are removed from the quotes, but no code can remove every instruction, so read the prompt before you use it, and give the agent no more access than it needs.
+- **Prompt for another agent** repeats the points as tasks. Its quoted parts come from release notes, logs, and Claude, so it tells the agent to treat them as data. Addresses with a scheme, a path, or a query are removed from the quotes, but no code can remove every instruction, so read the prompt before you use it, and give the agent no more access than it needs.
 - **Evidence** has everything else: the checks, the updates, every release note that is not routine, what Claude said about it, and what could not be verified. The next sections describe it.
 
 The last lines name the commit and the time of the review, and then always `Merge readiness: ready`, `not ready`, or `unknown`, followed by the reason.

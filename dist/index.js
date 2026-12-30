@@ -4360,6 +4360,7 @@ function buildMap({ root, packages } = {}) {
 			const other = findCommands(name, declared.get(name) ?? [], findLocked);
 			bins = other.bins ?? bins;
 			commandNames.push(...other.searched);
+			if (!declared.has(name)) commandNames.push(...knownCommands(name)?.commands ?? []);
 		}
 		const scripts = [];
 		for (const { json } of manifests) for (const [scriptName, command] of stringEntries(json.scripts)) {
@@ -4665,19 +4666,19 @@ function toRelease(name, { version, body }) {
 }
 const wordsOf$1 = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const IMAGE = new RegExp(`!${LINK.source}`, "g");
-const ADDRESS = /https?:\/\/[^\s<>]+/g;
+const ADDRESS$1 = /https?:\/\/[^\s<>]+/g;
 const VERSION = /\bv?\d+(?:\.\d+)+(?:[-+][\w.+-]+)?/gi;
 const CHANGELOG = /\bCHANGELOG\.md\b/gi;
 /** A relative link such as `[here](./notes.md)` leads to another page too, but an image does not. */
 const hasLink = (text) => {
 	const words = text.replace(IMAGE, "");
-	return LINK.test(words) || words.search(ADDRESS) !== -1;
+	return LINK.test(words) || words.search(ADDRESS$1) !== -1;
 };
 /**
 * The words of a text without the addresses of its links, and without versions. Code is a name, so
 * `--diff` is not the word "diff". The text of an image counts, because it can name a change.
 */
-const plainWords = (text) => wordsOf$1(betweenTags(withoutTargets(text.replace(IMAGE, (_image, label) => ` ${label} `))).replace(ADDRESS, " ").replace(VERSION, " ").replace(CHANGELOG, "changelog").replace(/`([^`]*)`/g, (_code, name) => /^\s*(?:changelog)?\s*$/.test(name) ? name : ` code ${name} `));
+const plainWords = (text) => wordsOf$1(betweenTags(withoutTargets(text.replace(IMAGE, (_image, label) => ` ${label} `))).replace(ADDRESS$1, " ").replace(VERSION, " ").replace(CHANGELOG, "changelog").replace(/`([^`]*)`/g, (_code, name) => /^\s*(?:changelog)?\s*$/.test(name) ? name : ` code ${name} `));
 const LEADING_WORDS = new Set("a about all alpha an and announcement announcing are at available be beta blog can changelog changed changes check complete detailed details diff downloads find for found full github here in information is learn link more new note notes npm of on or originally our out page please post rc read refer release released releases s see tag the these this to v version view visit was what you".split(" "));
 /**
 * Whether a note has only such words, the name of the package, and versions. One other word is enough
@@ -5685,14 +5686,19 @@ function screen({ checks, readiness, facts, triage, investigation }) {
 		label: "",
 		task: "Find out whether this project can use it, what it would improve, and what it costs or risks."
 	})), ...cleanups];
-	const unread = inUse.filter((name) => isUnread(name, facts, triage));
+	const unknown = inUse.filter((name) => {
+		const candidates = triage.items.filter((item) => item.package === name && item.result !== "routine");
+		const isCompared = candidates.length === 0 || candidates.some((item) => findings.has(item));
+		return isUnread(name, facts, triage) || !isCompared;
+	});
 	const isUncompared = findings.size === 0 && triage.items.some((item) => item.result !== "routine" && inUse.includes(item.package));
-	const answer = before.length > 0 || readiness.value === "not ready" ? "Yes, before you merge" : open.length > 0 ? "Perhaps" : updates.length === 0 || unread.length > 0 && unread.length === inUse.length || isUncompared ? "Not known" : unread.length > 0 ? `Not known for ${unread.length > 1 ? `${unread.length} packages` : codeSpan(unread[0])}` : worth.length > 0 ? `Only for ${listOf$1([...features.length > 0 ? [features.length > 1 ? "new features" : "a new feature"] : [], ...cleanups.length > 0 ? ["a workaround that can go"] : []])}` : "No";
+	const answer = before.length > 0 || readiness.value === "not ready" ? "Yes, before you merge" : open.length > 0 ? "Perhaps" : updates.length === 0 || unknown.length > 0 && unknown.length === inUse.length ? "Not known" : unknown.length > 0 ? `Not known for ${unknown.length > 1 ? `${unknown.length} packages` : codeSpan(unknown[0])}` : worth.length > 0 ? `Only for ${listOf$1([...features.length > 0 ? [features.length > 1 ? "new features" : "a new feature"] : [], ...cleanups.length > 0 ? ["a workaround that can go"] : []])}` : "No";
 	const breaking = triage.items.filter((item) => inUse.includes(item.package) && (item.breaking === "yes" || findings.get(item)?.kind === "breaking") && !affecting.includes(item) && !unsettled.includes(item));
 	const fixes = triage.items.filter((item) => {
 		const finding = findings.get(item);
 		return isSecurity(item, finding) && inUse.includes(item.package) && ![...affecting, ...unsettled].includes(item) && !(finding && isClear(finding));
 	}).length;
+	const unfound = [...new Set(unsettled.map((item) => item.package))].filter((name) => isNotFound(use, name));
 	const shown = [[
 		`**Before merging:** ${[
 			{
@@ -5707,7 +5713,7 @@ function screen({ checks, readiness, facts, triage, investigation }) {
 				findings
 			}),
 			fixes > 0 ? `${counted$1(fixes, "security fix", "security fixes")} ${fixes === 1 ? "is" : "are"} not settled, so see the evidence.` : "",
-			...[...new Set(unsettled.map((item) => item.package))].filter((name) => isNotFound(use, name)).map((name) => `No use of ${codeSpan(name)} was found in this project, but another package can load it.`),
+			unfound.length > 0 ? `No use of ${codeSpans(unfound)} was found in this project, but another package can load ${unfound.length === 1 ? "it" : "them"}.` : "",
 			unusedText(names.filter((name) => hasNoUse(use, name)), facts, triage)
 		].filter(Boolean).join(" ")}`.trim(),
 		pointList(before, reader),
@@ -5872,10 +5878,11 @@ function pointLine({ label, package: name, change, isQuote, link, meaning, place
 /** The end of a long path says more than its start, and it has the line. */
 const placeText = (place) => codeSpan(place.length > 100 ? `…${place.slice(-99)}` : place);
 const MAX_TASKS = 10;
+const ADDRESS = /\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|(?:(?:[\w-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:\/|\?[^\s`"')=]*=))[^\s`"')]*/gi;
 /** A prompt that somebody can give to an agent in the project. The code block makes its text inert. */
 function promptFor(points, { updates }, reader) {
 	if (points.length === 0) return "";
-	const line = (text) => prose(text, 500).replace(/\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?\/)[^\s`"')]*/gi, "(a link)").replaceAll("\"", "'");
+	const line = (text) => prose(text, 500).replace(ADDRESS, "(a link)").replaceAll("\"", "'");
 	const plain = (text) => /^[\w@./+~^-]{0,214}$/.test(text) ? text : "(unusual text)";
 	const listed = updates.slice(0, MAX_TASKS).map((update) => {
 		const [name, from, to] = [
@@ -5989,7 +5996,7 @@ function noteBlocks(facts, triage, investigation) {
 	const uncertain = rest.filter(isUncertain);
 	const unsettled = uncertain.filter(hasImpact("unable-to-determine"));
 	const isUseful = (item) => (findings.get(item)?.evidence.length ?? 0) > 0;
-	const openGroups = Map.groupBy(breaking.filter((item) => isOpen(item) && item.breaking === "yes"), (item) => impactOf(item.package, facts));
+	const openGroups = Map.groupBy(breaking.filter((item) => isOpen(item) && item.breaking === "yes"), (item) => useStateOf(item.package, facts));
 	return {
 		breaking: [
 			{
@@ -6000,8 +6007,8 @@ function noteBlocks(facts, triage, investigation) {
 				lead: `${reader} could not determine whether these affect the project:\n`,
 				...explained(breaking.filter(hasImpact("unable-to-determine")))
 			},
-			...[...openGroups].map(([impact, group]) => ({
-				lead: `${impact}\n`,
+			...[...openGroups].map(([state, group]) => ({
+				lead: `${impactOf(state, [...new Set(group.map((item) => item.package))])}\n`,
 				...quote(group)
 			})),
 			{
@@ -6111,10 +6118,15 @@ const kinds = {
 	deprecation: "a deprecation",
 	uncertain: "the kind of change is not clear"
 };
-/** What the use of a package says about its breaking changes, when no model compared them. */
-function impactOf(name, { use }) {
-	const start = hasNoUse(use, name) ? "so these should not impact the code of this project" : "but another package can load it, so whether these affect the project is not known";
-	return isNotFound(use, name) ? `No use of ${codeSpan(name)} was found, ${start}: nothing was found that imports or configures this package, and no package script runs it. No workflow or shell script was found that runs it, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, short names in a configuration, such as \`react\` for \`eslint-plugin-react\`, the configuration of a tool inside \`package.json\`, and commands that code starts were not searched.` : "Whether these affect the project was not checked:";
+const useStateOf = (name, { use }) => hasNoUse(use, name) ? "unused" : isNotFound(use, name) ? "not found" : "used";
+/**
+* What the use of some packages says about their breaking changes, when no model compared them. They
+* share the text, because a grouped update can have a hundred of them. Each change names its package.
+*/
+function impactOf(state, names) {
+	const [it, runs] = names.length === 1 ? ["this package", "it"] : ["these packages", "them"];
+	const start = state === "unused" ? "so these should not impact the code of this project" : `but another package can load ${runs}, so whether these affect the project is not known`;
+	return state !== "used" ? `No use of ${codeSpans(names)} was found, ${start}: nothing was found that imports or configures ${it}, and no package script runs ${runs}. No workflow or shell script was found that runs ${runs}, but there are ways to run a command that the search does not know. Imports with a computed name, such as \`import(name)\`, short names in a configuration, such as \`react\` for \`eslint-plugin-react\`, the configuration of a tool inside \`package.json\`, and commands that code starts were not searched.` : "Whether these affect the project was not checked:";
 }
 /** Says which release notes were read for each package, and where the project uses it. */
 function detailLines({ releases, use, updates }) {
@@ -6361,7 +6373,8 @@ const findingsSchema = fields({ findings: {
 } });
 /**
 * Checks the last answer of a model. Without findings, `problem` says why, as the end of a sentence
-* that starts with "because". `notes` are whole sentences for the "Could not verify" section.
+* that starts with "because". `notes` are whole sentences for the "Could not verify" section. The
+* counts have their own function, because a package can have several answers.
 */
 function readFindings(answer, { name, package: packageName, itemIds, tools, isComplete }) {
 	const parsed = parse$2(answer);
@@ -6390,17 +6403,18 @@ function readFindings(answer, { name, package: packageName, itemIds, tools, isCo
 	};
 	const known = parsed.findings.filter(({ itemId }) => itemIds.includes(itemId));
 	const label = codeSpan(packageName);
-	const unknown = parsed.findings.length - known.length;
 	const groups = Map.groupBy(known.map(check), ({ itemId }) => itemId);
-	const missing = new Set(itemIds).size - groups.size;
 	return {
 		findings: [...groups.values()].map((group) => group.toSorted((a, b) => ranks[b.impact] - ranks[a.impact])[0]),
-		notes: [
-			...unreadable.map((file) => `${label}: ${codeSpan(file)} could not be read by ${name}.`),
-			...unknown > 0 ? [`${label}: ${unknown === 1 ? "one finding" : `${unknown} findings`} of ${name} ${unknown === 1 ? "was" : "were"} dropped, because no release note with that ID was sent.`] : [],
-			...missing > 0 ? [`${label}: ${name} said nothing about ${missing === 1 ? "one release note" : `${missing} release notes`} that it was asked about.`] : []
-		]
+		notes: unreadable.map((file) => `${label}: ${codeSpan(file)} could not be read by ${name}.`),
+		unknown: parsed.findings.length - known.length,
+		missing: new Set(itemIds).size - groups.size
 	};
+}
+/** Writes the sentences about the counts of all answers about one package. */
+function countNotes(packageName, name, { unknown, missing }) {
+	const label = codeSpan(packageName);
+	return [unknown > 0 ? `${label}: ${unknown === 1 ? "one finding" : `${unknown} findings`} of ${name} ${unknown === 1 ? "was" : "were"} dropped, because no release note with that ID was sent.` : "", missing > 0 ? `${label}: ${name} said nothing about ${missing === 1 ? "one release note" : `${missing} release notes`} that it was asked about.` : ""].filter(Boolean);
 }
 const ranks = {
 	"not-affected": 0,
@@ -7436,6 +7450,10 @@ async function investigate({ facts, triage, logs, root, provider, env, fetch, co
 			});
 		}
 		const notes = /* @__PURE__ */ new Set();
+		const counts = new Map(chosen.map(({ label }) => [label, {
+			unknown: 0,
+			missing: 0
+		}]));
 		for (const { label, batch } of rounds.toSorted((a, b) => a.round - b.round)) {
 			const role = escalated.has(label) && needsStrongerModel(label, batch, facts) ? "escalated" : "standard";
 			const reason = stopped.get(models[role]);
@@ -7478,8 +7496,11 @@ async function investigate({ facts, triage, logs, root, provider, env, fetch, co
 			}
 			for (const finding of read.findings) result.findings.set(ids.get(finding.itemId), finding);
 			for (const note of read.notes) notes.add(note);
+			const count = counts.get(label);
+			count.unknown += read.unknown;
+			count.missing += read.missing;
 		}
-		result.notes.push(...notes);
+		result.notes.push(...notes, ...[...counts].flatMap(([label, count]) => countNotes(label, name, count)));
 	} finally {
 		clearTimeout(timer);
 	}

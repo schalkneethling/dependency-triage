@@ -813,6 +813,52 @@ describe("the triage of the release notes", () => {
     );
   });
 
+  test("packages without a known use share one text, so that a large group fits", () => {
+    const names = Array.from({ length: 100 }, (_, index) => `package-${index}`);
+    const packages = names.map((name) => ({
+      name,
+      declared: [
+        {
+          manifest: "package.json",
+          section: "dependencies",
+          range: "1",
+        },
+      ],
+      files: [],
+      symbols: {},
+      opaqueFiles: [],
+      configFiles: [],
+      namedFiles: [],
+      scripts: [],
+      runFiles: [],
+      markers: [],
+      bins,
+    }));
+    const report = render({
+      facts: {
+        updates: names.map((name) => ({
+          name,
+          from: "1.0.0",
+          to: "1.1.0",
+          level: "minor",
+          type: "direct:development",
+          security: false,
+          tier: "B",
+        })) as never,
+        use: { packages, actions: [], workarounds: [] } as never,
+      },
+      triage: { items: names.map((name) => item("x", { breaking: "yes", package: name })) },
+    });
+    expect(report.match(/but another package can load them, so whether/g)).toHaveLength(1);
+    expect(
+      report.match(/No use of `package-0`, .+ and 95 more was found in this project/g),
+    ).toHaveLength(1);
+    for (const name of names) {
+      expect(section(report, "Breaking changes")).toContain(`- \`${name}\` `);
+    }
+    expect(report.length).toBeLessThan(40_000);
+  });
+
   test("a package that only comes in through others should not impact the project", () => {
     const entry = { name: "a", declared: [], files: [], opaqueFiles: [], configFiles: [] };
     const none = { namedFiles: [], scripts: [], runFiles: [], markers: [], symbols: {} };

@@ -2310,6 +2310,8 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
       const other = findCommands(name, declared.get(name) ?? [], findLocked);
       bins = other.bins ?? bins;
       commandNames.push(...other.searched);
+      // Without a declaration, no version says which commands are certain, but a likely one counts.
+      if (!declared.has(name)) commandNames.push(...(knownCommands(name)?.commands ?? []));
     }
     const scripts: string[] = [];
     for (const { json } of manifests) {

@@ -2,7 +2,7 @@ import type { defaultConfig } from "./config.ts";
 import { fields, fits } from "./core/schema.ts";
 import { codeSpan } from "./core/text.ts";
 import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
-import { type Finding, findingsSchema, parse, readFindings } from "./findings.ts";
+import { type Finding, findingsSchema, parse, countNotes, readFindings } from "./findings.ts";
 import { createBudget, runLoop } from "./loop.ts";
 import { filesOf } from "./package-files.ts";
 import { EXPLAIN_FAILURE, INVESTIGATE } from "./prompts.ts";
@@ -193,6 +193,7 @@ export async function investigate({
     }
 
     const notes = new Set<string>();
+    const counts = new Map(chosen.map(({ label }) => [label, { unknown: 0, missing: 0 }]));
     // The most urgent release notes of every package go before the rest of any, so that the new
     // features of one cannot use up what the security fix of another needs.
     for (const { label, batch } of rounds.toSorted((a, b) => a.round - b.round)) {
@@ -236,8 +237,14 @@ export async function investigate({
       for (const note of read.notes) {
         notes.add(note);
       }
+      const count = counts.get(label)!;
+      count.unknown += read.unknown;
+      count.missing += read.missing;
     }
-    result.notes.push(...notes);
+    result.notes.push(
+      ...notes,
+      ...[...counts].flatMap(([label, count]) => countNotes(label, name, count)),
+    );
   } finally {
     clearTimeout(timer);
   }

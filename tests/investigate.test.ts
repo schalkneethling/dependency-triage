@@ -482,6 +482,19 @@ describe("many release notes of one package", () => {
   });
 });
 
+test("release notes without a finding are counted across the conversations", async () => {
+  const items = Array.from({ length: 16 }, (_, index) => note("a", { text: `feature ${index}` }));
+  const { findings, notes } = await run({
+    items,
+    script: (request) => {
+      const { findings: all } = JSON.parse(answer(request) as string);
+      return JSON.stringify({ findings: all.slice(1) });
+    },
+  });
+  expect(findings.size).toBe(14);
+  expect(notes).toEqual(["`a`: Fake said nothing about 2 release notes that it was asked about."]);
+});
+
 test("a package without a use is not compared, and takes no place from another", async () => {
   const { requests, notes } = await run({
     items: [note("a"), note("b")],

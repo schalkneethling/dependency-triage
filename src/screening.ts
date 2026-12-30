@@ -141,7 +141,14 @@ export function screen({
     ...cleanups,
   ];
 
-  const unread = inUse.filter((name) => isUnread(name, facts, triage));
+  // Nobody read what changed, or nobody compared the changes that need a closer look with the code.
+  const unknown = inUse.filter((name) => {
+    const candidates = triage.items.filter(
+      (item) => item.package === name && item.result !== "routine",
+    );
+    const isCompared = candidates.length === 0 || candidates.some((item) => findings.has(item));
+    return isUnread(name, facts, triage) || !isCompared;
+  });
   const isUncompared =
     findings.size === 0 &&
     triage.items.some((item) => item.result !== "routine" && inUse.includes(item.package));
@@ -150,12 +157,10 @@ export function screen({
       ? "Yes, before you merge"
       : open.length > 0
         ? "Perhaps"
-        : updates.length === 0 ||
-            (unread.length > 0 && unread.length === inUse.length) ||
-            isUncompared
+        : updates.length === 0 || (unknown.length > 0 && unknown.length === inUse.length)
           ? "Not known"
-          : unread.length > 0
-            ? `Not known for ${unread.length > 1 ? `${unread.length} packages` : codeSpan(unread[0]!)}`
+          : unknown.length > 0
+            ? `Not known for ${unknown.length > 1 ? `${unknown.length} packages` : codeSpan(unknown[0]!)}`
             : worth.length > 0
               ? `Only for ${listOf([
                   ...(features.length > 0
@@ -181,6 +186,9 @@ export function screen({
       !(finding && isClear(finding))
     );
   }).length;
+  const unfound = [...new Set(unsettled.map((item) => item.package))].filter((name) =>
+    isNotFound(use, name),
+  );
   const sentences = [
     { "Not known": "not known.", No: "nothing found." }[answer] ??
       (answer.startsWith("Only") ? "nothing found." : "") +
@@ -194,12 +202,9 @@ export function screen({
     fixes > 0
       ? `${counted(fixes, "security fix", "security fixes")} ${fixes === 1 ? "is" : "are"} not settled, so see the evidence.`
       : "",
-    ...[...new Set(unsettled.map((item) => item.package))]
-      .filter((name) => isNotFound(use, name))
-      .map(
-        (name) =>
-          `No use of ${codeSpan(name)} was found in this project, but another package can load it.`,
-      ),
+    unfound.length > 0
+      ? `No use of ${codeSpans(unfound)} was found in this project, but another package can load ${unfound.length === 1 ? "it" : "them"}.`
+      : "",
     unusedText(
       names.filter((name) => hasNoUse(use, name)),
       facts,
@@ -474,19 +479,18 @@ export const placeText = (place: string) =>
 
 const MAX_TASKS = 10;
 
+// With a scheme or "www.", or a host with a path or a query, such as example.com/x, 192.0.2.1/x, and
+// example.com?x=1. A version such as 1.2.3, src/a.test.ts, and ./logo.svg?url are none.
+const ADDRESS =
+  /\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|(?:(?:[\w-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:\/|\?[^\s`"')=]*=))[^\s`"')]*/gi;
+
 /** A prompt that somebody can give to an agent in the project. The code block makes its text inert. */
 function promptFor(points: Point[], { updates }: Facts, reader: string): string {
   if (points.length === 0) {
     return "";
   }
   // An agent can open an address, so only the ones that the code here makes are in the prompt.
-  const line = (text: string) =>
-    prose(text, 500)
-      .replace(
-        /\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?\/)[^\s`"')]*/gi,
-        "(a link)",
-      )
-      .replaceAll('"', "'");
+  const line = (text: string) => prose(text, 500).replace(ADDRESS, "(a link)").replaceAll('"', "'");
   // The commit message has these. They stand outside the quotes, so they must not be sentences.
   const plain = (text: string) => (/^[\w@./+~^-]{0,214}$/.test(text) ? text : "(unusual text)");
   const listed = updates.slice(0, MAX_TASKS).map((update) => {

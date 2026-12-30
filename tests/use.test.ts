@@ -365,6 +365,13 @@ describe("a package that no package.json declares", () => {
     expect(hasNoUse(use({ ...files, "vendor/x.js": "" }, updates, "npm", diff), "a")).toBe(false);
   });
 
+  test("is in use when a script runs a known command of it", () => {
+    const scripts = { "package.json": JSON.stringify({ scripts: { types: "tsc --noEmit" } }) };
+    const found = use(scripts, [update("typescript", "2.1.0", "indirect")]);
+    expect(found.undeclared).toMatchObject([{ isIndirect: true, scripts: ["types"] }]);
+    expect(hasNoUse(found, "typescript")).toBe(false);
+  });
+
   test("has nothing that needs another version of it", () => {
     const [other] = updates.map((entry) => ({ ...entry, from: "0.9.0" }));
     expect(use(files, [other!], "npm", diff).undeclared).toMatchObject([{ neededBy: [] }]);
