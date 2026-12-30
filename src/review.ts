@@ -173,7 +173,7 @@ export async function review({
         summary.push(
           isFitting
             ? result.full
-            : "The full report does not fit into this job summary. Start a review of this pull request alone to see it.",
+            : "The full report does not fit into this job summary. To see it, delete the comment on the pull request, and start a review of this pull request alone. The count for `maxModelReviews` then starts again at zero.",
         );
         if (await finish(github, number, result)) {
           log(`Reviewed pull request #${number}: ${result.readiness}.`);

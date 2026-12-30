@@ -592,7 +592,11 @@ describe("the body of the comment", () => {
   });
 
   test("the longest report fits in a comment, also when it is outdated", () => {
-    const marked = outdatedBody(reportBody(review, "x".repeat(MAX_LENGTH)), SHA)!;
+    const used = { input: 400_000, output: 30_000, cacheRead: 300_000, cacheWrite: 90_000 };
+    const engines = ["subq-snap-1.3", "claude-haiku-5-5", "claude-sonnet-5-5-with-a-long-name"];
+    const tokens = Object.fromEntries(engines.map((engine) => [engine, used]));
+    const large = { ...review, engines, tokens };
+    const marked = outdatedBody(reportBody(large, "x".repeat(MAX_LENGTH)), SHA)!;
     expect(marked.length).toBeLessThanOrEqual(65_536);
   });
 });

@@ -261,6 +261,23 @@ describe("the answer", () => {
       "Perhaps",
     ],
     [
+      "a new feature for the triage, for which the model names work without a line that it read",
+      [
+        [
+          [
+            feature("x"),
+            { kind: "fix", impact: "unable-to-determine", evidence: [], needsWork: "yes" },
+          ],
+        ],
+      ],
+      "Perhaps",
+    ],
+    [
+      "a new feature that needs work before the project can use it",
+      [[[feature("x"), { kind: "feature", impact: "unable-to-determine", evidence: [] }]]],
+      "No",
+    ],
+    [
       "a fix that applies without any work",
       [[[item("x"), { kind: "fix", needsWork: "no" }]]],
       "No",
@@ -508,6 +525,24 @@ describe("the reasons", () => {
     expect(rest[2]).toBe(
       '- The release note says: "Removed parse()". Claude: Nothing to do.\n- Node.js 22 is required. Claude: CI uses 26. See `src/a.ts:3`.',
     );
+  });
+
+  test.each<[string, TriagedItem, Partial<Finding>, string]>([
+    [
+      "only the triage calls deprecated",
+      item("x", { kind: "deprecation" }),
+      { kind: "fix" },
+      "Only for a deprecation",
+    ],
+    ["only Claude calls deprecated", item("x"), {}, "Only for a deprecation"],
+    ["is breaking too", breaking("x"), {}, "No"],
+    ["is a security fix too", item("x", { security: "yes" }), {}, "No"],
+    ["nobody uses", item("x"), { impact: "unable-to-determine", said: "does-not-impact" }, "No"],
+    ["perhaps needs work", item("x"), { needsWork: "unknown" }, "Perhaps"],
+  ])("for something that %s", (_case, note, more, expected) => {
+    const { answer, rest } = run([[note, { kind: "deprecation", needsWork: "no", ...more }]]);
+    expect(answer).toBe(expected);
+    expect(rest.includes("**Worth a look:**")).toBe(expected.startsWith("Only"));
   });
 
   test("name something deprecated that the project uses, although it still works", () => {

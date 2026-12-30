@@ -117,7 +117,7 @@ export function readFindings(
   return {
     // When a model says two things about one release note, the more serious one counts.
     findings: [...groups.values()].map(
-      (group) => group.toSorted((a, b) => ranks[b.impact] - ranks[a.impact])[0]!,
+      (group) => group.toSorted((a, b) => seriousness(b) - seriousness(a))[0]!,
     ),
     notes: unreadable.map((file) => `${label}: ${codeSpan(file)} could not be read by ${name}.`),
     unknown: parsed.findings.length - known.length,
@@ -146,6 +146,9 @@ export function countNotes(packageName: string, name: string, { unknown, missing
 }
 
 const ranks = { "not-affected": 0, "unable-to-determine": 1, impacts: 2 };
+/** Work that somebody has to do counts more than any impact. A doubt about it only breaks a tie. */
+const seriousness = ({ impact, needsWork }: Finding) =>
+  (needsWork === "yes" ? 10 : 0) + 2 * ranks[impact] + (needsWork === "unknown" ? 1 : 0);
 
 function judge(
   impact: Said["impact"],

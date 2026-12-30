@@ -243,7 +243,7 @@ const hasVersions = ({ removed, added }) => removed.length + added.length > 0;
 /** Compares character codes, so the order does not depend on the runner's locale. */
 const byName = (a, b) => a.name < b.name ? -1 : Number(a.name > b.name);
 // src/core/report.ts
-const MAX_LENGTH = 65e3;
+const MAX_LENGTH = 64e3;
 const MAX_FULL_LENGTH = 3e5;
 const ADVICE = "_This review is advisory. Other people write release notes and logs, and text injected into them can make a breaking item look routine._";
 /** A part that a reader opens. The empty lines make GitHub read what is inside as Markdown. */
@@ -5007,7 +5007,7 @@ async function withRetries(attempt, signal, { maxRetries = MAX_RETRIES$1, onRetr
 		return await attempt();
 	} catch (error) {
 		const wait = retries < maxRetries ? retryDelay(error, retries) : null;
-		if (wait === null || !await sleep(wait, signal) || onRetry?.() === false) throw markFinal(error);
+		if (wait === null || !await sleep(wait, signal) || await onRetry?.() === false) throw markFinal(error);
 	}
 }
 /** Returns false when the signal ended the wait. */
@@ -5497,7 +5497,7 @@ const isAboutData = ({ kind, impact }) => kind === "data-collection" && impact !
 /** Whether somebody must do or decide something before the update is merged. */
 const reaches = (item, finding) => finding.impact === "impacts" && finding.needsWork === "yes" && !isFeature(item, finding) || isAboutData(finding) && finding.needsWork !== "no";
 /** Whether a change can need work in the project, but no line of code or no clear answer shows it. */
-const canReach = (item, finding) => !isFeature(item, finding) && !reaches(item, finding) && (finding.needsWork === "yes" || finding.needsWork === "unknown" && finding.said === "impacts");
+const canReach = (item, finding) => !(finding.kind === "feature" && isFeature(item, finding)) && !reaches(item, finding) && (finding.needsWork === "yes" || finding.needsWork === "unknown" && finding.said === "impacts");
 /** Whether the project uses something that is deprecated, and that still works. */
 const isDeprecatedUse = (item, finding) => !isBreaking(item, finding) && !isSecurity(item, finding) && (item.kind === "deprecation" || finding.kind === "deprecation") && finding.impact === "impacts" && finding.needsWork === "no";
 /** Whether the text model looked at the project, or only gave its opinion of the release note. */
@@ -5568,7 +5568,7 @@ function screen({ checks, readiness, facts, triage, investigation }) {
 	];
 	const features = triage.items.filter((item) => {
 		const finding = findings.get(item);
-		return finding && isFeature(item, finding) && finding.evidence.length > 0;
+		return finding && isFeature(item, finding) && finding.evidence.length > 0 && !unsettled.includes(item);
 	});
 	const cleanups = workaroundPoints(facts, triage, investigation, (item, more) => point(item, more));
 	const sending = triage.items.filter((item) => {
@@ -6529,7 +6529,7 @@ function readFindings(answer, { name, package: packageName, itemIds, tools, isCo
 	const label = codeSpan(packageName);
 	const groups = Map.groupBy(known.map(check), ({ itemId }) => itemId);
 	return {
-		findings: [...groups.values()].map((group) => group.toSorted((a, b) => ranks[b.impact] - ranks[a.impact])[0]),
+		findings: [...groups.values()].map((group) => group.toSorted((a, b) => seriousness(b) - seriousness(a))[0]),
 		notes: unreadable.map((file) => `${label}: ${codeSpan(file)} could not be read by ${name}.`),
 		unknown: parsed.findings.length - known.length,
 		missing: new Set(itemIds).size - groups.size
@@ -6545,6 +6545,8 @@ const ranks = {
 	"unable-to-determine": 1,
 	impacts: 2
 };
+/** Work that somebody has to do counts more than any impact. A doubt about it only breaks a tie. */
+const seriousness = ({ impact, needsWork }) => (needsWork === "yes" ? 10 : 0) + 2 * ranks[impact] + (needsWork === "unknown" ? 1 : 0);
 function judge(impact, { hasEvidence, hasSearched, isComplete }) {
 	switch (impact) {
 		case "impacts": return hasEvidence ? "impacts" : "unable-to-determine";
@@ -6691,6 +6693,7 @@ async function runLoop({ provider, role, system, question, answer, tools, budget
 			output: MAX_OUTPUT_PER_TURN
 		};
 		if (!await budget.open(most)) return stop(overBudget);
+		let isOpen = true;
 		let isOverBudget = false;
 		let turn;
 		try {
@@ -6703,9 +6706,11 @@ async function runLoop({ provider, role, system, question, answer, tools, budget
 				answer,
 				maxTokens: MAX_OUTPUT_PER_TURN,
 				signal,
-				onRetry() {
-					isOverBudget = !budget.take(most);
-					return !isOverBudget;
+				async onRetry() {
+					budget.close();
+					isOpen = await budget.open(most);
+					isOverBudget = !isOpen;
+					return isOpen;
 				}
 			});
 			budget.settle(most, turn.tokens);
@@ -6718,7 +6723,7 @@ async function runLoop({ provider, role, system, question, answer, tools, budget
 			}
 			return stop(isOverBudget ? `${overBudget}, after a request that failed` : signal.aborted ? "the review reached its time limit" : reasonOf(error, name), isOverBudget ? "none" : ENDS[error.kind] ?? "none");
 		} finally {
-			budget.close();
+			if (isOpen) budget.close();
 		}
 		switch (turn.stopReason) {
 			case "end": return {
@@ -8562,7 +8567,7 @@ async function review({ env, fetch, providers = triageProviders }) {
 				}
 				const isFitting = size + Buffer.byteLength(result.full) <= MAX_SUMMARY;
 				if (isFitting) size += Buffer.byteLength(result.full);
-				summary.push(isFitting ? result.full : "The full report does not fit into this job summary. Start a review of this pull request alone to see it.");
+				summary.push(isFitting ? result.full : "The full report does not fit into this job summary. To see it, delete the comment on the pull request, and start a review of this pull request alone. The count for `maxModelReviews` then starts again at zero.");
 				if (await finish(github, number, result)) log(`Reviewed pull request #${number}: ${result.readiness}.`);
 			} catch (error) {
 				fail(`Pull request #${number} could not be reviewed`, messageOf(error));

@@ -54,7 +54,8 @@ export const reaches = (item: TriagedItem, finding: Finding) =>
 
 /** Whether a change can need work in the project, but no line of code or no clear answer shows it. */
 export const canReach = (item: TriagedItem, finding: Finding) =>
-  !isFeature(item, finding) &&
+  // Only the text model read the code, so a feature for the triage alone can still need work.
+  !(finding.kind === "feature" && isFeature(item, finding)) &&
   !reaches(item, finding) &&
   (finding.needsWork === "yes" || (finding.needsWork === "unknown" && finding.said === "impacts"));
 

@@ -103,6 +103,26 @@ describe("the impact", () => {
     expect(first({}, { isComplete: false }).impact).toBe("impacts");
   });
 
+  test.each([
+    ["work before none", { needsWork: "no" }, { needsWork: "yes" }],
+    ["a doubt about the work before none", { needsWork: "no" }, { needsWork: "unknown" }],
+    [
+      "work before a line of code that needs none",
+      { needsWork: "no" },
+      { impact: "unable-to-determine", evidence: [], needsWork: "yes" },
+    ],
+    [
+      "a line of code before a doubt about the work",
+      { impact: "does-not-impact", needsWork: "unknown" },
+      { needsWork: "no" },
+    ],
+  ])("of two findings about one release note, %s", (_case, less, more) => {
+    const both = [finding(less), finding(more)];
+    for (const findings of [both, both.toReversed()]) {
+      expect(read(findings).findings).toMatchObject([{ needsWork: more.needsWork }]);
+    }
+  });
+
   test("of two findings about one release note is the more serious one", () => {
     const calm = finding({ impact: "does-not-impact", evidence: [] });
     for (const findings of [

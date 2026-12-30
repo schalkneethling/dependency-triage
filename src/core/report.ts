@@ -3,8 +3,9 @@
 
 // GitHub's documentation gives no limit for a comment. The API's own error says "Body is too long
 // (maximum is 65536 characters)", as reported in https://github.com/orgs/community/discussions/27190.
-// The difference is for the marker and the data that the comment holds besides the report.
-export const MAX_LENGTH = 65_000;
+// The difference is for the marker, the data that the comment holds besides the report, and the lines
+// that say later that it is outdated.
+export const MAX_LENGTH = 64_000;
 // A character takes at most 3 bytes for each unit of its length, so this stays below the limit of
 // 1 MiB for the job summary of a step.
 export const MAX_FULL_LENGTH = 300_000;

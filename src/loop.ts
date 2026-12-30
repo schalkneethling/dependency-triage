@@ -116,6 +116,7 @@ export async function runLoop({
     if (!(await budget.open(most))) {
       return stop(overBudget);
     }
+    let isOpen = true;
     let isOverBudget = false;
     let turn: Awaited<ReturnType<TakeTurn>>;
     try {
@@ -129,9 +130,12 @@ export async function runLoop({
         maxTokens: MAX_OUTPUT_PER_TURN,
         signal,
         // Nobody says whether a request that failed was free, so what was taken for it stays taken.
-        onRetry() {
-          isOverBudget = !budget.take(most);
-          return !isOverBudget;
+        // It counts as closed while this waits for room, or several of these would wait for each other.
+        async onRetry() {
+          budget.close();
+          isOpen = await budget.open(most);
+          isOverBudget = !isOpen;
+          return isOpen;
         },
       });
       budget.settle(most, turn.tokens);
@@ -153,7 +157,9 @@ export async function runLoop({
         isOverBudget ? "none" : (ENDS[error.kind] ?? "none"),
       );
     } finally {
-      budget.close();
+      if (isOpen) {
+        budget.close();
+      }
     }
 
     switch (turn.stopReason) {

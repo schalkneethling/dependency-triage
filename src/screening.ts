@@ -134,7 +134,12 @@ export function screen({
 
   const features = triage.items.filter((item) => {
     const finding = findings.get(item);
-    return finding && isFeature(item, finding) && finding.evidence.length > 0;
+    return (
+      finding &&
+      isFeature(item, finding) &&
+      finding.evidence.length > 0 &&
+      !unsettled.includes(item)
+    );
   });
   const cleanups = workaroundPoints(facts, triage, investigation, (item, more) =>
     point(item, more),
