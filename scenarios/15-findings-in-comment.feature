@@ -139,6 +139,22 @@ Feature: Say which changes affect the project, and show the lines that prove it
       | a file that exports a part of the package again, for others to import   |
       | a tracked folder that is not searched, such as vendor                   |
 
+  # tests/screening.test.ts
+  @test
+  Scenario Outline: The merge risk follows from the facts
+    Given a review of an update with <facts>
+    When the comment is written
+    Then the image above the answer says <risk>, also as text
+
+    Examples:
+      | facts                                                 | risk              |
+      | only routine changes and checks that passed           | level 1, minimal  |
+      | a breaking change for which nothing has to change     | level 2, low      |
+      | a breaking change that is not settled                 | level 3, moderate |
+      | a failed check                                        | level 4, high     |
+      | a failed check and a change that needs work           | level 5, severe   |
+      | release notes that nobody read, and checks that passed | not rated         |
+
   # tests/preview.test.ts
   @test
   Scenario: See the comment without posting it

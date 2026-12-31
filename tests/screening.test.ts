@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { addMissingRequired, type Check, readiness } from "../src/core/checks.ts";
 import type { Update } from "../src/core/updates.ts";
-import type { Facts } from "../src/facts.ts";
+import { type Facts, UNVERIFIED } from "../src/facts.ts";
 import type { Finding } from "../src/findings.ts";
 import type { Investigation } from "../src/investigate.ts";
 import { screen } from "../src/screening.ts";
@@ -45,6 +45,7 @@ const finding = (more: Partial<Finding> = {}): Finding => ({
   searched: ["parse("],
   explanation: "Replace `parse()` with `read()`.",
   needsWork: "yes",
+  improvesCode: true,
   workaround: null,
   ...more,
 });
@@ -238,6 +239,18 @@ describe("the answer", () => {
       "No",
     ],
     [
+      "a routine breaking change without a search, and that is too long to quote",
+      [
+        [
+          [
+            breaking(`${"Internal work. ".repeat(20)} Removed parse()`),
+            { ...clear, kind: "routine", said: "not-applicable", searched: [], evidence: [] },
+          ],
+        ],
+      ],
+      "Perhaps",
+    ],
+    [
       "perhaps a breaking change that the model calls routine without a search",
       [
         [
@@ -327,6 +340,11 @@ describe("the answer", () => {
       "Only for new features",
     ],
     ["a feature without code that needs it", [[[feature("x"), { ...useful, evidence: [] }]]], "No"],
+    [
+      "a feature that would not improve the code that the model cites",
+      [[[feature("x"), { ...useful, improvesCode: false }]]],
+      "No",
+    ],
     [
       "a feature and a breaking change",
       [
@@ -609,7 +627,7 @@ describe("the reasons", () => {
     expect(run([[breaking("x"), more]]).answer).toBe(expected);
   });
 
-  test("name the data that a package sends once, also when it is breaking", () => {
+  test("quote a breaking change from the release note, also when it is named as data that is sent", () => {
     const { rest, prompt } = run([
       [
         breaking("x"),
@@ -618,6 +636,8 @@ describe("the reasons", () => {
     ]);
     expect(rest).toEqual([
       "**Before merging:** nothing found.",
+      "This change is breaking, but Claude says that nothing in the project has to change:",
+      '- The release note says: "x". Claude: Not turned off. See `src/a.ts:3`.',
       "**Worth a look:**",
       "- **Sends data:** Sends usage. Claude: Not turned off. See `src/a.ts:3`.",
     ]);
@@ -848,7 +868,9 @@ describe("the reasons", () => {
 
   test("leave out packages that the project does not install", () => {
     const other = { otherPackages: ["b"] };
-    expect(run([[item("x", other)]])).toMatchObject({
+    const items = [{ id: "x", heading: "", text: "x", ...other }];
+    const facts = { releases: [release("a", { items })] };
+    expect(run([[item("x", other)]], { facts })).toMatchObject({
       answer: "No",
       rest: ["**Before merging:** nothing found."],
     });
@@ -1133,5 +1155,236 @@ describe("details of the visible part", () => {
   test("a guess about a workaround is not worth a look", () => {
     const workaround = { path: "x.ts", line: 3, confidence: "low" } as const;
     expect(run([[item("x"), { ...clear, kind: "fix", workaround }]]).answer).toBe("No");
+  });
+});
+
+describe("the merge risk", () => {
+  const failing: Check[] = [{ name: "test", bucket: "fail" }];
+  const fixed: Partial<Finding> = { ...clear, kind: "fix" };
+  const perhaps = item("x", { breaking: "uncertain" });
+  test.each<[string, Parameters<typeof run>, number | null]>([
+    ["only routine changes", [[[routine]]], 1],
+    ["a feature that would improve the project", [[[feature("x"), useful]]], 1],
+    [
+      "data that the package sent before",
+      [[[item("x"), { ...clear, kind: "data-collection" }]]],
+      2,
+    ],
+    ["a breaking change that needs no work", [[[breaking("x"), clear]]], 2],
+    ["a small fix that nobody compared", [[[item("x")], [item("y"), fixed]]], 1],
+    [
+      "a fix for what the project uses, that nobody compared",
+      [[[item("x", { touchesUsage: "yes" })], [item("y"), fixed]]],
+      2,
+    ],
+    [
+      "a security fix that nobody compared",
+      [[[item("x", { security: "yes" })], [item("y"), fixed]]],
+      2,
+    ],
+    [
+      "checks that have not finished",
+      [[[routine]], { checks: [{ name: "x", bucket: "pending" }] }],
+      3,
+    ],
+    [
+      "a check that passed next to a skipped one",
+      [
+        [[routine]],
+        {
+          checks: [
+            { name: "x", bucket: "pass" },
+            { name: "y", bucket: "skipping" },
+          ],
+        },
+      ],
+      1,
+    ],
+    [
+      "a check that passed next to one that has not finished",
+      [
+        [[routine]],
+        {
+          checks: [
+            { name: "x", bucket: "pass" },
+            { name: "y", bucket: "pending" },
+          ],
+        },
+      ],
+      3,
+    ],
+    ["only skipped checks", [[[routine]], { checks: [{ name: "x", bucket: "skipping" }] }], 3],
+    [
+      "a commit with the name of Dependabot, but not its signature",
+      [[[routine]], { facts: { warnings: [UNVERIFIED] } }],
+      3,
+    ],
+    [
+      "one worrying note out of ten",
+      [
+        [[breaking("x"), unknown]],
+        {
+          facts: {
+            releases: [
+              release("a", {
+                items: Array.from({ length: 10 }, (_, id) => ({
+                  id: `${id}`,
+                  heading: "",
+                  text: "x",
+                })),
+              }),
+            ],
+          },
+          triage: { total: 10 },
+        },
+      ],
+      null,
+    ],
+    ["no checks", [[[routine]], { checks: [] }], 3],
+    [
+      "a commit of somebody else",
+      [[[routine]], { facts: { warnings: ["Someone added a commit."] } }],
+      2,
+    ],
+    ["a breaking change that is not settled", [[[breaking("x"), unknown]]], 3],
+    ["perhaps a breaking change that nobody compared", [[[perhaps], [item("y"), fixed]]], 3],
+    [
+      "one of two packages whose release notes were not read",
+      [[[routine]], { facts: { updates: [update("a"), update("b")] } }],
+      3,
+    ],
+    ["a change that needs work", [[[breaking("x"), {}]]], 4],
+    ["new data collection", [[[item("x"), { ...unknown, kind: "data-collection" }]]], 4],
+    ["a failed check", [[[routine]], { checks: failing }], 4],
+    ["a failed check, and an open question", [[[breaking("x"), unknown]], { checks: failing }], 4],
+    ["a cancelled check", [[[routine]], { checks: [{ name: "x", bucket: "cancel" }] }], 4],
+    [
+      "a failed check, and a change that needs work",
+      [[[breaking("x"), {}]], { checks: failing }],
+      5,
+    ],
+    ["release notes that nobody read", [[]], null],
+    ["a failed check, although nobody read the release notes", [[], { checks: failing }], 4],
+    ["no update that is known", [[], { facts: { updates: [] } }], null],
+    ["nothing compared with the code", [[[item("x")]]], null],
+  ])("%s", (_case, input, level) => {
+    expect(run(...input).risk).toBe(level);
+  });
+
+  describe("of a package that the project does not use", () => {
+    const facts = {
+      use: {
+        packages: [],
+        actions: [],
+        workarounds: [],
+        undeclared: [
+          { ...entry("a", { ...unused, declared: [] }), isIndirect: true, neededBy: ["b"] },
+        ],
+      },
+    };
+    test.each([
+      ["routine changes", routine, 1],
+      ["a breaking change", breaking("x"), 2],
+      ["perhaps a breaking change", perhaps, 2],
+    ] as const)("with %s", (_case, note, level) => {
+      expect(run([[note]], { facts })).toMatchObject({ answer: "No", risk: level });
+    });
+  });
+
+  test("is not minimal when nobody read the release notes of an unused package", () => {
+    const facts = {
+      updates: [update("a"), update("b")],
+      use: {
+        packages: [entry("a")],
+        actions: [],
+        workarounds: [],
+        undeclared: [
+          { ...entry("b", { ...unused, declared: [] }), isIndirect: true, neededBy: ["a"] },
+        ],
+      },
+    };
+    expect(run([[routine]], { facts })).toMatchObject({ answer: "No", risk: 2 });
+  });
+
+  test("does not ask for a look at unread notes about packages that are not installed", () => {
+    const items = [
+      { id: "x", heading: "", text: "x" },
+      { id: "y", heading: "", text: "client-y: z", otherPackages: ["client-y"] },
+    ];
+    const facts = { releases: [release("a", { items })] };
+    expect(run([[routine]], { facts, triage: { total: 2 } })).toMatchObject({
+      answer: "No",
+      risk: 2,
+    });
+  });
+
+  test("counts a breaking change of an unused package next to routine changes of a used one", () => {
+    const facts = {
+      updates: [update("a"), update("b")],
+      releases: [release("a"), release("b")],
+      use: {
+        packages: [entry("a")],
+        actions: [],
+        workarounds: [],
+        undeclared: [
+          { ...entry("b", { ...unused, declared: [] }), isIndirect: true, neededBy: ["a"] },
+        ],
+      },
+    };
+    const notes = [[routine], [breaking("y", { package: "b" })]] as [TriagedItem][];
+    expect(run(notes, { facts })).toMatchObject({ answer: "No", risk: 2 });
+    const settled = [
+      [item("x", { breaking: "uncertain" }), { ...clear, kind: "fix" }],
+      [item("y", { package: "b", result: "routine" })],
+    ] as [TriagedItem, Partial<Finding>?][];
+    expect(run(settled, { facts })).toMatchObject({ answer: "No", risk: 1 });
+  });
+
+  test("is moderate, and asks for a look, when some release notes were not read", () => {
+    const items = ["x", "y", "z"].map((id) => ({ id, heading: "", text: id }));
+    const facts = { releases: [release("a", { items })] };
+    const input = [[routine], [item("y", { result: "routine" })]] as [TriagedItem][];
+    expect(run(input, { facts, triage: { total: 3 } })).toMatchObject({
+      answer: "Perhaps",
+      risk: 3,
+      rest: ["**Before merging:** 1 release note was not analyzed."],
+    });
+  });
+
+  test("agrees with the answer, whatever the models and the checks say", () => {
+    const kinds = [
+      "breaking",
+      "security",
+      "data-collection",
+      "deprecation",
+      "feature",
+      "fix",
+      "routine",
+    ] as const;
+    const levels = new Set<number | null>();
+    for (const bucket of ["pass", "fail", "cancel", "pending"] as const) {
+      for (const isBreaking of ["yes", "uncertain", "no"] as const) {
+        for (const security of ["yes", "uncertain", "no"] as const) {
+          for (const kind of kinds) {
+            for (const needsWork of ["yes", "no", "unknown"] as const) {
+              for (const more of [{}, unknown, clear, { impact: "not-affected" as const }]) {
+                const note = item("x", { breaking: isBreaking, security });
+                const { answer, risk } = run([[note, { ...more, kind, needsWork }]], {
+                  checks: [{ name: "x", bucket }],
+                });
+                levels.add(risk);
+                const allowed =
+                  {
+                    "Yes, before you merge": [4, 5],
+                    Perhaps: [3],
+                  }[answer] ?? (bucket === "pending" ? [3] : [1, 2]);
+                expect(allowed, `${answer} ${bucket} ${kind} ${needsWork}`).toContain(risk);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(levels).toEqual(new Set([1, 2, 3, 4, 5]));
   });
 });

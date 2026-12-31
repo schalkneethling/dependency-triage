@@ -75,6 +75,9 @@ export async function gatherFacts(github: GitHub, pull: PullRequest, root: strin
   };
 }
 
+export const UNVERIFIED =
+  "A commit names Dependabot as its author, but GitHub could not verify its signature.";
+
 const isByDependabot = ({ author }: Commit) =>
   author?.login === "dependabot[bot]" && author.type === "Bot";
 
@@ -88,9 +91,7 @@ function foreignCommits(commits: Commit[]): string[] {
     ...(own.length < commits.length
       ? ["The pull request contains commits not authored by Dependabot."]
       : []),
-    ...(own.some(({ commit }) => commit.verification?.verified === false)
-      ? ["A commit names Dependabot as its author, but GitHub could not verify its signature."]
-      : []),
+    ...(own.some(({ commit }) => commit.verification?.verified === false) ? [UNVERIFIED] : []),
   ];
 }
 

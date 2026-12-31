@@ -439,6 +439,21 @@ const visible = (text) => text.toWellFormed().replace(/\u001b\[[\d;]*[A-Za-z]/g,
 * they can be copied.
 */
 const inertInRawText = (text) => text.replace(/@(?!v\d|[\da-f]{7})(?=[a-z][a-z\d-]*(?![\w-]|\/[\w*]))/gi, "@‌").replaceAll("<!--", "<!‌--").replace(/(merge readiness):/gi, "$1‌:");
+// src/core/risk.ts
+const nameOf = (risk) => risk === null ? "not rated" : {
+	1: "minimal",
+	2: "low",
+	3: "moderate",
+	4: "high",
+	5: "severe"
+}[risk];
+const fileOf = (risk, mode) => `${risk ?? "unrated"}-${mode}.svg`;
+const FOLDER = "https://raw.githubusercontent.com/schalkneethling/dependency-triage/main/assets/merge-risk/v1";
+/** The image for a comment. Its text says the same to a reader who does not see it. */
+function riskImage(risk) {
+	const text = `Merge risk: ${nameOf(risk)}${risk === null ? "" : `, level ${risk} of 5`}`;
+	return `<picture><source media="(prefers-color-scheme: dark)" srcset="${FOLDER}/${fileOf(risk, "dark")}"><img src="${FOLDER}/${fileOf(risk, "light")}" width="300" height="56" alt="${text}"></picture>`;
+}
 // src/core/diff.ts
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$/;
 /**
@@ -5625,6 +5640,7 @@ async function gatherFacts(github, pull, root) {
 		]
 	};
 }
+const UNVERIFIED = "A commit names Dependabot as its author, but GitHub could not verify its signature.";
 const isByDependabot = ({ author }) => author?.login === "dependabot[bot]" && author.type === "Bot";
 /**
 * The author of a commit comes from an email address that anyone can write in it. GitHub signs the
@@ -5632,7 +5648,7 @@ const isByDependabot = ({ author }) => author?.login === "dependabot[bot]" && au
 */
 function foreignCommits(commits) {
 	const own = commits.filter(isByDependabot);
-	return [...own.length < commits.length ? ["The pull request contains commits not authored by Dependabot."] : [], ...own.some(({ commit }) => commit.verification?.verified === false) ? ["A commit names Dependabot as its author, but GitHub could not verify its signature."] : []];
+	return [...own.length < commits.length ? ["The pull request contains commits not authored by Dependabot."] : [], ...own.some(({ commit }) => commit.verification?.verified === false) ? [UNVERIFIED] : []];
 }
 function unreadLockfiles(files) {
 	const other = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$/;
@@ -5705,6 +5721,8 @@ const isCalledRoutine = (item, finding) => !isSensitive(item) && finding?.kind =
 const isAboutData = ({ kind, impact }) => kind === "data-collection" && impact !== "not-affected";
 /** Whether somebody must do or decide something before the update is merged. */
 const reaches = (item, finding) => finding.impact === "impacts" && finding.needsWork === "yes" && !isFeature(item, finding) || isAboutData(finding) && finding.needsWork !== "no";
+/** Whether a feature would improve code of the project that the text model read. */
+const isUseful = ({ improvesCode, evidence }) => improvesCode && evidence.length > 0;
 /** Whether a change can need work in the project, but no line of code or no clear answer shows it. */
 const canReach = (item, finding) => !(finding.kind === "feature" && isFeature(item, finding)) && !reaches(item, finding) && (finding.needsWork === "yes" || finding.needsWork === "unknown" && finding.said === "impacts");
 /** Whether the project uses something that is deprecated, and that still works. */
@@ -5716,19 +5734,22 @@ const isKnownToSend = (finding) => isAboutData(finding) && finding.needsWork ===
 /**
 * Whether the text model settled that nothing has to be done. This is less than the impact
 * `not-affected`, which needs a search of every file. A linter or a bundler can never have that, so
-* without this rule, each breaking change in one would ask for a closer look. A change that the
-* triage calls breaking stays in the visible part, in its own words when the text model did not look
-* at the project, so that model cannot hide it. One that is only perhaps breaking does not. So the model must have looked at something, unless it says that a change
-* which stays visible is only internal work of the package.
+* without this rule, each breaking change in one would ask for a closer look.
+*
+* The model must have looked at something in the project. The one exception is a change that the
+* triage calls breaking and the model calls routine: the short report still quotes it from the
+* release note, so the model cannot hide it. A note that is too long for that needs a look.
 */
-const isSettled = ({ breaking }, finding) => finding.needsWork !== "yes" && (finding.impact === "not-affected" || finding.needsWork === "no" && finding.said !== "unable-to-determine" && (hasLooked(finding) || breaking === "yes" && finding.kind === "routine"));
+const isSettled = ({ breaking, text }, finding) => finding.needsWork !== "yes" && (finding.impact === "not-affected" || finding.needsWork === "no" && finding.said !== "unable-to-determine" && (hasLooked(finding) || breaking === "yes" && finding.kind === "routine" && prose(text, 250) === prose(text)));
 // src/screening.ts
 const SENDS = "Find out what is sent, to whom, and how to turn it off in this project.";
 const MAX_SHOWN = 3;
-const MAX_CHANGE = 250;
 const MAX_MEANING = 350;
 const MAX_PLACES$1 = 3;
-/** Writes the answer, the reasons for it, and a prompt for another agent when there is something to do. */
+/**
+* Writes the answer, the reasons for it, the risk of a merge, and a prompt for another agent when
+* there is something to do.
+*/
 function screen({ checks, readiness, facts, triage, investigation, pullUrl }) {
 	const { findings, provider: reader } = investigation;
 	const { updates, use } = facts;
@@ -5777,7 +5798,7 @@ function screen({ checks, readiness, facts, triage, investigation, pullUrl }) {
 	]);
 	const features = triage.items.filter((item) => {
 		const finding = findings.get(item);
-		return finding?.kind === "feature" && isFeature(item, finding) && finding.evidence.length > 0 && !unsettled.includes(item);
+		return finding?.kind === "feature" && isFeature(item, finding) && isUseful(finding) && !unsettled.includes(item);
 	});
 	const cleanups = workaroundPoints(facts, triage, investigation, (item, more) => point(item, more));
 	const sending = triage.items.filter((item) => {
@@ -5802,6 +5823,10 @@ function screen({ checks, readiness, facts, triage, investigation, pullUrl }) {
 			task: "Find out whether this project can use it, what it would improve, and what it costs or risks."
 		}))
 	]), ...cleanups];
+	const hasUnread = (name) => {
+		const { total, read } = countNotes$1(name, facts, triage, (item) => !item.otherPackages);
+		return read < total;
+	};
 	const unknown = inUse.filter((name) => {
 		const candidates = triage.items.filter((item) => item.package === name && isCandidate(item));
 		const isCompared = candidates.length === 0 || candidates.some((item) => findings.has(item));
@@ -5809,7 +5834,8 @@ function screen({ checks, readiness, facts, triage, investigation, pullUrl }) {
 	});
 	const unread = unknown.flatMap((name) => withOthers(name, facts));
 	const isUncompared = findings.size === 0 && triage.items.some((item) => isCandidate(item) && inUse.includes(item.package));
-	const answer = before.length > 0 || readiness.value === "not ready" ? "Yes, before you merge" : open.length > 0 ? "Perhaps" : updates.length === 0 || unknown.length > 0 && unknown.length === inUse.length ? "Not known" : unknown.length > 0 ? `Not known for ${unread.length > 1 ? `${unread.length} packages` : codeSpan(unread[0])}` : worth.length > 0 ? `Only for ${listOf$1([
+	const hasOnlyUnknown = updates.length === 0 || unknown.length > 0 && unknown.length === inUse.length;
+	const answer = before.length > 0 || readiness.value === "not ready" ? "Yes, before you merge" : open.length > 0 || unknown.length === 0 && inUse.some(hasUnread) ? "Perhaps" : hasOnlyUnknown ? "Not known" : unknown.length > 0 ? `Not known for ${unread.length > 1 ? `${unread.length} packages` : codeSpan(unread[0])}` : worth.length > 0 ? `Only for ${listOf$1([
 		...sending.length > 0 ? ["the data that it sends"] : [],
 		...deprecated.length > 0 ? ["a deprecation"] : [],
 		...features.length > 0 ? [features.length > 1 ? "new features" : "a new feature"] : [],
@@ -5817,37 +5843,50 @@ function screen({ checks, readiness, facts, triage, investigation, pullUrl }) {
 	])}` : "No";
 	const breaking = triage.items.filter((item) => {
 		const finding = findings.get(item);
-		return inUse.includes(item.package) && (item.breaking === "yes" || finding?.kind === "breaking" || item.breaking === "uncertain" && finding?.impact === "impacts") && ![
-			...affecting,
-			...unsettled,
-			...sending
-		].includes(item);
+		return inUse.includes(item.package) && (item.breaking === "yes" || finding?.kind === "breaking" || item.breaking === "uncertain" && finding?.impact === "impacts") && ![...affecting, ...unsettled].includes(item) && (item.breaking === "yes" || !sending.includes(item));
 	}).map((item) => ({
 		item,
-		isChecked: hasLooked(findings.get(item))
+		isChecked: hasLooked(findings.get(item)) && !sending.includes(item)
 	})).toSorted((a, b) => Number(a.isChecked) - Number(b.isChecked));
 	const fixes = triage.items.filter((item) => {
 		const finding = findings.get(item);
-		return isSecurity(item, finding) && inUse.includes(item.package) && ![...affecting, ...unsettled].includes(item) && !(finding && (finding.needsWork === "no" && hasLooked(finding) || isSettled(item, finding)));
+		return isSecurity(item, finding) && inUse.includes(item.package) && ![...affecting, ...unsettled].includes(item) && !(finding && hasLooked(finding) && (finding.needsWork === "no" || isSettled(item, finding)));
 	}).length;
 	const unfound = [...new Set(unsettled.map((item) => item.package))].filter((name) => isNotFound(use, name)).flatMap((name) => withOthers(name, facts));
+	const doubts = [
+		readiness.value !== "ready" && failed.length === 0 ? `${sentenceCase(readiness.reason)}.` : "",
+		...gaps(facts, triage, {
+			reader,
+			inUse,
+			isUncompared,
+			findings
+		}),
+		fixes > 0 ? `${counted$1(fixes, "security fix", "security fixes")} ${fixes === 1 ? "is" : "are"} not settled, so see the full report.` : ""
+	].filter(Boolean);
+	const sentences = [
+		{
+			"Not known": "not known.",
+			No: "nothing found."
+		}[answer] ?? (answer.startsWith("Only") ? "nothing found." : "") + (answer.startsWith("Not known for") ? "nothing found in what was read." : ""),
+		...doubts,
+		unfound.length > 0 ? `No use of ${codeSpans(unfound)} was found in this project, but another package can load ${unfound.length === 1 ? "it" : "them"}.` : "",
+		unusedText(names.filter((name) => hasNoUse(use, name)).flatMap((name) => withOthers(name, facts)), facts, triage)
+	].filter(Boolean);
+	const hasUnusedChange = names.some((name) => !inUse.includes(name) && (isUnread(name, facts, triage) || triage.items.some((item) => item.package === name && item.breaking !== "no")));
+	const risk = riskOf({
+		answer,
+		isBlocked: readiness.value === "not ready",
+		isAffected: affecting.length > 0,
+		isUnknown: hasOnlyUnknown,
+		isTrusted: readiness.value === "ready" && checks?.some(({ bucket }) => bucket === "pass") === true && !facts.warnings.includes("A commit names Dependabot as its author, but GitHub could not verify its signature."),
+		hasRemarks: [
+			doubts,
+			breaking,
+			sending
+		].some(({ length }) => length > 0) || hasUnusedChange
+	});
 	const shown = [[
-		`**Before merging:** ${[
-			{
-				"Not known": "not known.",
-				No: "nothing found."
-			}[answer] ?? (answer.startsWith("Only") ? "nothing found." : "") + (answer.startsWith("Not known for") ? "nothing found in what was read." : ""),
-			readiness.value !== "ready" && failed.length === 0 ? `${sentenceCase(readiness.reason)}.` : "",
-			...gaps(facts, triage, {
-				reader,
-				inUse,
-				isUncompared,
-				findings
-			}),
-			fixes > 0 ? `${counted$1(fixes, "security fix", "security fixes")} ${fixes === 1 ? "is" : "are"} not settled, so see the full report.` : "",
-			unfound.length > 0 ? `No use of ${codeSpans(unfound)} was found in this project, but another package can load ${unfound.length === 1 ? "it" : "them"}.` : "",
-			unusedText(names.filter((name) => hasNoUse(use, name)).flatMap((name) => withOthers(name, facts)), facts, triage)
-		].filter(Boolean).join(" ")}`.trim(),
+		`**Before merging:** ${sentences.join(" ")}`.trim(),
 		pointList(before, reader),
 		open.length > 0 ? "These are not settled:" : "",
 		pointList(open, reader),
@@ -5868,7 +5907,8 @@ function screen({ checks, readiness, facts, triage, investigation, pullUrl }) {
 			facts,
 			reader,
 			pullUrl
-		})
+		}),
+		risk
 	};
 }
 /** The prompt asks for this word when a release note tries to direct the model. */
@@ -5980,12 +6020,14 @@ function workaroundPoints(facts, triage, { findings }, point) {
 		})];
 	})];
 }
+const countNotes$1 = (name, { releases }, triage, counts = () => true) => ({
+	total: releases.filter((release) => release.package === name).flatMap(({ items }) => items).filter(counts).length,
+	read: triage.items.filter((item) => item.package === name && counts(item)).length
+});
 /** Whether most of what changed in a package is not known. */
-function isUnread(name, { releases }, { items }) {
-	const own = releases.filter((release) => release.package === name);
-	const total = own.flatMap((release) => release.items).length;
-	const read = items.filter((item) => item.package === name).length;
-	return own.some(({ isElsewhere }) => isElsewhere) || read === 0 || read * 2 < total;
+function isUnread(name, facts, triage) {
+	const { total, read } = countNotes$1(name, facts, triage);
+	return facts.releases.some((release) => release.package === name && release.isElsewhere) || read === 0 || read * 2 < total;
 }
 /** What could not be checked and matters for the answer. The full report has the reasons. */
 function gaps(facts, triage, { reader, inUse, isUncompared, findings }) {
@@ -6005,6 +6047,13 @@ function gaps(facts, triage, { reader, inUse, isUncompared, findings }) {
 		missed > 0 ? `${triage.items.length === 0 ? missed === 1 ? "The release note was" : "The release notes were" : `${counted$1(missed, "release note")} ${missed === 1 ? "was" : "were"}`} not analyzed.` : "",
 		isUncompared ? `${reader} compared nothing with the code of the project.` : uncompared > 0 ? `${counted$1(uncompared, "release note")} that can matter ${uncompared === 1 ? "was" : "were"} not compared with the code of the project.` : ""
 	].filter(Boolean);
+}
+/** The risk of a merge. It follows the answer, so the two agree. New features do not count. */
+function riskOf(facts) {
+	if (facts.answer.startsWith("Yes")) return facts.isBlocked && facts.isAffected ? 5 : 4;
+	if (facts.isUnknown) return null;
+	if (/^(?:Perhaps|Not known for)/.test(facts.answer) || !facts.isTrusted) return 3;
+	return facts.hasRemarks ? 2 : 1;
 }
 /** Says that the project does not use some packages itself, and where a single one comes from. */
 function unusedText(unused, { use }, { items }) {
@@ -6034,7 +6083,7 @@ function pointLine({ label, packages, meaning, places, also = [], ...first }, re
 	const changes = [first, ...also];
 	const more = changes.length - MAX_SHOWN;
 	const whatOf = ({ change, isQuote, link }) => {
-		const words = prose(change, MAX_CHANGE);
+		const words = prose(change, 250);
 		const what = isQuote ? `The release note says: "${words.replace(/\.$/, "")}"` : words;
 		return link ? `${what.replace(/\.$/, "")} (${webLink(link.name, link.url)}).` : ended(what);
 	};
@@ -6113,7 +6162,11 @@ function renderReview(input) {
 	const bullets = (notes) => ({ items: notes.map((note) => `- ${note}`) });
 	const { breaking, important, features, unsettled } = noteBlocks(facts, triage, investigation);
 	const summary = [triageResult(triage, facts), investigationResult(investigation)];
-	const screened = screen(input);
+	const { risk, short, prompt } = screen(input);
+	const screened = {
+		prompt,
+		short: `${riskImage(risk)}\n\n${short}`
+	};
 	const origin = `Reviewed commit ${codeSpan(commit.slice(0, 7))} on ${now.toISOString().slice(0, 16).replace("T", " at ")} UTC.`;
 	const failures = failureBlocks(logs, facts, investigation);
 	const states = stateBlocks(checks ?? []);
@@ -6255,7 +6308,10 @@ function noteBlocks(facts, triage, investigation) {
 	const rest = items.filter((item) => !shown.has(item));
 	const uncertain = rest.filter(isUncertain);
 	const unsettled = uncertain.filter(hasImpact("unable-to-determine"));
-	const isUseful = (item) => (findings.get(item)?.evidence.length ?? 0) > 0;
+	const helps = (item) => {
+		const finding = findings.get(item);
+		return finding !== void 0 && isUseful(finding);
+	};
 	const openGroups = Map.groupBy(breaking.filter((item) => isOpen(item) && item.breaking === "yes"), (item) => useStateOf(item.package, facts));
 	return {
 		breaking: [
@@ -6293,16 +6349,16 @@ function noteBlocks(facts, triage, investigation) {
 		],
 		features: [
 			{
-				lead: `${reader} found code that could use these:\n`,
-				...explained(features.filter(isUseful), "hidden")
+				lead: `${reader} found code that these would improve:\n`,
+				...explained(features.filter(helps), "hidden")
 			},
 			{
 				lead: `${reader} did not compare these with the code of the project:\n`,
 				...quote(features.filter(isOpen))
 			},
 			{
-				lead: `${reader} named no code that could use these:\n`,
-				...explained(features.filter((item) => !isOpen(item) && !isUseful(item)), "hidden")
+				lead: `${reader} did not find that these would improve code of the project:\n`,
+				...explained(features.filter((item) => !isOpen(item) && !helps(item)), "hidden")
 			}
 		],
 		unsettled: [
@@ -6699,7 +6755,7 @@ function matches(schema, value) {
 	}
 }
 // src/findings.ts
-/** Spike #3 recorded that both models accept this schema, before it had `change`, `needsWork`, and `data-collection`. */
+/** Spike #3 recorded that both models accept this schema, before it had `change`, `needsWork`, `improvesCode`, and `data-collection`. */
 const findingsSchema = fields({ findings: {
 	type: "array",
 	items: fields({
@@ -6746,6 +6802,7 @@ const findingsSchema = fields({ findings: {
 				"unknown"
 			]
 		},
+		improvesCode: { type: "boolean" },
 		workaround: { anyOf: [fields({
 			path: { type: "string" },
 			line: { type: "integer" },
@@ -7095,7 +7152,7 @@ Give exactly one finding for each release note.
 "change" is one sentence of at most 25 words that says what the update changes, for a reader who has not seen the release note. Start with the name of what changes, and write plain English, without links and names of people.
 
 "kind" says what the change is. When more than one fits, use the first one in this list:
-- "breaking": a project that does not change can stop working, because something was removed or renamed, a default changed, or a runtime or peer version is no longer supported.
+- "breaking": a project that does not change can stop working, because something was removed or renamed, a default changed, or a runtime or peer version is no longer supported. Only what a project can reach through this package counts. A change to something else that is developed together with it, such as the Rust library behind a command-line tool from npm, is "routine", also when the release note calls it breaking. Search the listed files for what it names before you say so, because a release note can be wrong about what it reaches.
 - "security": it fixes a vulnerability.
 - "data-collection": the release note says something about data that the package collects or sends to someone unless the user turns it off, such as new data, a new default, or a new setting for it. Telemetry, usage statistics, and the upload of project metadata are examples. A setting that turns off something else, such as an animation, is not.
 - "deprecation": something still works, and will be removed.
@@ -7113,7 +7170,7 @@ Give exactly one finding for each release note.
   - You cannot explain your finding without saying that a part of the effect is not known.
 - "not-applicable": the change cannot affect any project, as with "feature" and "routine". A change in what the package does is not one of these. When someone could read the release note as a breaking change or a security fix, search all the listed files first.
 
-"evidence" holds the files and lines that show your point, and only lines that a tool showed you in this conversation. "impacts" needs at least one. For a "feature", cite the code of the project that would become better with it: code that the feature replaces, fixes, or makes safer, faster, or simpler. The reviewer is told to look at every feature with evidence, so leave the list empty when the project only could use the feature somewhere. A setting that the project already has is evidence when the feature gives it a better value.
+"evidence" holds the files and lines that show your point, and only lines that a tool showed you in this conversation. "impacts" needs at least one. For a "feature", cite the code of the project that would become better with it: code that the feature replaces, fixes, or makes safer, faster, or simpler. Leave the list empty when the project only could use the feature somewhere. A setting that the project already has is evidence when the feature gives it a better value.
 
 "searched" holds the exact texts that you gave to search_code for this release note.
 
@@ -7123,6 +7180,8 @@ Give exactly one finding for each release note.
 - "yes": without a change to the code, the configuration, or a setting, or without a migration step, something in this project stops working, works differently in a way that matters, or stays open to a vulnerability that the update fixes. Or this update starts to send data, and nothing in the project turns that off.
 - "no": nothing has to be done. This is also the answer when the change applies by itself, when it only fixes or improves something, when the package already did this before the update, when it is only about an option, a command, or a platform that the files show the project does not use, and for a "feature". It is the answer too when a check in "passedChecks" already ran what the change can break, and the files show that this check runs it.
 - "unknown": the files do not settle it. Say in "explanation" what is open.
+
+"improvesCode" is true only for a "feature" with evidence, when adopting it would make the cited code better. The reviewer is told to look at each of these, so it is false when the feature would change nothing here, when it belongs to a plugin, a rule, or an option that the project does not use, and for every other kind.
 
 "workaround" is the file and line of code in the project that exists only because of the problem that this release note fixes, with your confidence. "workarounds" in the data lists the ones that the project marked, and you can find others. Cite only a line that a tool showed you. Use null when there is none.`;
 const EXPLAIN_FAILURE = `You read the last lines of the logs of checks that failed on a pull request that updates dependencies. A reviewer sees the same lines, and wants to know in plain English what went wrong.
