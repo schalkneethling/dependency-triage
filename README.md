@@ -154,7 +154,7 @@ A second job reacts to comments. It can start workflows and react to a comment, 
 Write this comment on an open pull request from Dependabot:
 
 ```text
-/dependency-triage review
+dependency-triage review
 ```
 
 The command must be at the start of the comment. Only people with write access to the repository can use it, because a review can cost you money. An 👀 reaction shows that the run was started. When there is no new report, for example because neither the commit nor the checks have changed since the last review, a [reply](#the-comment) on the pull request gives the reason.
