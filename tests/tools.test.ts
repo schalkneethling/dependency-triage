@@ -374,6 +374,22 @@ describe("the files that are not listed", () => {
     });
   });
 
+  test("count with their size in bytes, before they are read", () => {
+    const root = projectFolder({ "a.js": "€€€€", "b.js": "€€€€", "c.js": "x" });
+    expect(createProjectSearch(root, 20)(["a.js", "b.js", "c.js"], "", false)).toEqual({
+      found: ["a.js", "c.js"],
+      unread: ["b.js"],
+    });
+  });
+
+  test.each(["utf-16le", "utf-16be"])("are searched when they are in %s", (encoding) => {
+    const root = projectFolder({ "a.cs": "" });
+    const bytes = Buffer.from("\uFEFFparse()", "utf16le");
+    writeFileSync(join(root, "a.cs"), encoding === "utf-16le" ? bytes : bytes.swap16());
+    const search = createProjectSearch(root);
+    expect(search(["a.cs"], "parse(", false).found).toEqual(["a.cs"]);
+  });
+
   test("a link among them is not followed", () => {
     const outside = projectFolder({ "a.js": SECRET });
     const { root, search } = projectWith({ "a.js": "x" }, ["a.js"]);

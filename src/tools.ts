@@ -88,8 +88,8 @@ export function createProjectSearch(root: string, maxBytes = MAX_PROJECT_BYTES) 
   let bytes = 0;
   const read = (path: string) => {
     try {
-      const text = bytes < maxBytes ? readText(resolve(root), path) : null;
-      bytes += text?.length ?? 0;
+      const text = readText(resolve(root), path, Math.min(MAX_FILE_BYTES, maxBytes - bytes));
+      bytes += Buffer.byteLength(text);
       return text;
     } catch {
       return null;
@@ -340,7 +340,14 @@ const listPaths = (paths: string[]) =>
     ...(paths.length > MAX_OTHER_FILES ? [`and ${paths.length - MAX_OTHER_FILES} more`] : []),
   ].join(", ");
 
-function readText(root: string, path: string): string {
+/** Reads UTF-8, and also UTF-16 with a byte order mark, which some editors on Windows write. */
+function decode(bytes: Buffer): string {
+  const mark = bytes.subarray(0, 2).toString("hex");
+  const encoding = { fffe: "utf-16le", feff: "utf-16be" }[mark];
+  return encoding ? new TextDecoder(encoding).decode(bytes) : bytes.toString("utf8");
+}
+
+function readText(root: string, path: string, maxBytes = MAX_FILE_BYTES): string {
   const name = JSON.stringify(path);
   const address = join(root, path);
   // The list has no symlink. This looks again at each part of the path, because a link would lead
@@ -359,10 +366,10 @@ function readText(root: string, path: string): string {
     const descriptor = openSync(address, flags);
     try {
       const file = fstatSync(descriptor);
-      if (!file.isFile() || file.size > MAX_FILE_BYTES) {
+      if (!file.isFile() || file.size > maxBytes) {
         throw new Refusal(`${name} is not a file, or it is too large`);
       }
-      text = readFileSync(descriptor, "utf8");
+      text = decode(readFileSync(descriptor));
     } finally {
       closeSync(descriptor);
     }

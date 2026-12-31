@@ -1082,6 +1082,19 @@ describe("the question", () => {
       expect(await find(job("test", "skipping"), job("test", "pass", 2))).toEqual([["push"]]);
     });
 
+    test("but not when two jobs of one workflow have the name", async () => {
+      const files = workflow({ test: "pnpm test" });
+      const checks = [job("test", "skipping"), job("test")];
+      expect(await commandsIn(checks, files)).toEqual([]);
+      expect(await commandsIn(checks.toReversed(), files)).toEqual([]);
+      const runs: [string, string][] = [
+        [CI, "pull_request"],
+        [CI, "push"],
+      ];
+      expect(await commandsIn([...checks, job("test", "pass", 1)], files, runs)).toEqual([]);
+      expect(await commandsIn([job("test"), job("test", "fail")], files)).toHaveLength(1);
+    });
+
     test("apart from a text that was not followed", async () => {
       const files = workflow({ test: "a || true" });
       expect(await commandsIn([job("test")], files)).toEqual([

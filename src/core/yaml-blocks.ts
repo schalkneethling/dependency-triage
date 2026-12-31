@@ -9,6 +9,8 @@ const BLOCK_SCALAR = /^([|>])(-?)(?:\s+#.*)?$/;
 // Anchors, aliases, tags, other block texts, and what cannot start a value.
 const IS_UNKNOWN = /^(?:[&*!%@`|>,\]}#]|[-?:](?:\s|$))/;
 const MAX_DEPTH = 50;
+// Each line of a value in quotes or brackets looks for its end again from the start.
+const MAX_VALUE_LINES = 100;
 
 /** Returns null for a file that has something else than plain blocks. */
 export function readYaml(source: string): Yaml | null {
@@ -116,6 +118,9 @@ export function readYaml(source: string): Yaml | null {
       }
       if (/^\s*#/.test(line) && !isQuoted) {
         break;
+      }
+      if (parts.length === MAX_VALUE_LINES) {
+        throw new Error("too long");
       }
       parts.push(line.trim());
       at += 1;
@@ -246,7 +251,10 @@ function unquote(text: string): string {
   return String(JSON.parse(text));
 }
 
-/** The texts of a list, also of one such as `[main, "release/*"]`, and of a single value. */
+/**
+ * The texts of a list, also of one such as `[main, "release/*"]`, and of a single value. There are none
+ * for a list in brackets that holds something else.
+ */
 export function listOf(value: Yaml | undefined): string[] {
   if (Array.isArray(value)) {
     return value.filter((item) => typeof item === "string");
@@ -255,10 +263,25 @@ export function listOf(value: Yaml | undefined): string[] {
     return [];
   }
   const list = /^\[(.*)\]$/s.exec(value)?.[1];
-  return list === undefined
-    ? [value]
-    : list
-        .split(",")
-        .map((item) => item.trim().replace(/^(["'])(.*)\1$/, "$2"))
-        .filter(Boolean);
+  return list === undefined ? [value] : readItems(list);
+}
+
+function readItems(list: string): string[] {
+  const items: string[] = [];
+  for (let rest = list.trim(); rest !== "";) {
+    const isQuoted = /^["']/.test(rest);
+    const end = isQuoted ? quotedEnd(rest) + 1 : rest.search(/,|$/);
+    const text = rest.slice(0, end).trimEnd();
+    const after = rest.slice(end).trimStart();
+    if (text === "" || (!isQuoted && /[[\]{}]/.test(text)) || !/^(?:,|$)/.test(after)) {
+      return [];
+    }
+    try {
+      items.push(isQuoted ? unquote(text) : text);
+    } catch {
+      return []; // an escape that JSON does not have
+    }
+    rest = after.slice(1).trimStart();
+  }
+  return items;
 }

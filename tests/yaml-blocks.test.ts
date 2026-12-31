@@ -104,6 +104,13 @@ test.each([
   expect(readYaml(source)).toBeNull();
 });
 
+test.each(['"', "["])("a very long value after %s is refused quickly", (start) => {
+  const value = `${start}${"\n  xxxxxxxxxxxxxxxxxxxx".repeat(40_000)}${start === "[" ? "]" : start}`;
+  const from = performance.now();
+  expect(readYaml(`a: ${value}`)).toBeNull();
+  expect(performance.now() - from).toBeLessThan(2_000);
+});
+
 test("an empty file has nothing", () => {
   expect(readYaml("# a\n")).toBe("");
 });
@@ -114,6 +121,13 @@ test.each<[Yaml | undefined, string[]]>([
   ["push", ["push"]],
   ["[push, 'a/*', \"b\"]", ["push", "a/*", "b"]],
   ["[]", []],
+  [`['a/*', '!{b,c}', "d,\\"e", 'it''s, f' , g,]`, ["a/*", "!{b,c}", 'd,"e', "it's, f", "g"]],
+  // Half of a list could leave out the package that it excludes.
+  ["[a, [b, c]]", []],
+  ["[a,, b]", []],
+  ["[a, {b: c}]", []],
+  ['[a, "\\x41"]', []],
+  ["['a' b, c]", []],
   [["a", new Map()], ["a"]],
   [new Map(), []],
 ])("the texts of %j are %j", (value, texts) => {

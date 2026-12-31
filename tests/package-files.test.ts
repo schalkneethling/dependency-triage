@@ -1,8 +1,11 @@
+import { execFileSync } from "node:child_process";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { buildMap, hasComputedImport } from "../src/core/dependency-map.ts";
 import type { Update } from "../src/core/updates.ts";
 import { filesOf, otherFilesOf } from "../src/package-files.ts";
-import { createTools } from "../src/tools.ts";
+import { createProjectSearch, createTools } from "../src/tools.ts";
 import { gatherUse } from "../src/use.ts";
 import { projectFolder } from "./support/project.ts";
 
@@ -1090,6 +1093,11 @@ describe("the other files of the project", () => {
 
   test.each([
     "main.tfvars",
+    "x.tfvars.json",
+    "terraform.tfstate",
+    "terraform.tfstate.backup",
+    "production.env",
+    "docker/app.env",
     "deploy/master.key",
     "cert.pem",
     ".htpasswd",
@@ -1099,6 +1107,28 @@ describe("the other files of the project", () => {
     const use = { packages: [], actions: [], workarounds: [], projectFiles: [name, "a.js"] };
     expect(otherFilesOf(use, [])).toEqual({ open: ["a.js"], closed: [name], folders: [] });
   });
+
+  test.each(["environment.ts", "src/env.d.ts", "env.js", "key.ts", "tfstate.md"])(
+    "%s holds none",
+    (name) => {
+      const use = { packages: [], actions: [], workarounds: [], projectFiles: [name] };
+      expect(otherFilesOf(use, [])).toEqual({ open: [name], closed: [], folders: [] });
+    },
+  );
+
+  test.each(["npm", "github-actions", "pip"])(
+    "that Git tracks and the checkout does not have are named for %s",
+    (ecosystem) => {
+      const root = projectFolder({ ...manifest("a"), "b.hbs": "", "c.hbs": "" });
+      execFileSync("git", ["init", "--quiet"], { cwd: root });
+      execFileSync("git", ["add", "."], { cwd: root });
+      rmSync(join(root, "c.hbs"));
+      const use = gatherUse({ root, ecosystem, updates: [update("a")], files: [] });
+      const { open } = otherFilesOf(use, ["package.json"]);
+      expect(open).toEqual(["b.hbs", "c.hbs"]);
+      expect(createProjectSearch(root)(open, "a", false).unread).toEqual(["c.hbs"]);
+    },
+  );
 
   test("that could not be read are named", () => {
     const use = {

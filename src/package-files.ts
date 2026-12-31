@@ -7,7 +7,8 @@ import { findPackage, type Use } from "./use.ts";
 // configuration file of `npm` is `.npmrc`, and so can a configuration file that loads them.
 const CAN_HOLD_SECRET = [
   /^\.(?:env|dev\.vars|npmrc|yarnrc|netrc|pypirc|git-credentials|clasprc|htpasswd|pgpass)/i,
-  /\.(?:tfvars|pem|key|p12|pfx|jks|keystore)$/i,
+  /[._-]env$/i,
+  /\.(?:tfvars(?:\.json)?|tfstate(?:\.backup)?|pem|key|p12|pfx|jks|keystore)$/i,
   /(?:^|[._-])(?:secrets?|credentials?|service-?account)(?:[._-].*)?\.(?:json|ya?ml)$/i,
   // Code is left out only for the whole name, because rotate-secrets.ts is probably only code.
   /^(?:secrets?|credentials?)(?:\.\w+)?$/i,

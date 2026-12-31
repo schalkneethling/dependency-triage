@@ -593,6 +593,7 @@ describe("formatText", () => {
     root: "/r",
     mode: "git",
     files: ["package.json"],
+    missingFiles: [],
     filesScanned: 1,
     skippedFiles: [],
     skippedFolders: [],

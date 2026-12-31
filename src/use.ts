@@ -96,6 +96,8 @@ export function gatherUse({
     return { ...none, notes: [`The checkout could not be read: ${codeSpan(reason)}.`] };
   }
 
+  // Nobody can search a file that is not checked out, and the search then says so.
+  const projectFiles = [...map.files, ...map.missingFiles];
   const actions = ecosystem === "github-actions" ? findActions(root, names) : [];
   const workarounds = map.packages.flatMap((entry) => {
     const { name, markers } = entry;
@@ -115,7 +117,7 @@ export function gatherUse({
   if (ecosystem === "github-actions") {
     return {
       ...none,
-      projectFiles: map.files,
+      projectFiles,
       skippedFolders: map.skippedFolders,
       workarounds,
       actions: actions.filter(({ files }) => files.length > 0),
@@ -132,7 +134,7 @@ export function gatherUse({
     const limit = `Where the project uses a package is looked up only for npm and GitHub Actions, not for ${codeSpan(ecosystem)}.`;
     return {
       ...none,
-      projectFiles: map.files,
+      projectFiles,
       skippedFolders: map.skippedFolders,
       workarounds,
       limits: [limit, ...limitsOf(map, [])],
@@ -152,7 +154,7 @@ export function gatherUse({
   });
   return {
     packages,
-    projectFiles: map.files,
+    projectFiles,
     skippedFolders: map.skippedFolders,
     undeclared: map.packages
       .filter(({ declared }) => declared.length === 0)

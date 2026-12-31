@@ -456,10 +456,13 @@ function findJobs(checks: Check[], runs: WorkflowRun[]) {
   return [...Map.groupBy(checks, ({ name }) => name)].flatMap(([name, same]) => {
     const runOf = ({ runId }: Check) => (runId === undefined ? undefined : known.get(runId));
     const [workflow, other] = new Set(same.map((check) => runOf(check)?.path ?? ""));
-    const events = same
-      .filter(({ bucket }) => bucket !== "skipping")
-      .flatMap((check) => runOf(check)?.event ?? []);
-    return workflow && other === undefined && events.length > 0
+    const [skipped, ran] = [true, false].map((isSkipped) =>
+      same.filter(({ bucket }) => (bucket === "skipping") === isSkipped),
+    ) as [Check[], Check[]];
+    const events = ran.flatMap((check) => runOf(check)?.event ?? []);
+    // GitHub skips a whole job, so these are two jobs of one run.
+    const isShared = skipped.some(({ runId }) => ran.some((check) => check.runId === runId));
+    return workflow && other === undefined && events.length > 0 && !isShared
       ? [{ name, workflow, events: [...new Set(events)] }]
       : [];
   });

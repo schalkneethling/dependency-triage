@@ -47,7 +47,7 @@ test("follows a check through the scripts of every package", () => {
       lint: 'oxlint . && stylelint "**/*.css"',
       test: "pnpm --recursive --if-present test",
     }),
-    "scripts/each.mjs": 'spawn("pnpm", ["run", script])',
+    "scripts/each.mjs": 'spawn("pnpm", ["run", script]); process.exitCode = code;',
     "pnpm-workspace.yaml": 'packages:\n  - "apps/*"\n  - "!apps/old"',
     "apps/web/package.json": manifest({ test: "node --test && playwright test" }),
     "apps/api/package.json": manifest({ start: "node ." }),
@@ -90,7 +90,7 @@ describe("a check", () => {
     expect(commands(files(workflow(steps, { job })), [name])).toEqual({});
   });
 
-  test("belongs to the workflow that made it, and to the job with exactly its name", () => {
+  test("belongs to the workflow that made it, and to the job with its name", () => {
     const text = workflow("- run: a", { job: "    name: Test (${{ matrix.os }})\n" });
     const both = {
       ...files(
@@ -98,10 +98,8 @@ describe("a check", () => {
       ),
       ...files(workflow("- run: c", { job: "    name: Test (all)\n" }), "all.yml"),
     };
-    expect(commands(both, ["Test (all)", "Test (mac)"])).toEqual({
-      "Test (all)": ["b"],
-      "Test (mac)": ["a"],
-    });
+    // The first job has this name too when a value of its matrix is "all".
+    expect(commands(both, ["Test (all)", "Test (mac)"])).toEqual({ "Test (mac)": ["a"] });
     expect(commands(both, ["Test (all)"], ".github/workflows/all.yml")).toEqual({
       "Test (all)": ["c"],
     });
@@ -319,7 +317,8 @@ describe("a command", () => {
     ["pnpm test 2>&1", "vitest run 2>&1"],
     ["pnpm test ${ARGS}", "vitest run ${ARGS}"],
     ["pnpm test --os=${{ matrix.os }}", "vitest run --os=${{ matrix.os }}"],
-    ["pnpm test '${{ inputs.a && 1 || 2 }}'", "vitest run '${{ inputs.a && 1 || 2 }}'"],
+    ["pnpm test --run=${{ github.run_id }}", "vitest run --run=${{ github.run_id }}"],
+    ['pnpm test "${{ runner.temp }}"', 'vitest run "${{ runner.temp }}"'],
     ['pnpm test "a \\" && b"', 'vitest run "a \\" && b"'],
     ["pnpm test '`x`'", "vitest run '`x`'"],
     ["pnpm test a=b", "vitest run a=b"],
@@ -380,6 +379,11 @@ describe("a command", () => {
     ["pnpm test || true"],
     ["pnpm test ${{ matrix.next && '|| true' || '' }}"],
     ["pnpm test ${{ inputs.more }}"],
+    ["pnpm test ${{ github.event.pull_request.title }}"],
+    ["pnpm test --branch=${{ github.head_ref }}"],
+    // A quote in the value ends the text.
+    ['pnpm test "${{ github.event.pull_request.title }}"'],
+    ["pnpm test '${{ inputs.a }}'"],
     ["pnpm test | tee x"],
     ["pnpm test & wait"],
     ["(pnpm test)"],
@@ -427,8 +431,15 @@ describe("a command", () => {
     expect(run("a 'b")).toEqual(["? a 'b"]);
   });
 
-  test("that runs itself again is followed once", () => {
-    expect(run("pnpm a", { a: "pnpm b && x", b: "pnpm a && y" })).toEqual(["y", "x"]);
+  test("that never ends is not followed, because nothing behind it runs", () => {
+    const scripts = { a: "pnpm b && x", b: "pnpm a && y" };
+    expect(run("pnpm a", scripts)).toEqual(["? pnpm a"]);
+    expect(run("z && pnpm a", scripts)).toEqual(["? z && pnpm a"]);
+  });
+
+  test("is not followed when it has more than one line, because only the last one counts", () => {
+    expect(run("pnpm a", { a: "vitest run\ntrue" })).toEqual(["? vitest run ⏎ true"]);
+    expect(run("pnpm a", { a: "vitest run\n" })).toEqual(["vitest run"]);
   });
 
   test("is named once", () => {
@@ -491,7 +502,8 @@ describe("a command", () => {
 
 describe("a script that runs other scripts", () => {
   const scripts = { lint: "oxlint", test: "vitest" };
-  const runner = { "each.mjs": "spawn(`npm`, ['run', name])" };
+  const start = "spawnSync(`npm`, ['run', name])";
+  const runner = { "each.mjs": `process.exitCode ||= ${start}.status` };
 
   test("is followed when all it gets are names of scripts", () => {
     expect(run("node ./each.mjs lint test", scripts, runner)).toEqual([
@@ -501,9 +513,27 @@ describe("a script that runs other scripts", () => {
   });
 
   test.each([
+    `process.exit(${start}.status)`,
+    "if (failed) process.exitCode = 1; spawn('npm')",
+    "execFileSync('npm', ['run', name])",
+  ])("is followed when it passes on a failure: %s", (text) => {
+    expect(run("node each.mjs lint test", scripts, { "each.mjs": text })).toHaveLength(2);
+  });
+
+  test.each([
+    ["it hides a failure", "node each.mjs lint test", { "each.mjs": start }],
+    [
+      "it stops only for a wrong call",
+      "node each.mjs lint test",
+      { "each.mjs": `if (!name) process.exit(1); ${start}` },
+    ],
     ["one name is no pattern", "node each.mjs test", runner],
     ["a word is no script", "node each.mjs lint other", runner],
-    ["it starts no package manager", "node each.mjs lint test", { "each.mjs": "pnpmfile()" }],
+    [
+      "it starts no package manager",
+      "node each.mjs lint test",
+      { "each.mjs": "process.exitCode = pnpmfile()" },
+    ],
     ["it is not in the project", "node each.mjs lint test", {}],
     ["node gets an option", "node --test each.mjs lint test", runner],
   ])("stays as it is when %s", (_case, line, files: Record<string, string>) => {

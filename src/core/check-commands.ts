@@ -33,6 +33,9 @@ export interface Command {
 /** Thrown for something that this does not know, so the text of the step or script stays as it is. */
 class NotFollowed extends Error {}
 
+/** Thrown for scripts that start each other forever, so nothing behind them runs. */
+class Endless extends Error {}
+
 export interface NamedCheck {
   name: string;
   /** The path of the workflow file whose run made the check. */
@@ -51,10 +54,7 @@ export function commandsOfChecks(
     if (!jobs.has(workflow)) {
       jobs.set(workflow, jobsOf(readYaml(project.read(workflow) ?? "")));
     }
-    const named = jobs.get(workflow)!.filter((job) => hasName(job, name));
-    // A name without an expression is certain.
-    const exact = named.filter(({ isExact }) => isExact);
-    const [job, other] = exact.length > 0 ? exact : named;
+    const [job, other] = jobs.get(workflow)!.filter((candidate) => hasName(candidate, name));
     if (job && !other) {
       const commands = follow(job, project);
       if (commands.length > 0) {
@@ -74,8 +74,6 @@ interface Job {
   parts: string[];
   /** Whether GitHub adds the values of the matrix to the name. */
   hasValues: boolean;
-  /** Whether the check has exactly this name. */
-  isExact: boolean;
   /** Whether a step without a `shell` runs in Bash, which stops when a command fails. */
   isUnix: boolean;
   /** Whether a value of the matrix is not known, or can join commands. */
@@ -110,9 +108,8 @@ function jobsOf(workflow: Yaml | null): Job[] {
       {
         parts,
         hasValues,
-        isExact: parts.length === 1 && !hasValues,
         isUnix: isUnix(job),
-        hasShellInMatrix: /[|&;<>`]|\$[({]/.test(textOf(get(job, "strategy", "matrix"))),
+        hasShellInMatrix: /[|&;<>`"'\n]|\$[({]/.test(textOf(get(job, "strategy", "matrix"))),
         steps: steps.filter((step) => step instanceof Map),
         defaults: [get(job, "defaults", "run"), get(workflow, "defaults", "run")],
       },
@@ -241,9 +238,11 @@ const CONTROL = new Set(
   popd pushd return select shopt source then time trap unalias until while`.split(/\s+/),
 );
 const MAX_SHELL_LENGTH = 20_000;
-// GitHub puts the value into the line before the shell reads it, so it can hold `|| true`. The values
-// of a matrix are in the workflow.
-const IS_PLAIN_VALUE = /^\$\{\{\s*(?:matrix|github|runner)\.[\w.-]+\s*\}\}$/;
+// GitHub puts the value into the line before the shell reads it, so it can hold `|| true`, or a quote
+// that ends a text. The values of a matrix are in the workflow. Of the others, only those are here
+// that nobody can choose freely, unlike a title or the name of a branch.
+const IS_PLAIN_VALUE =
+  /^\$\{\{\s*(?:matrix\.[\w.-]+|github\.(?:actor|event_name|repository|repository_owner|run_attempt|run_id|run_number|sha|workspace)|runner\.(?:arch|os|temp|tool_cache))\s*\}\}$/;
 
 /**
  * Whether the lines of a text do not stand on their own, so that nothing in it can be followed. The
@@ -278,6 +277,9 @@ function hasControl(text: string): boolean {
  * joins. Throws for anything else that joins commands, and for a command inside another one.
  */
 function parseLine(line: string): Word[][][] {
+  if ([...line.matchAll(/\$\{\{.*?\}\}/g)].some(([text]) => !IS_PLAIN_VALUE.test(text))) {
+    throw new NotFollowed();
+  }
   const lists: Word[][][] = [[[]]];
   let word: Word | null = null;
   const add = (raw: string, value: string) => {
@@ -310,9 +312,6 @@ function parseLine(line: string): Word[][][] {
         throw new NotFollowed();
       }
       const text = line.slice(index, end + close.length);
-      if (close === "}}" && !IS_PLAIN_VALUE.test(text)) {
-        throw new NotFollowed();
-      }
       add(text, text);
       index += text.length - 1;
     } else if (character === "\\") {
@@ -465,6 +464,10 @@ const IS_PREPARATION =
   /^(?:(?:pnpm|npm|yarn|bun|vp) (?:install|i|ci)(?: |$)|yarn$|(?:sudo )?apt(?:-get)? |(?:corepack|echo|export|set|mkdir|cp|mv|rm|tar|git)(?: |$))/;
 
 const STARTS_SCRIPTS = /["'`](?:pnpm|npm|yarn|bun|vp|vpr)[\s"'`]/;
+// Without one of these, the file ends without an error when a script fails. A fixed exit code can also
+// be for a wrong call of the file.
+const PASSES_ON_FAILURE =
+  /\bexitCode\s*(?:\|\||\?\?)?=(?!=)|\bprocess\.exit\(\s*[^\s\d)]|\bexec(?:File)?Sync\(/;
 
 interface Selection {
   /** The words after the options. */
@@ -502,7 +505,7 @@ function createFollower(project: Project) {
           folder = ran.folder;
         }
       } catch (error) {
-        if (!(error instanceof NotFollowed)) {
+        if (!(error instanceof NotFollowed || error instanceof Endless)) {
           throw error;
         }
         commands.splice(before, Infinity, { folder: folder ?? "", text: line, isUnclear: true });
@@ -531,14 +534,17 @@ function createFollower(project: Project) {
 
   function runScript(folder: string, name: string, args: Word[], stack: Set<string>): Command[] {
     const id = JSON.stringify([folder, name]);
+    if (stack.has(id)) {
+      throw new Endless();
+    }
     count += 1;
-    if (stack.has(id) || count > MAX_SCRIPTS) {
+    if (count > MAX_SCRIPTS) {
       return [];
     }
     const text = [project.script(folder, name)!, ...args.map(({ raw }) => raw)].join(" ");
     try {
-      const lists = hasControl(text) ? [] : parseLine(text);
-      // The shell of a script goes on after a command that fails before a semicolon.
+      const lists = hasControl(text) || text.trim().includes("\n") ? [] : parseLine(text);
+      // The shell of a script goes on after a command that fails before a semicolon or a new line.
       if (lists.length !== 1) {
         throw new NotFollowed();
       }
@@ -666,15 +672,18 @@ function createFollower(project: Project) {
 
   /**
    * Follows a file of the project that gets the names of scripts, as in `node each.mjs lint test`.
-   * What the file does with them is almost certain, so each command names the file.
+   * What the file does with them is almost certain when it also passes on a failure, so each command
+   * names the file.
    */
   function runRunner([file, ...names]: Word[], folder: string, stack: Set<string>): Command[] {
     const path = file ? enter(folder, file.value) : null;
+    const source = path === null ? "" : (project.read(path) ?? "");
     if (
       path === null ||
       names.length < 2 ||
       names.some(({ value }) => project.script(folder, value) === undefined) ||
-      !STARTS_SCRIPTS.test(project.read(path) ?? "")
+      !STARTS_SCRIPTS.test(source) ||
+      !PASSES_ON_FAILURE.test(source)
     ) {
       throw new NotFollowed();
     }
