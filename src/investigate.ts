@@ -1,11 +1,12 @@
 import type { defaultConfig } from "./config.ts";
-import type { Check } from "./core/checks.ts";
+import { type Command, commandsOfChecks, groupCommands } from "./core/check-commands.ts";
+import type { Check, WorkflowRun } from "./core/checks.ts";
 import { fields, fits } from "./core/schema.ts";
 import { codeSpan, codeSpans } from "./core/text.ts";
 import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
 import { type Finding, findingsSchema, parse, countNotes, readFindings } from "./findings.ts";
 import { createBudget, runLoop } from "./loop.ts";
-import { filesOf } from "./package-files.ts";
+import { filesOf, otherFilesOf } from "./package-files.ts";
 import { EXPLAIN_FAILURE, INVESTIGATE } from "./prompts.ts";
 import { chooseModels } from "./providers/index.ts";
 import type { Role, TextProvider } from "./providers/text/types.ts";
@@ -13,7 +14,7 @@ import { namesOf, withOthers } from "./shared-notes.ts";
 import { addTokens, type Tokens } from "./providers/types.ts";
 import { isAboutOthers, isCandidate } from "./rules.ts";
 import type { Env } from "./runtime.ts";
-import { createTools } from "./tools.ts";
+import { createProjectSearch, createTools } from "./tools.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
 import { findPackage, hasNoUse } from "./use.ts";
 
@@ -52,6 +53,7 @@ export async function investigate({
   fetch,
   config,
   checks,
+  readRuns,
 }: {
   facts: Facts;
   triage: Triage;
@@ -62,6 +64,8 @@ export async function investigate({
   fetch: typeof globalThis.fetch;
   config: typeof defaultConfig;
   checks: Check[];
+  /** Reads the workflow runs of the commit. */
+  readRuns: () => Promise<WorkflowRun[]>;
 }): Promise<Investigation> {
   const { name } = provider;
   const result: Investigation = {
@@ -219,6 +223,12 @@ export async function investigate({
     // In the order of the release notes, whichever conversation ends first.
     const notes = new Map(rounds.map((entry) => [entry, [] as string[]]));
     const counts = new Map(chosen.map(({ label }) => [label, { unknown: 0, missing: 0 }]));
+    const searchProject = createProjectSearch(root);
+    const ranJobs = findJobs(checks, packages.length > 0 ? await readRuns() : []);
+    const found = commandsOfChecks(ranJobs, { root, files: facts.use.projectFiles ?? [] });
+    const commands = ranJobs.flatMap(({ name, events }) =>
+      found.has(name) ? [{ name, events, list: found.get(name)! }] : [],
+    );
     const compare = async (entry: (typeof rounds)[number]) => {
       const { label, role, batch } = entry;
       const reason = stopped.get(models[role]);
@@ -232,11 +242,16 @@ export async function investigate({
         own.map((release) => ({ ...release, package: packageName })),
       );
       // Each conversation gets its own tools, because a line counts only when it was shown there.
-      const tools = createTools({ root, files, releases });
+      const { open, closed, folders } = otherFilesOf(facts.use, files);
+      const searchOthers = (text: string, ignoreCase: boolean) => {
+        const { found, unread } = searchProject(open, text, ignoreCase);
+        return { found, unread: [...unread, ...closed], folders };
+      };
+      const tools = createTools({ root, files, releases, searchOthers });
       const ids = new Map(batch.map((item, index) => [`n${index + 1}`, item]));
       const outcome = await ask(role, {
         system: INVESTIGATE,
-        question: questionAbout(label, ids, { files, gaps, typeFiles }, facts, checks),
+        question: questionAbout(label, ids, { files, gaps, typeFiles }, facts, checks, commands),
         answer: findingsSchema,
         tools,
         maxTurns: config.maxTurns,
@@ -382,6 +397,7 @@ function questionAbout(
   { files, gaps, typeFiles }: ReturnType<typeof filesOf>,
   { updates, use, sharedBy }: Facts,
   checks: Check[],
+  commands: CheckCommands[],
 ): string {
   const used = findPackage(use, name);
   const names = withOthers(name, { sharedBy });
@@ -415,11 +431,56 @@ function questionAbout(
     packageScripts: (used?.scripts ?? []).slice(0, MAX_NAMES),
     passedChecks: checksIn(checks, ["pass"]).map(({ check }) => check),
     otherChecks: checksIn(checks, ["fail", "cancel", "pending"]),
+    checkCommands: commandsFor([name, ...(used?.commandNames ?? [])], commands),
     workarounds: use.workarounds
       .filter((workaround) => names.includes(workaround.package))
       .slice(0, MAX_NAMES)
       .map(({ file, line, description }) => ({ path: file, line, description })),
   });
+}
+
+interface CheckCommands {
+  name: string;
+  /** What started its workflow, such as pull_request. */
+  events: string[];
+  list: Command[];
+}
+
+/**
+ * Finds the workflow of each check that ran as a job of GitHub Actions. Two workflows can have a job
+ * with the same name, and then one can be skipped while the other passes. The name alone does not
+ * show which of them a finding is about, so such a check is left out.
+ */
+function findJobs(checks: Check[], runs: WorkflowRun[]) {
+  const known = new Map(runs.map((run) => [run.id, run]));
+  return [...Map.groupBy(checks, ({ name }) => name)].flatMap(([name, same]) => {
+    const runOf = ({ runId }: Check) => (runId === undefined ? undefined : known.get(runId));
+    const [workflow, other] = new Set(same.map((check) => runOf(check)?.path ?? ""));
+    const events = same
+      .filter(({ bucket }) => bucket !== "skipping")
+      .flatMap((check) => runOf(check)?.event ?? []);
+    return workflow && other === undefined && events.length > 0
+      ? [{ name, workflow, events: [...new Set(events)] }]
+      : [];
+  });
+}
+
+// About 1,500 tokens. The commands of one check with many scripts need about a third of it.
+const MAX_COMMANDS_LENGTH = 6_000;
+
+/** The commands of the checks, first of those that run the package, until the limit is reached. */
+function commandsFor(tools: string[], commands: CheckCommands[]) {
+  const runs = (list: Command[]) =>
+    list.some(({ text }) => text.split(/[\s"'=]+/).some((word) => tools.includes(word)));
+  const sorted = commands.toSorted((a, b) => Number(runs(b.list)) - Number(runs(a.list)));
+  let length = 0;
+  return sorted
+    .map(({ name, events, list }) => ({
+      check: name.slice(0, 200).toWellFormed(),
+      events,
+      runs: groupCommands(list),
+    }))
+    .filter((entry) => (length += JSON.stringify(entry).length) <= MAX_COMMANDS_LENGTH);
 }
 
 const RESULTS: Partial<Record<Check["bucket"], string>> = {

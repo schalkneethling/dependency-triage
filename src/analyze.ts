@@ -50,6 +50,8 @@ export async function analyze({
     fetch,
     config,
     checks: checks ?? [],
+    // Without them, the review does not say what a check runs.
+    readRuns: () => github.workflowRuns(pull.head.sha).catch(() => []),
   });
   const result = readiness(checks);
   return {

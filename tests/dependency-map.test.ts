@@ -592,6 +592,7 @@ describe("formatText", () => {
   const wrap = (entry: PackageEntry): DependencyMap => ({
     root: "/r",
     mode: "git",
+    files: ["package.json"],
     filesScanned: 1,
     skippedFiles: [],
     skippedFolders: [],

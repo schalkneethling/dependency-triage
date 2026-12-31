@@ -15,6 +15,11 @@ const MAX_LINE_LENGTH = 300;
 const MAX_SEARCH_LENGTH = 300;
 const MAX_NOTES_LENGTH = 20_000;
 const MAX_FILE_BYTES = 1024 * 1024;
+const MAX_PROJECT_BYTES = 64 * 1024 * 1024;
+const MAX_OTHER_FILES = 20;
+const MIN_NAME_LENGTH = 3;
+// One conversation is about at most 8 release notes, so this is about 5 names for each.
+const MAX_NAMES = 40;
 
 const define = <const P extends Record<string, Schema>>(
   name: string,
@@ -36,7 +41,7 @@ const readFile = define(
 );
 const searchCode = define(
   "search_code",
-  `Search the listed files for a fixed text, which is never a regular expression. Call this to find where a name from a release note is used. Returns at most ${MAX_MATCHES} matches as path:line: text.`,
+  `Search the listed files for a fixed text, which is never a regular expression. Call this to find where a name from a release note is used. Returns at most ${MAX_MATCHES} matches as path:line: text. A search of every listed file also names the other files of the project that have the text.`,
   {
     text: {
       type: "string",
@@ -67,29 +72,91 @@ class Refusal extends Error {}
 
 type Input<Definition extends { parameters: Schema }> = Fitting<Definition["parameters"]>;
 
-/** Creates the tools for one package. `files` are the only ones that they can read. */
+/** Which files have a text, and which files and folders were not searched. */
+interface Places {
+  found: string[];
+  unread: string[];
+  folders?: string[];
+}
+
+/**
+ * Creates a search of whole files that gives only their paths. It reads each file once, so all the
+ * conversations of a review can share it.
+ */
+export function createProjectSearch(root: string, maxBytes = MAX_PROJECT_BYTES) {
+  const texts = new Map<string, string | null>();
+  let bytes = 0;
+  const read = (path: string) => {
+    try {
+      const text = bytes < maxBytes ? readText(resolve(root), path) : null;
+      bytes += text?.length ?? 0;
+      return text;
+    } catch {
+      return null;
+    }
+  };
+  return (files: string[], text: string, ignoreCase: boolean): Places => {
+    const fold = (value: string) => (ignoreCase ? value.toLowerCase() : value);
+    const wanted = fold(text);
+    const places: Places = { found: [], unread: [] };
+    for (const path of files) {
+      if (!texts.has(path)) {
+        texts.set(path, read(path));
+      }
+      const content = texts.get(path) ?? null;
+      if (content === null) {
+        places.unread.push(path);
+      } else if (fold(content).includes(wanted)) {
+        places.found.push(path);
+      }
+    }
+    return places;
+  };
+}
+
+/**
+ * Creates the tools for one package. `files` are the only ones that they can read. `searchOthers`
+ * says which other files of the project have a text, and the model gets only their paths.
+ */
 export function createTools({
   root,
   files,
   releases,
+  searchOthers,
 }: {
   root: string;
   files: string[];
   releases: Release[];
+  searchOthers?: (text: string, ignoreCase: boolean) => Places;
 }) {
   const listed = new Set(files);
   const texts = new Map<string, string[]>();
   const shown = new Map<string, Set<number>>();
   const searched = new Map<string, Set<string>>();
+  /** What the rest of the project was searched for. */
+  const names = new Set<string>();
 
   /** Reads the lines of a listed file. Each file is read once, so all results fit together. */
   function linesOf(path: string): string[] {
     if (!listed.has(path)) {
       throw new Refusal(`${JSON.stringify(path)} is not in the file list`);
     }
-    const lines = texts.get(path) ?? readLines(resolve(root), path);
+    const lines = texts.get(path) ?? readText(resolve(root), path).split(/\r?\n/);
     texts.set(path, lines);
     return lines;
+  }
+
+  /**
+   * Whether the rest of the project may be searched for a text. Without a limit, a model that follows
+   * an injected instruction could find out what is in a file, one character after the other.
+   */
+  function maySearchOthers(text: string): boolean {
+    const name = text.toLowerCase();
+    if (name.length < MIN_NAME_LENGTH || (names.size === MAX_NAMES && !names.has(name))) {
+      return false;
+    }
+    names.add(name);
+    return true;
   }
 
   function isReadable(path: string): boolean {
@@ -170,6 +237,13 @@ export function createTools({
         ...(matches.length > 0 ? matches : ["no matches"]),
         ...(isCut ? [`there are more matches than these ${MAX_MATCHES}`] : []),
         ...unread,
+        ...(searchOthers && files.every((path) => targets.has(path))
+          ? maySearchOthers(text)
+            ? describePlaces(searchOthers(text, ignoreCase))
+            : [
+                `the other files of the project were not searched, because the text has fewer than ${MIN_NAME_LENGTH} characters, or you already searched them for ${MAX_NAMES} texts`,
+              ]
+          : []),
       ].join("\n");
     },
 
@@ -238,7 +312,35 @@ export type Tools = ReturnType<typeof createTools>;
 const messageOf = (error: unknown) =>
   error instanceof Refusal ? error.message : "the tool failed";
 
-function readLines(root: string, path: string): string[] {
+// Text for people, which can name an option and never uses it.
+const IS_TEXT = /\.(?:mdx?|txt|rst|adoc)$|(?:^|\/)(?:changelog|licen[cs]e|readme)[^/]*$/i;
+const lastTexts = (paths: string[]) => [
+  ...paths.filter((path) => !IS_TEXT.test(path)),
+  ...paths.filter((path) => IS_TEXT.test(path)),
+];
+
+/** Says where else a text is, first the files that can use it. */
+const describePlaces = ({ found, unread, folders = [] }: Places) => [
+  found.length > 0
+    ? `other files of the project have this text, and you cannot read them: ${listPaths(lastTexts(found))}`
+    : unread.length + folders.length > 0
+      ? "no other file that was searched has this text"
+      : "no other file of the project has this text",
+  ...(folders.length > 0 ? [`these folders were not searched: ${listPaths(folders)}`] : []),
+  ...(unread.length > 0
+    ? [
+        `${unread.length} other ${unread.length === 1 ? "file was" : "files were"} not searched: ${listPaths(lastTexts(unread))}`,
+      ]
+    : []),
+];
+
+const listPaths = (paths: string[]) =>
+  [
+    ...paths.slice(0, MAX_OTHER_FILES),
+    ...(paths.length > MAX_OTHER_FILES ? [`and ${paths.length - MAX_OTHER_FILES} more`] : []),
+  ].join(", ");
+
+function readText(root: string, path: string): string {
   const name = JSON.stringify(path);
   const address = join(root, path);
   // The list has no symlink. This looks again at each part of the path, because a link would lead
@@ -270,7 +372,7 @@ function readLines(root: string, path: string): string[] {
   if (/-----BEGIN [A-Z ]*PRIVATE KEY/.test(text)) {
     throw new Refusal(`${name} holds a private key`);
   }
-  return text.split(/\r?\n/);
+  return text;
 }
 
 /** Finds the index in a line for one in its lowercase form, which is longer for a letter such as İ. */

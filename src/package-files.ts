@@ -1,19 +1,44 @@
 import { posix } from "node:path";
+import { LOCKFILES } from "./core/lockfile.ts";
 import { codeSpan } from "./core/text.ts";
 import { findPackage, type Use } from "./use.ts";
 
 // Files that often hold a token or a key. The name of a package can lead to them, because the
 // configuration file of `npm` is `.npmrc`, and so can a configuration file that loads them.
 const CAN_HOLD_SECRET = [
-  /^\.(?:env|dev\.vars|npmrc|yarnrc|netrc|pypirc|git-credentials|clasprc)/i,
+  /^\.(?:env|dev\.vars|npmrc|yarnrc|netrc|pypirc|git-credentials|clasprc|htpasswd|pgpass)/i,
+  /\.(?:tfvars|pem|key|p12|pfx|jks|keystore)$/i,
   /(?:^|[._-])(?:secrets?|credentials?|service-?account)(?:[._-].*)?\.(?:json|ya?ml)$/i,
   // Code is left out only for the whole name, because rotate-secrets.ts is probably only code.
-  /^(?:secrets?|credentials?)\.\w+$/i,
+  /^(?:secrets?|credentials?)(?:\.\w+)?$/i,
 ];
 
 // A tool wrote what is in these, so the source that the map reads has the same uses. The other
 // folders that the map skips, such as vendor and build, can hold code that somebody wrote.
 const IS_OUTPUT = /(?:^|\/)(?:dist|coverage|out|target|\.[^/]+)$/;
+
+const withoutOutput = (folders: string[] = []) =>
+  folders.filter((folder) => !IS_OUTPUT.test(folder));
+
+const isSecret = (file: string) => CAN_HOLD_SECRET.some((name) => name.test(posix.basename(file)));
+
+/**
+ * Lists the rest of the project, which a model may not read, but code may search for a name. A file
+ * that can hold a secret is `closed`, because a model that follows an injected instruction could find
+ * out its content with one search after the other. A lockfile has names, but no use of them.
+ */
+export function otherFilesOf(use: Use, files: string[]) {
+  const { projectFiles = [], unreadFiles = [] } = use;
+  const listed = new Set(files);
+  const others = [...new Set([...projectFiles, ...unreadFiles])].filter(
+    (file) => !listed.has(file) && !LOCKFILES.includes(posix.basename(file)),
+  );
+  return {
+    open: others.filter((file) => !isSecret(file)),
+    closed: others.filter(isSecret),
+    folders: withoutOutput(use.skippedFolders),
+  };
+}
 
 /**
  * Lists the files that a model may read for one package: those that the dependency map names. `gaps`
@@ -44,8 +69,6 @@ export function filesOf(
     ...use.actions.filter((action) => action.name === name).flatMap(({ files }) => files),
     ...use.workarounds.filter((marker) => names.includes(marker.package)).map(({ file }) => file),
   ]);
-  const isSecret = (file: string) =>
-    CAN_HOLD_SECRET.some((name) => name.test(posix.basename(file)));
   const unfollowed = entries.flatMap(({ unfollowedImports }) => unfollowedImports);
   const label = codeSpan(name);
   const isAction = use.actions.some((action) => action.name === name);
@@ -89,9 +112,9 @@ export function filesOf(
         ? [`The commands of ${label} are not known, so a package script can run it unnoticed.`]
         : []),
       ...(use.unreadFiles ?? []).map((file) => `${codeSpan(file)} could not be searched.`),
-      ...(use.unreadFolders ?? [])
-        .filter((folder) => !IS_OUTPUT.test(folder))
-        .map((folder) => `The folder ${codeSpan(folder)} was not searched.`),
+      ...withoutOutput(use.unreadFolders).map(
+        (folder) => `The folder ${codeSpan(folder)} was not searched.`,
+      ),
       ...unfollowed.map(({ file, path }) =>
         path
           ? `${codeSpan(file)} loads ${codeSpan(path)}, which was not followed.`

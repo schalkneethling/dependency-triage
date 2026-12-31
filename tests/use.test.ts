@@ -119,6 +119,8 @@ test("the workflows and actions that use an action", () => {
   const updates = [update("actions/checkout"), update("actions/cache")];
   expect(use(files, updates, "github-actions")).toEqual({
     packages: [],
+    projectFiles: Object.keys(files).sort(),
+    skippedFolders: [],
     actions: [
       {
         name: "actions/checkout",

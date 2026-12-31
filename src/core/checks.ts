@@ -13,6 +13,8 @@ export interface Check {
   url?: string | null;
   /** Set for a job of GitHub Actions, whose log can be read. */
   jobId?: number;
+  /** The workflow run of that job. */
+  runId?: number;
 }
 
 /** The fields read from an entry of `check_runs[]` in the REST API. */
@@ -29,6 +31,8 @@ export interface CheckRun {
 export interface WorkflowRun {
   id: number;
   workflow_id: number;
+  /** The path of the workflow file. */
+  path: string;
   event: string;
   check_suite_id: number;
   status: string | null;
@@ -112,9 +116,9 @@ export function toChecks(checkRuns: CheckRun[], statuses: CommitStatus[]): Check
 }
 
 /** GitHub itself writes `html_url`, and only a job of GitHub Actions has an address of this form. */
-function jobOf({ html_url }: CheckRun): { jobId?: number } {
-  const id = /\/actions\/runs\/\d+\/job\/(\d+)$/.exec(html_url ?? "")?.[1];
-  return id ? { jobId: Number(id) } : {};
+function jobOf({ html_url }: CheckRun): Pick<Check, "jobId" | "runId"> {
+  const [, run, job] = /\/actions\/runs\/(\d+)\/job\/(\d+)$/.exec(html_url ?? "") ?? [];
+  return run && job ? { jobId: Number(job), runId: Number(run) } : {};
 }
 
 /** Adds each required name that no check has reported yet, as a pending check. */

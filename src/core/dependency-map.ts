@@ -2378,6 +2378,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
   return {
     root: absoluteRoot,
     mode,
+    files,
     filesScanned: files.length,
     skippedFiles,
     skippedFolders,

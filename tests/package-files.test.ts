@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { buildMap, hasComputedImport } from "../src/core/dependency-map.ts";
 import type { Update } from "../src/core/updates.ts";
-import { filesOf } from "../src/package-files.ts";
+import { filesOf, otherFilesOf } from "../src/package-files.ts";
 import { createTools } from "../src/tools.ts";
 import { gatherUse } from "../src/use.ts";
 import { projectFolder } from "./support/project.ts";
@@ -1053,5 +1053,75 @@ describe("a package that the configuration of another tool names", () => {
     expect(named("eslint", { "eslint.config.js": 'export default ["eslint"];' })).toEqual([]);
     expect(named("a", { "b.config.js": 'import a from "a"; export default ["a"];' })).toEqual([]);
     expect(named("@types/node", { "x.config.json": '["@types/node"]' })).toEqual([]);
+  });
+});
+
+describe("the other files of the project", () => {
+  test("are all except the listed ones, the lockfiles, and those that can hold a secret", () => {
+    const root = projectFolder({
+      ...manifest("a"),
+      "a.js": 'import "a";',
+      "b.js": "",
+      "docs/c.md": "",
+      ".env": "",
+      "x/credentials.json": "{}",
+      "pnpm-lock.yaml": "",
+      "x/package-lock.json": "{}",
+    });
+    const use = gatherUse({ root, ecosystem: "npm", updates: [update("a")], files: [] });
+    expect(otherFilesOf(use, ["a.js", "package.json"])).toEqual({
+      open: ["b.js", "docs/c.md"],
+      closed: [".env", "x/credentials.json"],
+      folders: [],
+    });
+  });
+
+  test("can also be in a folder that was not searched, but not in one that a tool writes", () => {
+    const root = projectFolder({
+      ...manifest("a"),
+      "vendor/a.js": "",
+      "dist/a.js": "",
+    });
+    for (const ecosystem of ["npm", "github-actions", "pip"]) {
+      const use = gatherUse({ root, ecosystem, updates: [update("a")], files: [] });
+      expect(otherFilesOf(use, []).folders).toEqual(["vendor"]);
+    }
+  });
+
+  test.each([
+    "main.tfvars",
+    "deploy/master.key",
+    "cert.pem",
+    ".htpasswd",
+    "aws/credentials",
+    "secrets.py",
+  ])("%s can hold a secret", (name) => {
+    const use = { packages: [], actions: [], workarounds: [], projectFiles: [name, "a.js"] };
+    expect(otherFilesOf(use, [])).toEqual({ open: ["a.js"], closed: [name], folders: [] });
+  });
+
+  test("that could not be read are named", () => {
+    const use = {
+      packages: [],
+      actions: [],
+      workarounds: [],
+      projectFiles: ["a.js"],
+      unreadFiles: ["a.js", "big.js"],
+    };
+    expect(otherFilesOf(use, []).open).toEqual(["a.js", "big.js"]);
+  });
+
+  test.each(["github-actions", "pip"])("are known for %s too", (ecosystem) => {
+    const root = projectFolder({ "a.yml": "" });
+    const use = gatherUse({ root, ecosystem, updates: [update("a")], files: [] });
+    expect(otherFilesOf(use, []).open).toEqual(["a.yml"]);
+  });
+
+  test("are none when the checkout could not be read", () => {
+    expect(otherFilesOf({ packages: [], actions: [], workarounds: [] }, [])).toEqual({
+      open: [],
+      closed: [],
+      folders: [],
+    });
   });
 });
