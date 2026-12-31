@@ -108,6 +108,7 @@ describe("superseded workflow runs", () => {
   const workflowRun = (id: number, workflow_id = 1, event = "pull_request") => ({
     id,
     workflow_id,
+    path: ".github/workflows/ci.yml",
     event,
     check_suite_id: id * 10,
     status: "completed",
@@ -174,4 +175,20 @@ describe("the digest of check states", () => {
     ].map((list) => checksDigest(list));
     expect(new Set(digests).size).toBe(digests.length);
   });
+});
+
+test("a check of a job has the IDs that its address names, and no other check has them", () => {
+  const address = "https://github.com/o/r/actions/runs/12/job/34";
+  const run = { status: "completed", conclusion: "success", check_suite: null };
+  const urls = [address, `${address}?pr=1`, "https://example.com/runs/12", null];
+  const checks = toChecks(
+    urls.map((html_url, index) => ({ ...run, name: `c${index}`, html_url })),
+    [],
+  );
+  expect(checks.map(({ jobId, runId }) => [jobId, runId])).toEqual([
+    [34, 12],
+    [undefined, undefined],
+    [undefined, undefined],
+    [undefined, undefined],
+  ]);
 });

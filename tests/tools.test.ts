@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { array, assert, constantFrom, property } from "fast-check";
 import { describe, expect, test } from "vite-plus/test";
 import { stripComments } from "../src/core/dependency-map.ts";
-import { createTools, toolDefinitions } from "../src/tools.ts";
+import { createProjectSearch, createTools, toolDefinitions } from "../src/tools.ts";
 import { projectFolder } from "./support/project.ts";
 
 const lines = (count: number) =>
@@ -254,6 +254,151 @@ describe("search_code", () => {
     search("nothing");
     expect(tools.hasSearched("nothing")).toBe(true);
     expect(tools.hasSearched("noth")).toBe(false);
+  });
+});
+
+describe("the files that are not listed", () => {
+  const FOUND = "other files of the project have this text, and you cannot read them:";
+  const NONE = "no other file of the project has this text";
+  function projectWith(files: Record<string, string>, listed: string[], folders: string[] = []) {
+    const root = projectFolder(files);
+    const others = Object.keys(files).filter((file) => !listed.includes(file));
+    const searchOthers = createProjectSearch(root);
+    const tools = createTools({
+      root,
+      files: listed,
+      releases: [],
+      searchOthers: (text, ignoreCase) => ({
+        ...searchOthers(others, text, ignoreCase),
+        folders,
+      }),
+    });
+    const search = (text: string, paths: string[] = [], ignoreCase = false) =>
+      tools.run("search_code", { text, paths, ignore_case: ignoreCase }).text;
+    return { root, tools, search };
+  }
+
+  test("are named when they have the text, without a line of them", () => {
+    const { search, tools } = projectWith(
+      { "a.js": "x", "b.js": `parse(${SECRET})`, "c.js": "y", "docs/d.md": "parse(" },
+      ["a.js"],
+    );
+    expect(search("parse(")).toBe(`no matches\n${FOUND} b.js, docs/d.md`);
+    expect(tools.hasShown("b.js", 1)).toBe(false);
+    expect(tools.run("read_file", { path: "b.js", start_line: 1, end_line: 1 }).isError).toBe(true);
+  });
+
+  test("are ruled out when none has the text", () => {
+    const { search } = projectWith({ "a.js": "parse(", "b.js": "Parse(" }, ["a.js"]);
+    expect(search("parse(")).toBe(`a.js:1: parse(\n${NONE}`);
+    expect(search("parse(", [], true)).toBe(`a.js:1: parse(\n${FOUND} b.js`);
+  });
+
+  test("are searched only together with every listed file", () => {
+    const { search } = projectWith({ "a.js": "x", "b.js": "x", "c.js": "x" }, ["a.js", "b.js"]);
+    expect(search("new", ["a.js"])).toBe("no matches");
+    expect(search("new", ["a.js", "b.js"])).toBe(`no matches\n${NONE}`);
+  });
+
+  test("are named when they could not be searched, so nothing is ruled out", () => {
+    const { search } = projectWith(
+      {
+        "a.js": "x",
+        "big.js": "x".repeat(1024 * 1024 + 1),
+        "key.js": "-----BEGIN PRIVATE KEY-----",
+        "z.js": "new",
+      },
+      ["a.js"],
+    );
+    const unread = "2 other files were not searched: big.js, key.js";
+    expect(search("none")).toBe(
+      `no matches\nno other file that was searched has this text\n${unread}`,
+    );
+    expect(search("new")).toBe(`no matches\n${FOUND} z.js\n${unread}`);
+    expect(search("PRIVATE")).not.toContain("have this text");
+  });
+
+  test("are not ruled out in a folder that was not searched", () => {
+    const { search } = projectWith({ "a.js": "x" }, ["a.js"], ["build", "vendor"]);
+    expect(search("none")).toBe(
+      "no matches\nno other file that was searched has this text\nthese folders were not searched: build, vendor",
+    );
+  });
+
+  test("are searched for at most 40 texts, so that nobody can spell out what is in them", () => {
+    const { search } = projectWith({ "a.js": "x", "settings.py": "ariaSnapshot = 1" }, ["a.js"]);
+    const refusal =
+      "the other files of the project were not searched, because the text has fewer than 3 characters, or you already searched them for 40 texts";
+    expect(search("ar")).toBe(`no matches\n${refusal}`);
+    expect(search("ari")).toContain(`${FOUND} settings.py`);
+    for (let index = 1; index < 40; index += 1) {
+      expect(search(`name${index}`)).toContain(NONE);
+    }
+    expect(search("name40")).toBe(`no matches\n${refusal}`);
+    // The same text again tells nothing new.
+    expect(search("ARI", [], true)).toContain(FOUND);
+  });
+
+  test("are named before texts for people, which can hide them behind the limit", () => {
+    const names = Array.from({ length: 25 }, (_, index) => `docs/${index}.md`);
+    const files = Object.fromEntries(
+      [...names, "CHANGELOG", "src/w.js", "tests/x.js"].map((name) => [name, "parse("]),
+    );
+    const { search } = projectWith({ "a.js": "", ...files }, ["a.js"]);
+    expect(search("parse(")).toContain(`${FOUND} src/w.js, tests/x.js, docs/0.md,`);
+  });
+
+  test("are at most 20 names, and a count of the rest", () => {
+    const names = Array.from({ length: 21 }, (_, index) => `f${String(index).padStart(2, "0")}.js`);
+    const files = Object.fromEntries(names.map((name) => [name, "parse("]));
+    const twenty = projectWith({ "a.js": "", ...files, "f20.js": "" }, ["a.js"]).search("parse(");
+    expect(twenty.endsWith(" f18.js, f19.js")).toBe(true);
+    const all = projectWith({ "a.js": "", ...files }, ["a.js"]).search("parse(");
+    expect(all.endsWith(" f18.js, f19.js, and 1 more")).toBe(true);
+  });
+
+  test("are read once, for every conversation about the pull request", () => {
+    const root = projectFolder({ "b.js": "before" });
+    const search = createProjectSearch(root);
+    expect(search(["b.js"], "before", false).found).toEqual(["b.js"]);
+    writeFileSync(join(root, "b.js"), "after");
+    expect(search(["b.js"], "before", false).found).toEqual(["b.js"]);
+  });
+
+  test("are not all read when they are too large together", () => {
+    const names = ["a.js", "b.js", "c.js"];
+    const root = projectFolder(Object.fromEntries(names.map((name) => [name, "x".repeat(10)])));
+    expect(createProjectSearch(root, 20)(names, "x", false)).toEqual({
+      found: ["a.js", "b.js"],
+      unread: ["c.js"],
+    });
+  });
+
+  test("count with their size in bytes, before they are read", () => {
+    const root = projectFolder({ "a.js": "€€€€", "b.js": "€€€€", "c.js": "x" });
+    expect(createProjectSearch(root, 20)(["a.js", "b.js", "c.js"], "", false)).toEqual({
+      found: ["a.js", "c.js"],
+      unread: ["b.js"],
+    });
+  });
+
+  test.each(["utf-16le", "utf-16be"])("are searched when they are in %s", (encoding) => {
+    const root = projectFolder({ "a.cs": "" });
+    const bytes = Buffer.from("\uFEFFparse()", "utf16le");
+    writeFileSync(join(root, "a.cs"), encoding === "utf-16le" ? bytes : bytes.swap16());
+    const search = createProjectSearch(root);
+    expect(search(["a.cs"], "parse(", false).found).toEqual(["a.cs"]);
+  });
+
+  test("a link among them is not followed", () => {
+    const outside = projectFolder({ "a.js": SECRET });
+    const { root, search } = projectWith({ "a.js": "x" }, ["a.js"]);
+    symlinkSync(join(outside, "a.js"), join(root, "link.js"));
+    expect(createProjectSearch(root)(["link.js"], SECRET, false)).toEqual({
+      found: [],
+      unread: ["link.js"],
+    });
+    expect(search("new")).toContain(NONE);
   });
 });
 

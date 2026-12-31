@@ -23,6 +23,10 @@ export interface Use {
   /** The workflow files that use each updated action. */
   actions: { name: string; files: string[] }[];
   workarounds: (Package["markers"][number] & { isRemovable: boolean; versions: string[] })[];
+  /** Every file of the project, except those in `skippedFolders`. */
+  projectFiles?: string[];
+  /** The folders whose files are not in `projectFiles`, for every ecosystem. */
+  skippedFolders?: string[];
   /** Set when a part of the project was not searched, which `limits` names. */
   isPartial?: boolean;
   /** The files that belong to the project and could not be read. */
@@ -92,6 +96,8 @@ export function gatherUse({
     return { ...none, notes: [`The checkout could not be read: ${codeSpan(reason)}.`] };
   }
 
+  // Nobody can search a file that is not checked out, and the search then says so.
+  const projectFiles = [...map.files, ...map.missingFiles];
   const actions = ecosystem === "github-actions" ? findActions(root, names) : [];
   const workarounds = map.packages.flatMap((entry) => {
     const { name, markers } = entry;
@@ -111,6 +117,8 @@ export function gatherUse({
   if (ecosystem === "github-actions") {
     return {
       ...none,
+      projectFiles,
+      skippedFolders: map.skippedFolders,
       workarounds,
       actions: actions.filter(({ files }) => files.length > 0),
       unreadFiles: map.skippedFiles.map(({ file }) => file).filter((file) => /\.ya?ml$/.test(file)),
@@ -124,7 +132,13 @@ export function gatherUse({
   }
   if (ecosystem !== "npm") {
     const limit = `Where the project uses a package is looked up only for npm and GitHub Actions, not for ${codeSpan(ecosystem)}.`;
-    return { ...none, workarounds, limits: [limit, ...limitsOf(map, [])] };
+    return {
+      ...none,
+      projectFiles,
+      skippedFolders: map.skippedFolders,
+      workarounds,
+      limits: [limit, ...limitsOf(map, [])],
+    };
   }
   const packages = map.packages.filter(({ declared }) => declared.length > 0);
   const direct = updates.filter(({ type }) => type !== "indirect").map(({ name }) => name);
@@ -140,6 +154,8 @@ export function gatherUse({
   });
   return {
     packages,
+    projectFiles,
+    skippedFolders: map.skippedFolders,
     undeclared: map.packages
       .filter(({ declared }) => declared.length === 0)
       .map((entry) => ({

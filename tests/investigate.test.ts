@@ -278,6 +278,7 @@ async function run({
   triage = {},
   problem = "",
   checks = [],
+  runs = [],
   sharedBy = new Map(),
   before = async () => {},
   script = (request) => (isAboutChecks(request) ? '{"cause":null}' : answer(request)),
@@ -290,6 +291,8 @@ async function run({
   triage?: Partial<Triage>;
   problem?: string;
   checks?: Check[];
+  /** The workflow file and the event of each workflow run, whose ID is its place in the list. */
+  runs?: [path: string, event: string][];
   sharedBy?: SharedBy;
   /** Waits before the answer to a request. */
   before?: (index: number) => Promise<void>;
@@ -339,7 +342,10 @@ async function run({
       releases: names.map((name) => ({
         package: name,
         version: "1.0.1",
-        items: [{ id: "x", heading: "", text: `Notes of ${name}` }],
+        items: [
+          { id: "x", heading: "", text: `Notes of ${name}` },
+          ...items.filter((item) => item.package === name),
+        ],
         isElsewhere: false,
       })),
       sources: new Map(),
@@ -368,6 +374,15 @@ async function run({
     fetch,
     config: { ...defaultConfig, ...config },
     checks,
+    readRuns: async () =>
+      runs.map(([path, event], id) => ({
+        id,
+        path,
+        event,
+        workflow_id: 1,
+        check_suite_id: id,
+        status: "completed",
+      })),
   });
   /** The role that each package ran on. */
   const roles = Object.fromEntries(
@@ -794,7 +809,7 @@ describe("the limits", () => {
     const long = { ...note("a"), text: "x".repeat(4_000) };
     const { requests, notes } = await run({
       items: [long, note("b")],
-      config: { maxInputTokens: 16_000 },
+      config: { maxInputTokens: 18_000 },
     });
     expect(requests.map(packageOf)).toEqual(["b"]);
     expect(notes).toEqual([expect.stringContaining("`a`: 1 release note was not compared")]);
@@ -924,6 +939,7 @@ describe("the question", () => {
       packageScripts: ["go"],
       passedChecks: [],
       otherChecks: [],
+      checkCommands: [],
       workarounds: [{ path: "whole.js", line: 2, description: "it is slow" }],
     });
   });
@@ -953,6 +969,29 @@ describe("the question", () => {
     ]);
   });
 
+  test("is followed by the names of the other files that have a text", async () => {
+    const { requests } = await run({
+      items: [note("a", { text: "Removed `old()`" })],
+      files: { "other.js": "old()", ".env": "old()", "pnpm-lock.yaml": "old()", "vendor/a.js": "" },
+      script: (request, index) =>
+        index === 0
+          ? {
+              stopReason: "tool-calls",
+              toolCalls: [
+                {
+                  id: "1",
+                  name: "search_code",
+                  input: { text: "old()", paths: [], ignore_case: false },
+                },
+              ],
+            }
+          : answer(request),
+    });
+    expect(JSON.stringify(requests[1]!.messages)).toContain(
+      "no matches\\nother files of the project have this text, and you cannot read them: other.js\\nthese folders were not searched: vendor\\n1 other file was not searched: .env",
+    );
+  });
+
   test("has the names of the checks that passed", async () => {
     const checks: Check[] = [
       { name: "lint", bucket: "pass" },
@@ -978,6 +1017,97 @@ describe("the question", () => {
       { check: "webkit", result: "was cancelled" },
       { check: "slow", result: "has not finished" },
     ]);
+  });
+
+  describe("has the commands of the checks", () => {
+    const CI = ".github/workflows/ci.yml";
+    const job = (name: string, bucket: Check["bucket"] = "pass", runId = 0): Check => ({
+      name,
+      bucket,
+      jobId: 1,
+      runId,
+    });
+    const workflow = (jobs: Record<string, string>) => ({
+      [CI]: `on: pull_request\njobs:\n${Object.entries(jobs)
+        .map(
+          ([id, run]) => `  ${id}:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${run}\n`,
+        )
+        .join("")}`,
+    });
+    const commandsIn = async (
+      checks: Check[],
+      files: Record<string, string>,
+      runs: [string, string][] = [[CI, "pull_request"]],
+    ) => {
+      const { requests } = await run({ items: [note("a")], checks, files, runs });
+      return dataIn(textOf(requests[0]!)).checkCommands;
+    };
+
+    test("that ran as a job of GitHub Actions, first those that run the package", async () => {
+      const files = {
+        ...workflow({ lint: "oxlint", unit: "pnpm test", e2e: "e2e", old: "x", app: "y" }),
+        "package.json": JSON.stringify({ dependencies: { a: "1" }, scripts: { test: "a --ci" } }),
+      };
+      const checks = [
+        job("lint"),
+        job("unit"),
+        job("e2e", "fail"),
+        job("old", "skipping"),
+        { name: "app", bucket: "pass" as const },
+        job("other"),
+      ];
+      const events = ["pull_request"];
+      expect(await commandsIn(checks, files)).toEqual([
+        { check: "unit", events, runs: [{ commands: ["a --ci"] }] },
+        { check: "lint", events, runs: [{ commands: ["oxlint"] }] },
+        { check: "e2e", events, runs: [{ commands: ["e2e"] }] },
+      ]);
+    });
+
+    test("but not of a job with the same name in another workflow", async () => {
+      const files = workflow({ test: "pnpm test" });
+      const other = ".github/workflows/other.yml";
+      const runs: [string, string][] = [
+        [CI, "pull_request"],
+        [other, "pull_request_target"],
+        [CI, "push"],
+      ];
+      const find = async (...checks: Check[]) =>
+        (await commandsIn(checks, files, runs)).map(({ events }: { events: string[] }) => events);
+      expect(await find(job("test", "skipping"), job("test", "pass", 1))).toEqual([]);
+      expect(await find(job("test"), job("test", "pass", 1))).toEqual([]);
+      expect(await find(job("test"), { name: "test", bucket: "pass" })).toEqual([]);
+      expect(await find(job("test", "pass", 9))).toEqual([]);
+      expect(await find(job("test"), job("test", "pass", 2))).toEqual([["pull_request", "push"]]);
+      expect(await find(job("test", "skipping"), job("test", "pass", 2))).toEqual([["push"]]);
+    });
+
+    test("but not when two jobs of one workflow have the name", async () => {
+      const files = workflow({ test: "pnpm test" });
+      const checks = [job("test", "skipping"), job("test")];
+      expect(await commandsIn(checks, files)).toEqual([]);
+      expect(await commandsIn(checks.toReversed(), files)).toEqual([]);
+      const runs: [string, string][] = [
+        [CI, "pull_request"],
+        [CI, "push"],
+      ];
+      expect(await commandsIn([...checks, job("test", "pass", 1)], files, runs)).toEqual([]);
+      expect(await commandsIn([job("test"), job("test", "fail")], files)).toHaveLength(1);
+    });
+
+    test("apart from a text that was not followed", async () => {
+      const files = workflow({ test: "a || true" });
+      expect(await commandsIn([job("test")], files)).toEqual([
+        { check: "test", events: ["pull_request"], runs: [{ notFollowed: ["a || true"] }] },
+      ]);
+    });
+
+    test("until they are too long", async () => {
+      const long = Array.from({ length: 28 }, (_, index) => `c${index}${"x".repeat(180)}`);
+      const files = workflow({ one: long.join(" && "), two: long.join(" && "), three: "short" });
+      const found = await commandsIn([job("one"), job("two"), job("three")], files);
+      expect(found.map(({ check }: { check: string }) => check)).toEqual(["one"]);
+    });
   });
 
   test("names the packages that share the release notes, and so does the report", async () => {

@@ -210,3 +210,24 @@ Feature: Let a text model look at the code of the project, within fixed limits
   Scenario: Only the adapters know their provider
     When a test reads every module outside src/providers/
     Then none imports an adapter, names the host of Anthropic, or has the ID of a Claude model
+
+  # tests/tools.test.ts and tests/package-files.test.ts
+  @test
+  Scenario: A name that no listed file has
+    Given a release note removes an option
+    When Claude searches every listed file for it
+    Then code also searches the other files of the project
+    And Claude gets the names of at most 20 of them that have the text, and no line
+    And a file that can hold a secret is named as not searched
+
+  # tests/check-commands.test.ts
+  @test
+  Scenario: A check that runs a tool through other scripts
+    Given a job runs "pnpm check", which leads to "playwright test" in one package
+    When Claude gets the checks of the pull request
+    Then it also gets that command and the folder where it runs
+
+  @test
+  Scenario: A step that code cannot follow for certain
+    When a step or a script has an "if", a "||", or an option that is not known
+    Then its text stays as it is, and no command behind it is named

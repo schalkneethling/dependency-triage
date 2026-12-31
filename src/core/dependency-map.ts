@@ -1562,6 +1562,7 @@ function listFiles(root: string) {
   if (mode !== "git") walk(root, "", found, skippedFolders);
   return {
     files: [...found].sort(),
+    missingFiles: [...missing].sort(),
     skippedFiles: [...missing]
       .filter(
         (file) => isMarkerFile(file) || isConfigFile(file) || basename(file) === "package.json",
@@ -2192,7 +2193,7 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
   if (!existsSync(absoluteRoot) || !statSync(absoluteRoot).isDirectory()) {
     throw new Error(`Root directory does not exist: ${absoluteRoot}`);
   }
-  const { files, skippedFiles, skippedFolders, mode } = listFiles(absoluteRoot);
+  const { files, missingFiles, skippedFiles, skippedFolders, mode } = listFiles(absoluteRoot);
   const manifests = readManifests(absoluteRoot, files, skippedFiles);
 
   const internalNames = new Set(manifests.map((manifest) => manifest.json.name).filter(Boolean));
@@ -2378,6 +2379,8 @@ export function buildMap({ root, packages }: { root?: string; packages?: string[
   return {
     root: absoluteRoot,
     mode,
+    files,
+    missingFiles,
     filesScanned: files.length,
     skippedFiles,
     skippedFolders,
