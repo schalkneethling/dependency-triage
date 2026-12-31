@@ -700,6 +700,28 @@ describe("the reasons", () => {
       expect(run(many.slice(0, 11)).prompt).toContain("   And 1 more, in the full report.\n");
       expect(run(many.slice(0, 10)).prompt).not.toContain("more, in the full");
     });
+
+    test("leave room for the rest of the comment, and each point keeps a change", () => {
+      const long = "word ".repeat(98);
+      const notes = Array.from({ length: 100 }, (_, index) =>
+        webkit(`${index}`, {
+          change: `Change ${index} ${long}`,
+          explanation: `Reason ${index % 10} ${long}`,
+          evidence: [{ path: `src/${"x".repeat(90)}.ts`, line: index }],
+        }),
+      );
+      const { short, prompt } = run(notes);
+      expect(short.length + prompt.length).toBeLessThan(50_000);
+      const points = prompt.split(/^\d+\. /m).slice(1);
+      const shown = points.map((text) => text.match(/What changes/g)!.length);
+      expect(shown).toHaveLength(10);
+      expect(shown[0]).toBe(10);
+      expect(shown.at(-1)).toBe(1);
+      expect(points[0]).not.toContain("in the full report");
+      expect(points.at(-1)).toContain("   And 9 more, in the full report.\n");
+      // The addresses of changes that are left out are left out too.
+      expect(points.at(-1)!.match(/\/pull\//g)).toHaveLength(1);
+    });
   });
 
   test("name every package that has the same release notes", () => {
@@ -716,6 +738,18 @@ describe("the reasons", () => {
     expect(text).toContain("Release notes of `a`, `@x/a` are on another page");
     expect(text).not.toContain("No release notes were found");
     expect(prompt).toMatch(/What changes: "Breaking, `?a and @?/);
+  });
+
+  test("keep the change in the prompt when many packages share it", () => {
+    const names = Array.from({ length: 25 }, (_, index) => `@example/library-component-${index}`);
+    const facts: Partial<Facts> = {
+      updates: [update("a"), ...names.map((name) => update(name)), update("b")],
+      sharedBy: new Map([["a", names]]),
+    };
+    const { prompt } = run([[breaking("x"), { change: "Remove it before the merge." }]], { facts });
+    const line = prompt.split("\n").find((text) => text.includes("What changes"))!;
+    expect(line).toMatch(/library-component-3`? and 21 more: Remove it before the merge\."$/);
+    expect(line).not.toContain("library-component-4");
   });
 
   test("count every package when nothing is known about them", () => {

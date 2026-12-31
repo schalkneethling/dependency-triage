@@ -162,6 +162,21 @@ test("the use of all of them counts", () => {
   });
 });
 
+test("imported names that every object has are counted like the others", () => {
+  const symbols = Object.fromEntries([
+    ["__proto__", 1],
+    ["constructor", 1],
+    ["parse", 1],
+  ]);
+  const packages = [entry("a", { symbols }), entry("@x/a", { symbols })];
+  const [merged] = merge({ use: { packages, actions: [], workarounds: [] } }).use.packages;
+  expect(Object.entries(merged!.symbols)).toEqual([
+    ["__proto__", 2],
+    ["constructor", 2],
+    ["parse", 2],
+  ]);
+});
+
 test("nothing that is known about one of them gets lost", () => {
   const lists = [
     "files",

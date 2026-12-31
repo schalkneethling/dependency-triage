@@ -1,5 +1,5 @@
 import type { Release } from "./core/release-notes.ts";
-import { codeSpan, webLink } from "./core/text.ts";
+import { codeSpan, firstFew, webLink } from "./core/text.ts";
 import type { Facts } from "./facts.ts";
 import type { Answers, ChoiceAnswer, TriageProvider } from "./providers/triage/types.ts";
 import { ProviderError, reasonOf, type Tokens } from "./providers/types.ts";
@@ -189,7 +189,7 @@ export async function triage({
     const count = group.length === 1 ? "one item" : `${group.length} items`;
     const url = releasesPage(facts.sources.get(item.package));
     const links = withOthers(item.package, facts).map((name) => webLink(name, url));
-    return `${links.join(", ")}: ${count} could not be triaged, because ${reason}.`;
+    return `${firstFew(links)}: ${count} could not be triaged, because ${reason}.`;
   });
   return result;
 }

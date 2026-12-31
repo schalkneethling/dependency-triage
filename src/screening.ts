@@ -563,6 +563,10 @@ export const placeText = (place: string) =>
   codeSpan(place.length > 100 ? `…${place.slice(-99)}` : place);
 
 const MAX_TASKS = 10;
+const MAX_NAMED = 5;
+// The comment has a limit, and it cannot shorten the prompt. So all points share this many characters
+// for the changes after their first one, which is always there.
+const MAX_MORE_CHANGES = 15_000;
 
 // With a scheme or "www.", or a host with a path or a query, such as example.com/x, 192.0.2.1/x, and
 // example.com?x=1. A version such as 1.2.3, src/a.test.ts, and ./logo.svg?url are none.
@@ -579,7 +583,8 @@ function promptFor(
   }
   const { updates } = facts;
   // An agent can open an address, so only the ones that the code here makes are in the prompt.
-  const line = (text: string) => prose(text, 500).replace(ADDRESS, "(a link)").replaceAll('"', "'");
+  const line = (text: string, limit = 500) =>
+    prose(text, limit).replace(ADDRESS, "(a link)").replaceAll('"', "'");
   // The commit message has these. They stand outside the quotes, so they must not be sentences.
   const plain = (text: string) => (/^[\w@./+~^-]{0,214}$/.test(text) ? text : "(unusual text)");
   const listed = updates.slice(0, MAX_TASKS).map((update) => {
@@ -588,6 +593,7 @@ function promptFor(
     return `- ${name} ${versions}`;
   });
   const more = updates.length - listed.length;
+  let room = MAX_MORE_CHANGES;
   return fence([
     "Look into the points below about a dependency update in this repository. Report what you find, and change nothing yet.",
     "",
@@ -600,18 +606,27 @@ function promptFor(
     ...points
       .slice(0, MAX_TASKS)
       .flatMap(({ label, packages, change, link, also = [], meaning, places, task }, index) => {
-        const about = [label, listOf(packages)].filter(Boolean).join(", ");
-        const changes = [{ change, link }, ...also].slice(0, MAX_TASKS);
-        const links = changes.flatMap((entry) => entry.link?.url ?? []);
+        const names = listOf(shortened(packages, MAX_NAMED));
+        const about = line([label, names].filter(Boolean).join(", "), 250);
+        const [first, ...others] = [{ change, link }, ...also].slice(0, MAX_TASKS).map((entry) => ({
+          text: `   What changes: "${about && `${about}: `}${line(entry.change)}"`,
+          url: entry.link?.url ?? "",
+        }));
+        const changes = [first!];
+        for (const entry of others) {
+          room -= entry.text.length + entry.url.length;
+          if (room < 0) {
+            break;
+          }
+          changes.push(entry);
+        }
+        const left = also.length + 1 - changes.length;
+        const links = changes.map(({ url }) => url).filter(Boolean);
         return [
           "",
           `${index + 1}. ${task}`,
-          ...changes.map(
-            (entry) => `   What changes: "${line(`${about && `${about}: `}${entry.change}`)}"`,
-          ),
-          ...(also.length >= MAX_TASKS
-            ? [`   And ${also.length + 1 - MAX_TASKS} more, in the full report.`]
-            : []),
+          ...changes.map(({ text }) => text),
+          ...(left > 0 ? [`   And ${left} more, in the full report.`] : []),
           ...(meaning ? [`   What it can mean here: "${line(meaning)}"`] : []),
           ...(places.length > 0 ? [`   Where: ${shortened(places, 5).join(", ")}`] : []),
           ...(links.length > 0 ? [`   Source: ${[...new Set(links)].join(", ")}`] : []),

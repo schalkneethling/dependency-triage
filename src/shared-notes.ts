@@ -110,14 +110,15 @@ const originOf = (entries: Undeclared[]) => ({
 });
 
 function mergePackages(name: string, entries: Package[]): Package {
-  const symbols: Package["symbols"] = {};
+  // An imported name can be `constructor` or `__proto__`, which a plain object has already.
+  const symbols = new Map<string, number>();
   for (const [symbol, count] of entries.flatMap((entry) => Object.entries(entry.symbols))) {
-    symbols[symbol] = (symbols[symbol] ?? 0) + count;
+    symbols.set(symbol, (symbols.get(symbol) ?? 0) + count);
   }
   return {
     ...entries[0]!,
     name,
-    symbols,
+    symbols: Object.fromEntries(symbols),
     // Without the names of its commands, a package can be run in ways that the search does not know.
     bins: entries.map(({ bins }) => bins).find((bins) => bins && !bins.names) ?? entries[0]!.bins,
     declared: entries.flatMap(({ declared }) => declared),

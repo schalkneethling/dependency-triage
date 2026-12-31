@@ -317,9 +317,11 @@ function codeSpan(text) {
 }
 const MAX_LISTED = 5;
 /** Shows the first few of many untrusted names, such as files, and the number of the others. */
-function codeSpans(names) {
+const codeSpans = (names) => firstFew(names.map(codeSpan));
+/** The same for names that are safe Markdown already, such as links. */
+function firstFew(names) {
 	const more = names.length - MAX_LISTED;
-	return names.slice(0, MAX_LISTED).map(codeSpan).join(", ") + (more > 0 ? ` and ${more} more` : "");
+	return names.slice(0, MAX_LISTED).join(", ") + (more > 0 ? ` and ${more} more` : "");
 }
 /** Shows untrusted lines, such as a log, in a fenced block that none of them can close. */
 function fence(lines) {
@@ -5539,12 +5541,12 @@ const originOf = (entries) => ({
 	neededBy: union(entries, ({ neededBy }) => neededBy)
 });
 function mergePackages(name, entries) {
-	const symbols = {};
-	for (const [symbol, count] of entries.flatMap((entry) => Object.entries(entry.symbols))) symbols[symbol] = (symbols[symbol] ?? 0) + count;
+	const symbols = /* @__PURE__ */ new Map();
+	for (const [symbol, count] of entries.flatMap((entry) => Object.entries(entry.symbols))) symbols.set(symbol, (symbols.get(symbol) ?? 0) + count);
 	return {
 		...entries[0],
 		name,
-		symbols,
+		symbols: Object.fromEntries(symbols),
 		bins: entries.map(({ bins }) => bins).find((bins) => bins && !bins.names) ?? entries[0].bins,
 		declared: entries.flatMap(({ declared }) => declared),
 		markers: entries.flatMap(({ markers }) => markers),
@@ -6047,12 +6049,14 @@ function pointLine({ label, packages, meaning, places, also = [], ...first }, re
 /** The end of a long path says more than its start, and it has the line. */
 const placeText = (place) => codeSpan(place.length > 100 ? `…${place.slice(-99)}` : place);
 const MAX_TASKS = 10;
+const MAX_NAMED = 5;
+const MAX_MORE_CHANGES = 15e3;
 const ADDRESS = /\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|(?:(?:[\w-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:\/|\?[^\s`"')=]*=))[^\s`"')]*/gi;
 /** A prompt that somebody can give to an agent in the project. The code block makes its text inert. */
 function promptFor(points, { facts, reader, pullUrl }) {
 	if (points.length === 0) return "";
 	const { updates } = facts;
-	const line = (text) => prose(text, 500).replace(ADDRESS, "(a link)").replaceAll("\"", "'");
+	const line = (text, limit = 500) => prose(text, limit).replace(ADDRESS, "(a link)").replaceAll("\"", "'");
 	const plain = (text) => /^[\w@./+~^-]{0,214}$/.test(text) ? text : "(unusual text)";
 	const listed = updates.slice(0, MAX_TASKS).map((update) => {
 		const [name, from, to] = [
@@ -6063,6 +6067,7 @@ function promptFor(points, { facts, reader, pullUrl }) {
 		return `- ${name} ${[from && `from ${from}`, to && `to ${to}`].filter(Boolean).join(" ")}`;
 	});
 	const more = updates.length - listed.length;
+	let room = MAX_MORE_CHANGES;
 	return fence([
 		"Look into the points below about a dependency update in this repository. Report what you find, and change nothing yet.",
 		"",
@@ -6073,17 +6078,28 @@ function promptFor(points, { facts, reader, pullUrl }) {
 		...listed,
 		...more > 0 ? [`- and ${more} more`] : [],
 		...points.slice(0, MAX_TASKS).flatMap(({ label, packages, change, link, also = [], meaning, places, task }, index) => {
-			const about = [label, listOf$1(packages)].filter(Boolean).join(", ");
-			const changes = [{
+			const names = listOf$1(shortened(packages, MAX_NAMED));
+			const about = line([label, names].filter(Boolean).join(", "), 250);
+			const [first, ...others] = [{
 				change,
 				link
-			}, ...also].slice(0, MAX_TASKS);
-			const links = changes.flatMap((entry) => entry.link?.url ?? []);
+			}, ...also].slice(0, MAX_TASKS).map((entry) => ({
+				text: `   What changes: "${about && `${about}: `}${line(entry.change)}"`,
+				url: entry.link?.url ?? ""
+			}));
+			const changes = [first];
+			for (const entry of others) {
+				room -= entry.text.length + entry.url.length;
+				if (room < 0) break;
+				changes.push(entry);
+			}
+			const left = also.length + 1 - changes.length;
+			const links = changes.map(({ url }) => url).filter(Boolean);
 			return [
 				"",
 				`${index + 1}. ${task}`,
-				...changes.map((entry) => `   What changes: "${line(`${about && `${about}: `}${entry.change}`)}"`),
-				...also.length >= MAX_TASKS ? [`   And ${also.length + 1 - MAX_TASKS} more, in the full report.`] : [],
+				...changes.map(({ text }) => text),
+				...left > 0 ? [`   And ${left} more, in the full report.`] : [],
 				...meaning ? [`   What it can mean here: "${line(meaning)}"`] : [],
 				...places.length > 0 ? [`   Where: ${shortened(places, 5).join(", ")}`] : [],
 				...links.length > 0 ? [`   Source: ${[...new Set(links)].join(", ")}`] : []
@@ -8190,7 +8206,7 @@ async function triage({ facts, provider, readKey, fetch, config, modelReviews, t
 		const { item, reason } = group[0];
 		const count = group.length === 1 ? "one item" : `${group.length} items`;
 		const url = releasesPage(facts.sources.get(item.package));
-		return `${withOthers(item.package, facts).map((name) => webLink(name, url)).join(", ")}: ${count} could not be triaged, because ${reason}.`;
+		return `${firstFew(withOthers(item.package, facts).map((name) => webLink(name, url)))}: ${count} could not be triaged, because ${reason}.`;
 	});
 	return result;
 }

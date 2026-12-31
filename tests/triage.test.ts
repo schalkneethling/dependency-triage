@@ -451,6 +451,21 @@ describe("the limits", () => {
     ]);
   });
 
+  test("a note about items that were left out names at most five packages", async () => {
+    const noteFor = async (others: string[]) => {
+      const facts = {
+        releases: [release("devalue", ["1", "2"])],
+        sharedBy: new Map([["devalue", others]]),
+      };
+      return (await run(facts, undefined, { config: { maxItems: 1 } })).notes.join();
+    };
+    const five = await noteFor(["b", "c", "d", "e"]);
+    expect(five).toMatch(/\[`e`\]\(\S+\): one item could/);
+    const six = await noteFor(["b", "c", "d", "e", "f"]);
+    expect(six).toMatch(/\[`e`\]\(\S+\) and 1 more: one item could/);
+    expect(six).not.toContain("`f`");
+  });
+
   test("release notes about packages that are not installed are the first to be left out", async () => {
     const { items: own, ...rest } = release("a", ["other", "own"]);
     const releases = [
