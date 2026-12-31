@@ -1,5 +1,5 @@
 name: "Dependency triage"
-description: "Reviews a Dependabot pull request once all of its checks have finished, and posts one comment."
+description: "Reviews a Dependabot pull request once all of its checks have finished, and posts one report as a comment."
 author: "Schalk Neethling"
 inputs:
   github-token:

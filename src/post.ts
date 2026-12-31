@@ -1,13 +1,16 @@
 import type { Readiness } from "./core/checks.ts";
+import type { SkipReason } from "./gate.ts";
 import type { Comment, GitHub } from "./github.ts";
 import { withRetries } from "./http.ts";
 import type { Tokens } from "./providers/types.ts";
 
-// The one comment that the Action keeps on a pull request. It starts with a marker and a data
+// The one report that the Action keeps on a pull request. It starts with a marker and a data
 // block, both invisible on the page. The data block is the only memory between two runs, so a
-// person who deletes the comment also resets the count of model reviews for that pull request.
+// person who deletes the report also resets the count of model reviews for that pull request. A
+// notice is a second comment, which answers a request that ended without a report.
 
 const MARKER = "<!-- dependency-review:report -->";
+const NOTICE = "<!-- dependency-review:notice -->";
 const SCHEMA = 1;
 const FORM = /^<!-- dependency-review:report -->\s*<!-- dependency-review:data (.*?) -->\s*/;
 
@@ -101,6 +104,46 @@ export async function deleteOlderReports(github: GitHub, comments: Comment[]): P
   }
 }
 
+/**
+ * Tells the person who asked for a review why there is none, because a run that writes nothing looks
+ * like one that failed.
+ */
+export function writeNotice(github: GitHub, number: number, reason: SkipReason): Promise<void> {
+  return withRetries(async () => {
+    const comments = await github.comments(number);
+    const text = noticeText(reason, reportsIn(comments).at(-1));
+    if (text) {
+      await deleteNotices(github, comments);
+      await github.createComment(number, `${NOTICE}\n${text}`);
+    }
+  });
+}
+
+function noticeText(reason: SkipReason, report?: Comment): string | null {
+  switch (reason) {
+    case "already-reviewed":
+      return report
+        ? `**Not reviewed again.** The [report](${report.html_url}) is already about commit ${String(readData(report).headSha).slice(0, 7)}, and no check has another result since then. To get a new report anyway, delete that comment and request the review again. The count for \`maxModelReviews\` then starts again at zero.`
+        : "**Not reviewed.** The report was deleted while this run looked at it. To get a new one, request the review again.";
+    // With the automatic workflow, the next two start their own review.
+    case "head-moved":
+      return "**Not reviewed.** A new commit arrived while the review ran. If no report about it follows by itself, request the review again.";
+    case "checks-changed":
+      return "**Not reviewed.** A check got another result while the review ran. If no report with that result follows by itself, request the review again.";
+    case "not-open":
+      return "**Not reviewed.** The pull request was already closed.";
+    default:
+      return null; // A run that somebody requested never ends with the other reasons after the gate.
+  }
+}
+
+/** Deletes the replies to earlier requests, which a new report or a new reply replaces. */
+export async function deleteNotices(github: GitHub, comments: Comment[]): Promise<void> {
+  for (const { id } of ownComments(comments, NOTICE)) {
+    await github.deleteComment(id);
+  }
+}
+
 /** Says in the newest report that the checks of a newer commit have started. */
 export function markOutdated(github: GitHub, number: number, sha: string): Promise<boolean> {
   return withRetries(async () => {
@@ -136,12 +179,13 @@ export function outdatedBody(body: string, sha: string): string | null {
   );
 }
 
-/** The Action's own comments, oldest first, as the API lists them. Anyone can paste the marker. */
-const reportsIn = (comments: Comment[]) =>
+/** The Action's own comments, oldest first, as the API lists them. Anyone can paste a marker. */
+const ownComments = (comments: Comment[], marker: string) =>
   comments.filter(
     ({ user, body }) =>
-      user?.login === "github-actions[bot]" && user.type === "Bot" && body?.startsWith(MARKER),
+      user?.login === "github-actions[bot]" && user.type === "Bot" && body?.startsWith(marker),
   );
+const reportsIn = (comments: Comment[]) => ownComments(comments, MARKER);
 
 function readData(comment?: { body?: string }): Record<string, unknown> {
   try {

@@ -8721,6 +8721,7 @@ function parse(text) {
 }
 // src/post.ts
 const MARKER = "<!-- dependency-review:report -->";
+const NOTICE = "<!-- dependency-review:notice -->";
 const SCHEMA = 1;
 const FORM = /^<!-- dependency-review:report -->\s*<!-- dependency-review:data (.*?) -->\s*/;
 /** True when the newest report has this review key, and no newer commit made it outdated. */
@@ -8781,6 +8782,33 @@ function recordModelReviews(github, number, count) {
 async function deleteOlderReports(github, comments) {
 	for (const { id } of reportsIn(comments).slice(0, -1)) await github.deleteComment(id);
 }
+/**
+* Tells the person who asked for a review why there is none, because a run that writes nothing looks
+* like one that failed.
+*/
+function writeNotice(github, number, reason) {
+	return withRetries(async () => {
+		const comments = await github.comments(number);
+		const text = noticeText(reason, reportsIn(comments).at(-1));
+		if (text) {
+			await deleteNotices(github, comments);
+			await github.createComment(number, `${NOTICE}\n${text}`);
+		}
+	});
+}
+function noticeText(reason, report) {
+	switch (reason) {
+		case "already-reviewed": return report ? `**Not reviewed again.** The [report](${report.html_url}) is already about commit ${String(readData(report).headSha).slice(0, 7)}, and no check has another result since then. To get a new report anyway, delete that comment and request the review again. The count for \`maxModelReviews\` then starts again at zero.` : "**Not reviewed.** The report was deleted while this run looked at it. To get a new one, request the review again.";
+		case "head-moved": return "**Not reviewed.** A new commit arrived while the review ran. If no report about it follows by itself, request the review again.";
+		case "checks-changed": return "**Not reviewed.** A check got another result while the review ran. If no report with that result follows by itself, request the review again.";
+		case "not-open": return "**Not reviewed.** The pull request was already closed.";
+		default: return null;
+	}
+}
+/** Deletes the replies to earlier requests, which a new report or a new reply replaces. */
+async function deleteNotices(github, comments) {
+	for (const { id } of ownComments(comments, NOTICE)) await github.deleteComment(id);
+}
 /** Says in the newest report that the checks of a newer commit have started. */
 function markOutdated(github, number, sha) {
 	return withRetries(async () => {
@@ -8804,8 +8832,9 @@ function outdatedBody(body, sha) {
 		outdated: sha
 	}, `outdated: commit ${sha.slice(0, 7)} is being checked\nThe review below is for commit ${commit}.\n\n${report}`);
 }
-/** The Action's own comments, oldest first, as the API lists them. Anyone can paste the marker. */
-const reportsIn = (comments) => comments.filter(({ user, body }) => user?.login === "github-actions[bot]" && user.type === "Bot" && body?.startsWith(MARKER));
+/** The Action's own comments, oldest first, as the API lists them. Anyone can paste a marker. */
+const ownComments = (comments, marker) => comments.filter(({ user, body }) => user?.login === "github-actions[bot]" && user.type === "Bot" && body?.startsWith(marker));
+const reportsIn = (comments) => ownComments(comments, MARKER);
 function readData(comment) {
 	try {
 		return JSON.parse(FORM.exec(comment?.body ?? "")?.[1] ?? "") ?? {};
@@ -8884,15 +8913,19 @@ async function review({ env, fetch, providers = triageProviders }) {
 			provider,
 			textProvider
 		});
+		const isManual = trigger.kind === "manual";
 		const found = await findPullRequest(github, trigger);
-		if ("skip" in found) return stop(found.skip);
+		if ("skip" in found) {
+			stop(found.skip);
+			if (isManual && found.skip === "not-open") await reply(github, trigger.number, found.skip);
+			return;
+		}
 		const { number, head } = found.pull;
 		summary.push(`Pull request #${number} at commit \`${head.sha.slice(0, 7)}\`.`);
 		if (trigger.kind === "commit" && trigger.isStart) {
 			if (await markOutdated(github, number, head.sha)) summary.push("The comment is marked as outdated.");
 			return stop("checks-pending");
 		}
-		const isManual = trigger.kind === "manual";
 		const finished = trigger.kind === "commit" ? trigger.finished : void 0;
 		const checkout = {
 			...readCheckout(),
@@ -8904,7 +8937,11 @@ async function review({ env, fetch, providers = triageProviders }) {
 			isManual,
 			finished
 		});
-		if ("skip" in result) return stop(result.skip);
+		if ("skip" in result) {
+			stop(result.skip);
+			if (isManual && !result.isAnswered) await reply(github, number, result.skip);
+			return;
+		}
 		outputs.readiness = result.readiness;
 		summary.push(result.full);
 		if (await finish(github, number, result)) status = `Reviewed pull request #${number} at commit ${head.sha.slice(0, 7)}: ${result.readiness}. The pull request's comment has the result, and the job summary has the full report.`;
@@ -8937,12 +8974,20 @@ async function review({ env, fetch, providers = triageProviders }) {
 				}
 				const isFitting = size + Buffer.byteLength(result.full) <= MAX_SUMMARY;
 				if (isFitting) size += Buffer.byteLength(result.full);
-				summary.push(isFitting ? result.full : "The full report does not fit into this job summary. To see it, delete the comment on the pull request, and start a review of this pull request alone. The count for `maxModelReviews` then starts again at zero.");
+				summary.push(isFitting ? result.full : "The full report does not fit into this job summary. To see it, delete the comment with the report on the pull request, and start a review of this pull request alone. The count for `maxModelReviews` then starts again at zero.");
 				if (await finish(github, number, result)) log(`Reviewed pull request #${number}: ${result.readiness}.`);
 			} catch (error) {
 				fail(`Pull request #${number} could not be reviewed`, messageOf(error));
 			}
 			flushSummary();
+		}
+	};
+	/** Answers a person who asked for a review that did not run. */
+	const reply = async (github, number, reason) => {
+		try {
+			await writeNotice(github, number, reason);
+		} catch (error) {
+			fail("The reply could not be written", messageOf(error));
 		}
 	};
 	/** Reports a comment that could not be written, or deletes the older ones. */
@@ -8952,12 +8997,14 @@ async function review({ env, fetch, providers = triageProviders }) {
 			fail("The comment could not be written", problem);
 			return false;
 		}
-		await cleanUp(github, github.comments(number));
+		await cleanUp(github, github.comments(number), { isAnswered: true });
 		return true;
 	};
-	const cleanUp = async (github, comments) => {
+	const cleanUp = async (github, comments, { isAnswered = false } = {}) => {
 		try {
-			await deleteOlderReports(github, await comments);
+			const listed = await comments;
+			await deleteOlderReports(github, listed);
+			if (isAnswered) await deleteNotices(github, listed);
 		} catch (error) {
 			fail("An older comment could not be deleted", messageOf(error));
 		}
@@ -9021,13 +9068,17 @@ async function review({ env, fetch, providers = triageProviders }) {
 		} catch (error) {
 			problem = messageOf(error);
 		}
-		if (reason === "already-reviewed") await cleanUp(github, github.comments(number));
+		const isAnswered = reason === "already-reviewed";
+		if (isAnswered) await cleanUp(github, github.comments(number), { isAnswered });
 		if (isModelUsed && !isWriting) try {
 			await recordModelReviews(github, number, countModelReviews(listed) + 1);
 		} catch (error) {
 			fail("The use of a model could not be counted", messageOf(error));
 		}
-		if (reason) return { skip: reason };
+		if (reason) return {
+			skip: reason,
+			isAnswered
+		};
 		return {
 			readiness,
 			full,

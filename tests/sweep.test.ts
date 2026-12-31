@@ -87,7 +87,7 @@ describe("a scheduled run", () => {
     expect(Buffer.byteLength(result.summary)).toBeGreaterThan(500_000);
     expect(Buffer.byteLength(result.summary)).toBeLessThan(1_000_000);
     expect(result.summary).toContain(
-      "### Pull request #12\n\nThe full report does not fit into this job summary. To see it, delete the comment on the pull request,",
+      "### Pull request #12\n\nThe full report does not fit into this job summary. To see it, delete the comment with the report on the pull request,",
     );
   });
 

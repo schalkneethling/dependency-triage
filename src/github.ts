@@ -23,6 +23,7 @@ export interface Commit {
 
 export interface Comment {
   id: number;
+  html_url: string;
   user: Account | null;
   body?: string;
 }

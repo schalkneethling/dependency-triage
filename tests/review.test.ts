@@ -670,7 +670,9 @@ describe("the updates in the report", () => {
     const result = await runAction({ ...manual, routes: changing });
     expect(result.exitCode).toBe(0);
     expect(result.outputs).toEqual(skipped("head-moved"));
-    expect(result.writes).toEqual([]);
+    // The only thing written is the reply to the person who asked, which has no report.
+    expect(result.writes).toHaveLength(1);
+    expect(result.writes[0]!.body).toContain("**Not reviewed.** A new commit arrived");
     expect(result.summary).not.toContain("### Updates");
     expect(sha).toBe(OLD_SHA); // the commits were read
   });
