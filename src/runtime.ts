@@ -12,6 +12,17 @@ export function getInput(env: Env, name: string): string {
 }
 
 /**
+ * The page of this attempt of the workflow run, which shows the job summary. The page of the run
+ * shows only its last attempt. Empty outside of a run.
+ */
+export function runUrl(env: Env): string {
+  const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = env;
+  return GITHUB_SERVER_URL && GITHUB_REPOSITORY && GITHUB_RUN_ID && GITHUB_RUN_ATTEMPT
+    ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}`
+    : "";
+}
+
+/**
  * Prints text that may hold untrusted parts. The runner treats a line as a command when it starts
  * with "::", after any white space, or when it contains "##[" anywhere
  * (https://github.com/actions/runner/blob/main/src/Runner.Common/ActionCommand.cs), so both forms

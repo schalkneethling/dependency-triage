@@ -92,9 +92,9 @@ describe("which pull request is reviewed", () => {
   test("a workflow run on the head commit of a Dependabot pull request is reviewed", async () => {
     const result = await runAction({ ...workflowRun(SHA), routes: routes() });
     expect(result.outputs).toEqual({ readiness: "ready", reviewed: "true", "skipped-reason": "" });
-    expect(result.summary).toContain("Merge readiness: ready — 10 checks passed");
+    expect(result.summary).toContain("#### Checks\n\nPassed: 10");
     expect(result.printed).toEqual([
-      `Reviewed pull request #1457 at commit ${SHA.slice(0, 7)}: ready. The report is in the pull request's comment and in the job summary.`,
+      `Reviewed pull request #1457 at commit ${SHA.slice(0, 7)}: ready. The pull request's comment has the result, and the job summary has the full report.`,
     ]);
     expect(result.exitCode).toBe(0);
   });
@@ -268,7 +268,7 @@ describe("whether every check has finished", () => {
       reviewed: "true",
       "skipped-reason": "",
     });
-    expect(result.summary).toContain("Merge readiness: unknown — waiting for `e2e`");
+    expect(result.summary).toContain("nothing found. Waiting for `e2e`.");
   });
 
   test("a manual run with a failed and a running check is not ready", async () => {
@@ -278,7 +278,7 @@ describe("whether every check has finished", () => {
       routes: routes({ checkRuns, statuses: { statuses: [] } }),
     });
     expect(result.outputs.readiness).toBe("not ready");
-    expect(result.summary).toContain("1 failed, 1 still running");
+    expect(result.summary).toContain("Failed (1): `a`\n\nNot finished (1): `b`");
   });
 
   test("all 130 check runs on two pages are counted", async () => {
@@ -305,7 +305,7 @@ describe("whether every check has finished", () => {
         },
       }),
     });
-    expect(result.summary).toContain("130 checks passed");
+    expect(result.summary).toContain("Passed: 130");
   });
 
   describe("a cancelled check beside a passed one", () => {
@@ -618,7 +618,7 @@ describe("the updates in the report", () => {
     expect(summary).toContain("- `postcss`: `8.5.28` to `8.5.31`\n");
     expect(summary).toContain("- `@rolldown/binding-*` (15 packages): `1.2.7` to `1.2.14`\n");
     expect(summary).toContain("- `shiki`: added `4.5.0`\n");
-    expect(summary).toMatch(/### Could not verify\n\n- Bin names were unavailable .*\n\n---/);
+    expect(summary).toMatch(/### Could not verify\n\n- Bin names were unavailable .*\n\n---\n/);
   });
 
   test("a disagreement between the commit message and the diff is reported", async () => {

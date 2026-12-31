@@ -63,6 +63,7 @@ const factsOf = (more: Partial<Facts>): Facts => ({
   releases: [],
   sources: new Map([["devalue", "https://github.com/sveltejs/devalue"]]),
   use: { packages: [used()], actions: [], workarounds: [] },
+  warnings: [],
   notes: [],
   limits: [],
   ...more,
@@ -427,6 +428,24 @@ describe("the limits", () => {
     expect([items.length, total]).toEqual([300, 400]);
     expect(notes).toEqual([
       "[`devalue`](https://redirect.github.com/sveltejs/devalue/releases): 100 items could not be triaged, because a review sends at most 300 (`maxItems`).",
+    ]);
+  });
+
+  test("release notes about packages that are not installed are the first to be left out", async () => {
+    const { items: own, ...rest } = release("a", ["other", "own"]);
+    const releases = [
+      { ...rest, items: [{ ...own[0]!, otherPackages: ["client-ec2"] }, own[1]!] },
+      release("b", ["b"]),
+    ];
+    const updates = [update("a", "A"), update("b", "B")];
+    const cut = await run({ releases, updates }, undefined, { config: { maxItems: 2 } });
+    expect(cut.items.map(({ text }) => text)).toEqual(["own", "b"]);
+    // The next step compares the packages in this order, so it stays that of the tiers.
+    const { items } = await run({ releases, updates });
+    expect(items.map(({ text, otherPackages }) => [text, otherPackages])).toEqual([
+      ["other", ["client-ec2"]],
+      ["own", undefined],
+      ["b", undefined],
     ]);
   });
 

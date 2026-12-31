@@ -2,7 +2,7 @@ import { expect, test } from "vite-plus/test";
 import { gatherFacts } from "../src/facts.ts";
 import type { GitHub, PullRequest } from "../src/github.ts";
 import { projectFolder } from "./support/project.ts";
-import { recordedPull } from "./support/recorded.ts";
+import { recordedCase, recordedPull } from "./support/recorded.ts";
 
 /** A GitHub without releases, and a project that uses actions/checkout. */
 const github = (commits: unknown, diff: string | null) =>
@@ -42,6 +42,7 @@ test("the recorded github-actions update", async () => {
       unreadFiles: [],
       workarounds: [],
     },
+    warnings: [],
     notes: [`${noRelease} ${partly}`],
     limits: [],
   });
@@ -103,7 +104,38 @@ test.each([
   ],
 ])("a commit by %s is named", async (_case, commit, expected) => {
   const { pull, commits } = recordedPull("actions-update");
-  const { notes, updates } = await gather([...commits, { ...commits[0], ...commit }], null, pull);
-  expect(notes.join("\n")).toContain(expected);
+  const { warnings, updates } = await gather(
+    [...commits, { ...commits[0], ...commit }],
+    null,
+    pull,
+  );
+  expect(warnings.join("\n")).toContain(expected);
   expect(updates).toHaveLength(1);
+});
+
+test("release notes about packages that the project does not install are marked", async () => {
+  const { pull, commits, diff } = recordedCase("passing-checks");
+  const link = "[devalue](https://github.com/sveltejs/devalue";
+  const [commit] = commits as { commit: { message: string } }[];
+  const message = commit!.commit.message.replaceAll(link, `${link}/tree/HEAD/packages/lib-devalue`);
+  const files = {
+    "package.json": JSON.stringify({ devDependencies: { devalue: "5.9.0" } }),
+    "pnpm-lock.yaml": "packages:\n\n  devalue@5.9.0: {}\n",
+  };
+  const notes = "- lib-other: x\n- lib-devalue: y\n";
+  const server = {
+    ...github([{ ...commit, commit: { ...commit!.commit, message } }], diff),
+    releases: async () => ({
+      releases: [{ tag_name: "v5.9.3", name: "", body: notes, draft: false, prerelease: false }],
+      isCut: false,
+    }),
+    folders: async () => ["lib-devalue", "lib-other"],
+  } as unknown as GitHub;
+  const { releases } = await gatherFacts(server, { ...pull, body: "" }, projectFolder(files));
+  expect(
+    releases.flatMap(({ items }) => items.map(({ text, otherPackages }) => [text, otherPackages])),
+  ).toEqual([
+    ["lib-other: x", ["lib-other"]],
+    ["lib-devalue: y", undefined],
+  ]);
 });

@@ -164,10 +164,6 @@ export function readiness(checks: Check[] | null) {
 
 export type Readiness = ReturnType<typeof readiness>;
 
-export function readinessLine({ value, reason }: Readiness): string {
-  return `Merge readiness: ${value} — ${reason}`;
-}
-
 /**
  * Identifies the state of every check, so a review can tell whether anything changed since the
  * last one. It does not depend on the order in which the API lists the checks.

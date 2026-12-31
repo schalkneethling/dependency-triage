@@ -63,12 +63,32 @@ describe("a scheduled run", () => {
       "Reviewed pull request #1: ready.",
       "Reviewed pull request #2: ready.",
     ]);
-    expect(result.summary).toContain(
-      "### Pull request #2\n\nThe report is in the pull request's comment.",
-    );
+    expect(result.summary).toContain("### Pull request #2\n\n### Look further? No");
     expect(result.summary).toContain("Open pull requests by Dependabot: 2.");
-    expect(result.summary).not.toContain("Merge readiness");
     expect(result.exitCode).toBe(0);
+  });
+
+  test("leaves out the reports that do not fit into a job summary", async () => {
+    const pulls = Array.from({ length: 12 }, (_, index) => pull(index + 1));
+    const failing = {
+      check_runs: Array.from({ length: 100 }, (_, index) => ({
+        ...checkRuns[0],
+        id: index,
+        name: `${index}`.padEnd(200, "日"),
+        conclusion: "failure",
+      })),
+    };
+    const routes = {
+      ...list(...pulls),
+      ...Object.assign({}, ...pulls.map((each) => answers(each, failing))),
+    };
+    const result = await runAction({ ...schedule, routes });
+    expect(result.writes).toHaveLength(12);
+    expect(Buffer.byteLength(result.summary)).toBeGreaterThan(500_000);
+    expect(Buffer.byteLength(result.summary)).toBeLessThan(1_000_000);
+    expect(result.summary).toContain(
+      "### Pull request #12\n\nThe full report does not fit into this job summary. To see it, delete the comment on the pull request,",
+    );
   });
 
   test("finds a pull request on the second page of the list", async () => {
@@ -161,7 +181,7 @@ describe("a scheduled run", () => {
     };
     const result = await runAction({ ...schedule, routes });
     expect(result.exitCode).toBe(1);
-    expect(result.summary).toContain("Merge readiness: ready");
+    expect(result.summary).toContain("### Look further? No");
   });
 
   test("reads the configuration from the checkout", async () => {
@@ -209,7 +229,7 @@ describe("a scheduled run", () => {
     await runAction({ ...schedule, routes, env });
     const all = readFileSync(file, "utf8");
     rmSync(folder, { recursive: true });
-    expect(atSecond).toContain("Merge readiness: ready");
+    expect(atSecond).toContain("### Look further? No");
     expect(all.startsWith(atSecond)).toBe(true);
     expect(all.match(/### Pull request/g)).toHaveLength(2);
   });

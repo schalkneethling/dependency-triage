@@ -180,6 +180,7 @@ describe("a request to Claude", () => {
       max_tokens: 100,
       system: [{ type: "text", text: "Be brief.", cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: "Hi" }],
+      cache_control: { type: "ephemeral" },
       output_config: { effort: "medium", format: { type: "json_schema" } },
     });
     expect(sent!.body.tools).toHaveLength(3);
@@ -230,6 +231,8 @@ describe("a request to Claude", () => {
     const more = { tools: [], answer: undefined, isPrefixCacheable: false };
     const { turns } = await take({ messages: [() => message()] }, more);
     expect(turns()[0]!.body).not.toHaveProperty("tools");
+    // There is no second request that could read a cache.
+    expect(turns()[0]!.body).not.toHaveProperty("cache_control");
     expect(turns()[0]!.body.output_config).toEqual({ effort: "medium" });
     expect(turns()[0]!.body.system).toEqual([{ type: "text", text: "Be brief." }]);
   });
@@ -256,7 +259,7 @@ describe("a request to Claude", () => {
       output_tokens: 4000,
     };
     const { value } = await take({ messages: [() => message({ usage })] });
-    expect(value!.tokens).toEqual({ input: 321, output: 4000 });
+    expect(value!.tokens).toEqual({ input: 321, output: 4000, cacheRead: 300, cacheWrite: 20 });
   });
 
   test("gives up after 120 seconds without an answer", async () => {
@@ -419,6 +422,18 @@ describe("the federation", () => {
       workspace_id: "test-workspace",
     });
     expect(stub.exchanges()[0]!.headers.has("authorization")).toBe(false);
+  });
+
+  test("signs in once for requests that start at the same time", async () => {
+    const stub = claudeStub({ messages: [() => message()], expiresIn: 120 });
+    const takeTurn = connect(anthropic, stub);
+    const several = () => Promise.all([1, 2, 3].map(() => settle(takeTurn(request()))));
+    await several();
+    expect(stub.exchanges()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(119_000);
+    await several();
+    expect(stub.exchanges()).toHaveLength(2);
+    expect(stub.turns()).toHaveLength(6);
   });
 
   test("leaves out the optional IDs that are empty", async () => {
@@ -615,7 +630,11 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
         maxTurns: 10,
       });
       const { value } = await settle(loop);
-      const findings = readFindings(value!.answer ?? "", {
+      // The recording is older than the fields `change` and `needsWork`.
+      const answer = JSON.parse(value!.answer ?? "", (_key, entry) =>
+        entry?.itemId ? { change: "", needsWork: "no", ...entry } : entry,
+      );
+      const findings = readFindings(JSON.stringify(answer), {
         name: "Claude",
         package: "@fixture/tiny-serializer",
         itemIds: items.map(({ id }) => id),
@@ -635,16 +654,23 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
         expect(body.system).toEqual(was.body.system);
         expect(body.output_config).toEqual(was.body.output_config);
         expect(body.max_tokens).toBe(was.body.max_tokens);
-        expect(Object.keys(body).toSorted()).toEqual(Object.keys(was.body).toSorted());
+        // The recording is older than the cache of the conversation.
+        const { cache_control: _cache, ...rest } = body;
+        expect(Object.keys(rest).toSorted()).toEqual(Object.keys(was.body).toSorted());
       }
       const calls = turns.flatMap(({ response }) => response.body.content);
       const names = calls.filter(({ type }) => type === "tool_use").map(({ name }) => name);
       expect(ran).toEqual(names);
     });
 
-    test("had the schema of the findings, except for one kind that came later", () => {
+    test("had the schema of the findings, except for two fields and a kind that came later", () => {
       const { schema } = structuredClone(first.output_config.format);
-      const { kind } = schema.properties.findings.items.properties;
+      const { items } = schema.properties.findings;
+      items.properties.change = { type: "string" };
+      items.required.splice(1, 0, "change");
+      items.properties.needsWork = { type: "string", enum: ["yes", "no", "unknown"] };
+      items.required.splice(items.required.indexOf("workaround"), 0, "needsWork");
+      const { kind } = items.properties;
       kind.enum.splice(kind.enum.indexOf("feature"), 0, "data-collection");
       expect(schema).toEqual(findingsSchema);
     });
@@ -673,7 +699,7 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
         0,
       );
       const output = usages.reduce((sum, usage) => sum + usage.output_tokens, 0);
-      expect(result.tokens).toEqual({ input, output });
+      expect(result.tokens).toMatchObject({ input, output });
       expect(budget.used).toEqual({ input, output });
     });
 

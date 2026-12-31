@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { parseDiff } from "../src/core/diff.ts";
 import type { Update } from "../src/core/updates.ts";
-import { gatherUse } from "../src/use.ts";
+import { gatherUse, hasNoUse, isNotFound } from "../src/use.ts";
 import { projectFolder } from "./support/project.ts";
 import { recordedProject } from "./support/recorded.ts";
 
@@ -335,4 +335,65 @@ test("what was not searched is a limit for every ecosystem", () => {
       "Not searched for uses and workarounds: `vendor`.",
     );
   }
+});
+
+describe("a package that no package.json declares", () => {
+  const lockfile =
+    "lockfileVersion: '9.0'\n\npackages:\n\n  a@1.0.0:\n\nsnapshots:\n\n  a@1.0.0: {}\n\n  b@1.0.0:\n    dependencies:\n      a: 1.0.0\n";
+  const files = { ...manifest({ b: "1" }), "pnpm-lock.yaml": lockfile };
+  const diff = edit(files, "pnpm-lock.yaml", "a@1.0.0", "a@2.1.0");
+  const updates = [update("a", "2.1.0", "indirect")];
+
+  test("has the packages that need it, from the lockfile that changes", () => {
+    const found = use(files, updates, "npm", diff);
+    expect(found.packages).toEqual([]);
+    expect(found.undeclared).toMatchObject([{ name: "a", files: [], neededBy: ["b"] }]);
+    expect(hasNoUse(found, "a")).toBe(true);
+    expect(use(files, updates).undeclared).toMatchObject([{ neededBy: [] }]);
+  });
+
+  test("can still be in use", () => {
+    const found = use({ ...files, "x.js": 'import "a";' }, updates, "npm", diff);
+    expect(found.undeclared).toMatchObject([{ files: ["x.js"] }]);
+    expect(hasNoUse(found, "a")).toBe(false);
+  });
+
+  test("is not called unused when the update is direct, or a folder was not searched", () => {
+    const direct = use(files, [update("a")], "npm", diff);
+    expect(direct.undeclared).toMatchObject([{ isIndirect: false }]);
+    expect(hasNoUse(direct, "a")).toBe(false);
+    expect(hasNoUse(use({ ...files, "vendor/x.js": "" }, updates, "npm", diff), "a")).toBe(false);
+  });
+
+  test("is in use when a script runs a known command of it", () => {
+    const scripts = { "package.json": JSON.stringify({ scripts: { types: "tsc --noEmit" } }) };
+    const found = use(scripts, [update("typescript", "2.1.0", "indirect")]);
+    expect(found.undeclared).toMatchObject([{ isIndirect: true, scripts: ["types"] }]);
+    expect(hasNoUse(found, "typescript")).toBe(false);
+  });
+
+  test("has nothing that needs another version of it", () => {
+    const [other] = updates.map((entry) => ({ ...entry, from: "0.9.0" }));
+    expect(use(files, [other!], "npm", diff).undeclared).toMatchObject([{ neededBy: [] }]);
+  });
+
+  test("a lockfile that the pull request adds is not in the checkout", () => {
+    const { "pnpm-lock.yaml": _lockfile, ...rest } = files;
+    expect(use(rest, updates, "npm", diff).undeclared).toMatchObject([{ neededBy: [] }]);
+  });
+});
+
+test("a declared package can be in use although nothing was found", () => {
+  const isUnfound = (files: Record<string, string>, name = "a") => {
+    const found = use({ ...manifest({ [name]: "1" }), ...files }, [update(name)]);
+    expect(hasNoUse(found, name)).toBe(false);
+    return isNotFound(found, name);
+  };
+  expect(isUnfound({})).toBe(true);
+  expect(isUnfound({ "x.js": 'import "a";' })).toBe(false);
+  expect(isUnfound({ "x.js": "// WORKAROUND(a): slow" })).toBe(false);
+  expect(isUnfound({ "a.config.js": "export default {}" })).toBe(false);
+  expect(isUnfound({ ".github/workflows/ci.yml": "      - run: npx a" })).toBe(false);
+  expect(isUnfound({}, "@types/a")).toBe(false);
+  expect(isNotFound(use({}, [update("a")], "cargo"), "a")).toBe(false);
 });

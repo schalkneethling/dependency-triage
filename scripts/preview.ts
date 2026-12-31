@@ -44,7 +44,7 @@ export async function preview({
   }
   const pull = await github.pullRequest(Number(number));
   const { checks } = await readChecks(github, pull.head.sha, config.requiredChecks);
-  const { report } = await analyze({
+  const { comment, full } = await analyze({
     github,
     pull,
     checks,
@@ -59,7 +59,7 @@ export async function preview({
     env: { ...env, "INPUT_SUBQ-API-KEY": env.SUBQ_API_KEY },
     fetch,
   });
-  return report;
+  return `${comment}\n\n# Full report, for the job summary\n\n${full}`;
 }
 
 if (import.meta.main) {

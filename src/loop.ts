@@ -1,6 +1,12 @@
 import type { Schema } from "./core/schema.ts";
 import type { Message, Role, TakeTurn, Tool } from "./providers/text/types.ts";
-import { type ErrorKind, ProviderError, reasonOf, type Tokens } from "./providers/types.ts";
+import {
+  addTokens,
+  type ErrorKind,
+  ProviderError,
+  reasonOf,
+  type Tokens,
+} from "./providers/types.ts";
 import type { Tools } from "./tools.ts";
 
 // The conversation with a text model: it asks for tools, the Action runs them, and this repeats
@@ -19,6 +25,8 @@ const TOKENS_PER_RESULT = 200;
  */
 export function createBudget({ input, output }: Tokens) {
   const used = { input: 0, output: 0 };
+  let open = 0;
+  const waiting: (() => void)[] = [];
   const add = (tokens: Tokens) => {
     used.input += tokens.input;
     used.output += tokens.output;
@@ -32,6 +40,26 @@ export function createBudget({ input, output }: Tokens) {
         add(tokens);
       }
       return hasRoom;
+    },
+    /**
+     * Takes the most that a request can cost. When there is no room, it waits for the requests that
+     * are open, because most of what they took comes back. Call `close` when the request has ended.
+     */
+    async open(tokens: Tokens): Promise<boolean> {
+      while (!this.take(tokens)) {
+        if (open === 0) {
+          return false;
+        }
+        await new Promise<void>((resolve) => waiting.push(resolve));
+      }
+      open++;
+      return true;
+    },
+    close() {
+      open--;
+      for (const resolve of waiting.splice(0)) {
+        resolve();
+      }
     },
     /** Replaces what was taken for one request by what it cost. */
     settle(taken: Tokens, cost: Tokens) {
@@ -73,11 +101,7 @@ export async function runLoop({
   { tokens: Tokens } & ({ answer: string } | { answer: null; problem: string; ends: Ends })
 > {
   const { name, takeTurn } = provider;
-  const tokens = { input: 0, output: 0 };
-  const count = (cost: Tokens) => {
-    tokens.input += cost.input;
-    tokens.output += cost.output;
-  };
+  const tokens: Tokens = { input: 0, output: 0 };
   const stop = (problem: string, ends: Ends = "none") => ({ answer: null, problem, ends, tokens });
   // A shorter conversation can still fit, and one that does not fit sends nothing.
   const overBudget = "the review does not have enough tokens left for it";
@@ -89,9 +113,10 @@ export async function runLoop({
 
   for (let turns = 0; turns < maxTurns; turns++) {
     const most = { input, output: MAX_OUTPUT_PER_TURN };
-    if (!budget.take(most)) {
+    if (!(await budget.open(most))) {
       return stop(overBudget);
     }
+    let isOpen = true;
     let isOverBudget = false;
     let turn: Awaited<ReturnType<TakeTurn>>;
     try {
@@ -105,18 +130,23 @@ export async function runLoop({
         maxTokens: MAX_OUTPUT_PER_TURN,
         signal,
         // Nobody says whether a request that failed was free, so what was taken for it stays taken.
-        onRetry() {
-          isOverBudget = !budget.take(most);
-          return !isOverBudget;
+        // It counts as closed while this waits for room, or several of these would wait for each other.
+        async onRetry() {
+          budget.close();
+          isOpen = await budget.open(most);
+          isOverBudget = !isOpen;
+          return isOpen;
         },
       });
+      budget.settle(most, turn.tokens);
+      addTokens(tokens, turn.tokens);
     } catch (error) {
       if (!(error instanceof ProviderError)) {
         throw error;
       }
       if (error.isFree || error.tokens.input + error.tokens.output > 0) {
         budget.settle(most, error.tokens);
-        count(error.tokens);
+        addTokens(tokens, error.tokens);
       }
       return stop(
         isOverBudget
@@ -126,9 +156,11 @@ export async function runLoop({
             : reasonOf(error, name),
         isOverBudget ? "none" : (ENDS[error.kind] ?? "none"),
       );
+    } finally {
+      if (isOpen) {
+        budget.close();
+      }
     }
-    budget.settle(most, turn.tokens);
-    count(turn.tokens);
 
     switch (turn.stopReason) {
       case "end":
