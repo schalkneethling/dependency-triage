@@ -238,6 +238,7 @@ function factsOf(item: LabelledItem): Facts {
         versions: [],
       })),
     },
+    warnings: [],
     notes: [],
     limits: [],
   };

@@ -24,7 +24,7 @@ const calling = (...names: string[]) =>
 /** The limits of a review without a configuration file. */
 const limits = { input: defaultConfig.maxInputTokens, output: defaultConfig.maxOutputTokens };
 
-type Step = Turn | Error | ((request: Parameters<TakeTurn>[0]) => Turn);
+type Step = Turn | Error | ((request: Parameters<TakeTurn>[0]) => Turn | Promise<Turn>);
 
 /** Runs the loop with an adapter that replays a script, and repeats its last step. */
 async function run(
@@ -223,8 +223,8 @@ describe("the budget", () => {
     const allowed: boolean[] = [];
     const { requests, ...result } = await run(
       [
-        (request) => {
-          allowed.push(request.onRetry(), request.onRetry());
+        async (request) => {
+          allowed.push(await request.onRetry(), await request.onRetry());
           throw new ProviderError("retryable", "529");
         },
       ],
@@ -237,6 +237,60 @@ describe("the budget", () => {
       ends: "none",
     });
     expect(budget.used.input).toBeGreaterThan(4_000);
+  });
+
+  describe("with several conversations at the same time", () => {
+    /** A request that ends when the test says so. */
+    const pending = () => Promise.withResolvers<Turn>();
+
+    test("makes a request wait until an open one gives back what it did not use", async () => {
+      const budget = createBudget({ input: 400_000, output: 6_010 });
+      const first = pending();
+      const one = run([() => first.promise], { budget });
+      const two = run([turn()], { budget });
+      let isDone = false;
+      void two.then(() => (isDone = true));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(isDone).toBe(false);
+      first.resolve(turn());
+      expect((await one).answer).toBe("done");
+      expect((await two).answer).toBe("done");
+    });
+
+    test("lets a new try wait too, and does not count it as open meanwhile", async () => {
+      // Room for two requests, and for a third only when one of them gives something back.
+      const budget = createBudget({ input: 400_000, output: 12_010 });
+      const first = pending();
+      const one = run([() => first.promise], { budget });
+      const two = run(
+        [async (request) => ((await request.onRetry()) ? turn() : Promise.reject(new Error("no")))],
+        { budget },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      first.resolve(turn());
+      expect((await one).answer).toBe("done");
+      expect((await two).answer).toBe("done");
+      // The try that failed stays taken.
+      expect(budget.used.output).toBe(6_000 + 10 + 10);
+    });
+
+    test("ends all when each one waits for a new try, instead of waiting forever", async () => {
+      const budget = createBudget({ input: 400_000, output: 12_000 });
+      const retry = async (request: Parameters<TakeTurn>[0]) => {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        expect(await request.onRetry()).toBe(false);
+        throw new ProviderError("retryable", "529");
+      };
+      const outcomes = await Promise.all([run([retry], { budget }), run([retry], { budget })]);
+      for (const outcome of outcomes) {
+        expect(outcome).toMatchObject({
+          problem: `${limit}, after a request that failed`,
+          ends: "none",
+        });
+      }
+      // No request is open now, so another one does not wait.
+      expect(await run([turn()], { budget })).toMatchObject({ problem: limit });
+    });
   });
 
   test("is free again after a sign-in that failed, so the next reason is not the budget", async () => {

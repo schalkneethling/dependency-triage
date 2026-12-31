@@ -5,7 +5,6 @@ import {
   checksDigest,
   dropSuperseded,
   readiness,
-  readinessLine,
   statusBucket,
   toChecks,
   type Bucket,
@@ -53,9 +52,7 @@ describe("buckets", () => {
 
 describe("readiness of the recorded cases", () => {
   test("failing checks on #1457", () => {
-    expect(readinessLine(recorded("failing-checks"))).toBe(
-      "Merge readiness: not ready — 7 checks failed",
-    );
+    expect(recorded("failing-checks")).toEqual({ value: "not ready", reason: "7 checks failed" });
   });
 
   test.each([

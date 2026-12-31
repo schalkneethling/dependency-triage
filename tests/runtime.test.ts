@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { log, logError, maskSecret } from "../src/runtime.ts";
+import { log, logError, maskSecret, runUrl } from "../src/runtime.ts";
 
 let printed: string[];
 
@@ -44,4 +44,17 @@ test("logError writes one error annotation, whatever the text holds", () => {
 test("maskSecret writes one command, whatever the secret holds", () => {
   maskSecret("a%\n::error::b");
   expect(printed).toEqual(["::add-mask::a%25%0A::error::b"]);
+});
+
+test("the page of a run is the one of its attempt, because a later attempt has another summary", () => {
+  const env = {
+    GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_REPOSITORY: "o/r",
+    GITHUB_RUN_ID: "7",
+    GITHUB_RUN_ATTEMPT: "2",
+  };
+  expect(runUrl(env)).toBe("https://github.com/o/r/actions/runs/7/attempts/2");
+  for (const name of Object.keys(env)) {
+    expect(runUrl({ ...env, [name]: undefined })).toBe("");
+  }
 });

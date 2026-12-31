@@ -70,6 +70,8 @@ The prefilter tests only the head branch name and the triggering event, which a 
 
 Code computes the readiness line from the check runs' `status` and `conclusion` values ([check runs](https://docs.github.com/en/rest/checks/runs)) and the commit statuses' `state` values ([commit statuses](https://docs.github.com/en/rest/commits/statuses)), as the plugin's recorded cases and the owner's decision of 2026-12-15 define, `Merge readiness: ready | not ready | unknown — <reason>`, and no model output can change it. Each check run and each entry of `statuses[]` is mapped to a bucket first.
 
+**Changed on 2026-12-30:** the comment no longer has this line, because its first line and its list of checks already say the same. The rules stay, and the output `readiness` has their result.
+
 | Check run (REST)                                              | Bucket     |
 | ------------------------------------------------------------- | ---------- |
 | `completed` with `success`                                    | `pass`     |

@@ -3,8 +3,25 @@ import { prose } from "../core/text.ts";
 // What all providers have in common, whatever they are asked.
 
 export interface Tokens {
+  /** All input, also the parts below. */
   input: number;
   output: number;
+  /** The part of the input that came from a cache, which costs less. */
+  cacheRead?: number;
+  /** The part of the input that was written to a cache, which costs more. */
+  cacheWrite?: number;
+}
+
+/** Adds the tokens of one request to a sum. */
+export function addTokens(sum: Tokens, { input, output, cacheRead = 0, cacheWrite = 0 }: Tokens) {
+  sum.input += input;
+  sum.output += output;
+  if (cacheRead > 0) {
+    sum.cacheRead = (sum.cacheRead ?? 0) + cacheRead;
+  }
+  if (cacheWrite > 0) {
+    sum.cacheWrite = (sum.cacheWrite ?? 0) + cacheWrite;
+  }
 }
 
 /**

@@ -47,6 +47,9 @@ export const anthropic: TextProvider = {
         ],
         ...(tools.length > 0 && { tools: tools.map(toTool) }),
         messages: messages.map(toMessage),
+        // Each request of a conversation repeats the ones before it, so this caches them up to the
+        // last block: https://platform.claude.com/docs/en/build-with-claude/prompt-caching#automatic-caching
+        ...(tools.length > 0 && { cache_control: { type: "ephemeral" } }),
         // The default of the models differs, so the effort is always sent. A forced `tool_choice`
         // is not possible, because Sonnet 5.5 answers it with 400.
         output_config: {
@@ -134,12 +137,13 @@ function readTurn(answer: any): Turn {
   if (!isCount(usage?.input_tokens) || !isCount(usage.output_tokens)) {
     throw new ProviderError("invalid-answer", "it does not say how many tokens it used");
   }
+  const cacheRead = count(usage.cache_read_input_tokens);
+  const cacheWrite = count(usage.cache_creation_input_tokens);
   const tokens = {
-    input:
-      usage.input_tokens +
-      count(usage.cache_creation_input_tokens) +
-      count(usage.cache_read_input_tokens),
+    input: usage.input_tokens + cacheRead + cacheWrite,
     output: usage.output_tokens,
+    ...(cacheRead > 0 && { cacheRead }),
+    ...(cacheWrite > 0 && { cacheWrite }),
   };
   if (!Array.isArray(content)) {
     throw new ProviderError("invalid-answer", "it has no content", { tokens });

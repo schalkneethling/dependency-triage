@@ -7,6 +7,7 @@ import { codeSpan } from "./core/text.ts";
 import { ecosystem, parseUpdates, type Update } from "./core/updates.ts";
 import type { Commit, GitHub, PullRequest } from "./github.ts";
 import { gatherReleaseNotes } from "./notes.ts";
+import { markOtherPackages } from "./other-packages.ts";
 import { gatherUse, type Use } from "./use.ts";
 
 /** What plain code can say about the updates in a pull request. */
@@ -18,6 +19,8 @@ export interface Facts {
   /** The address of the repository of each package. */
   sources: Map<string, string>;
   use: Use;
+  /** Whole sentences about gaps that every reader must know, because the review misses a change. */
+  warnings: string[];
   /** Whole sentences for the "Could not verify" section. */
   notes: string[];
   /** The same, for gaps that every pull request of the project has. */
@@ -45,17 +48,18 @@ export async function gatherFacts(github: GitHub, pull: PullRequest, root: strin
   const { updates, notes } = parseUpdates({ message, body, files });
   const project = { root, ecosystem: ecosystem(pull.head.ref), updates };
   const read = await gatherReleaseNotes({ github, ...project, message, body });
+  const releases = await markOtherPackages({ github, root, files, message, ...read });
   const { notes: useNotes, limits, ...use } = gatherUse({ ...project, files });
   return {
     ecosystem: project.ecosystem,
     updates,
     lockfileOnly: lockfileOnlyChanges(lockfileChanges(files), updates),
-    releases: read.releases,
+    releases,
     sources: read.sources,
     use,
     limits,
+    warnings: foreignCommits(commits),
     notes: [
-      ...foreignCommits(commits),
       ...notes,
       ...(diff === null
         ? [

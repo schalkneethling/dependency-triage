@@ -149,6 +149,17 @@ export function createGitHub({
       }
       return { releases, isCut: url !== undefined };
     },
+    /** The folders inside a folder of a public repository on github.com. This needs no permission. */
+    async folders(source: string, path: string): Promise<string[]> {
+      const prefix = "https://github.com/";
+      if (new URL(apiUrl).host !== "api.github.com" || !source.startsWith(prefix)) {
+        return [];
+      }
+      const { data } = await getJson<{ name: string; type: string }[]>(
+        `${apiUrl}/repos/${source.slice(prefix.length)}/contents/${path}`,
+      );
+      return data.filter(({ type }) => type === "dir").map(({ name }) => name);
+    },
     comments: (number: number) => getAll(`/issues/${number}/comments`, (page: Comment[]) => page),
     // These three need the permission `pull-requests: write`.
     createComment: (number: number, body: string) =>

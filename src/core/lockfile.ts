@@ -140,6 +140,55 @@ export function importedVersion(lockfile: string, folder: string, name: string) 
   return undefined;
 }
 
+/**
+ * Lists the packages in a pnpm lockfile that depend on a package. Lockfile version 9 has their
+ * dependencies in `snapshots`, and earlier versions in `packages`. `packages` also has the ranges of
+ * peer dependencies, which name no package that brings another one in. Only the versions in
+ * `versions` count, because a lockfile can have several copies.
+ */
+export function dependentsOf(lockfile: string, name: string, versions: string[]): string[] {
+  const found = new Set<string>();
+  let [section, dependent, list] = ["", "", ""];
+  for (const line of lockfile.split(/\r?\n/)) {
+    const [, indent = "", key = "", value = ""] = /^( *)'?([^':]+)'?:(?: (.*))?$/.exec(line) ?? [];
+    if (!key) {
+      continue;
+    }
+    switch (indent.length) {
+      case 0:
+        section = key;
+        break;
+      case 2:
+        dependent = PACKAGE_KEY.exec(`+${line.replace(/ \{\}$/, "")}`)?.[2] ?? "";
+        break;
+      case 4:
+        list = key;
+        break;
+      case 6:
+        if (
+          key === name &&
+          versions.includes(value.replace(/[(\s].*$/, "")) &&
+          dependent &&
+          ["snapshots", "packages"].includes(section) &&
+          ["dependencies", "optionalDependencies"].includes(list)
+        ) {
+          found.add(dependent);
+        }
+    }
+  }
+  return [...found].sort();
+}
+
+/** Lists every package in a pnpm lockfile. One of version 5 gives none, because it has other keys. */
+export function packageNames(lockfile: string): string[] {
+  let section = "";
+  return lockfile.split(/\r?\n/).flatMap((line) => {
+    section = /^(\w+):/.exec(line)?.[1] ?? section;
+    const name = PACKAGE_KEY.exec(`+${line.replace(/ \{\}$/, "")}`)?.[2];
+    return name && ["packages", "snapshots"].includes(section) ? [name] : [];
+  });
+}
+
 /** Leaves out the versions of the updates that the pull request names. */
 export function lockfileOnlyChanges(
   changes: LockfileChange[],

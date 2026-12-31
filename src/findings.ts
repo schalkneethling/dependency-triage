@@ -5,12 +5,13 @@ import type { Tools } from "./tools.ts";
 // What a text model says about each release note, and the checks on it. The model can be wrong, and
 // a release note can try to direct it, so a finding counts only as far as the tools support it.
 
-/** Spike #3 recorded that both models accept this schema, without `data-collection`. */
+/** Spike #3 recorded that both models accept this schema, before it had `change`, `needsWork`, and `data-collection`. */
 export const findingsSchema = fields({
   findings: {
     type: "array",
     items: fields({
       itemId: { type: "string" },
+      change: { type: "string" },
       kind: {
         type: "string",
         enum: [
@@ -33,6 +34,8 @@ export const findingsSchema = fields({
       },
       searched: { type: "array", items: { type: "string" } },
       explanation: { type: "string" },
+      // After the explanation, because a model writes the fields in this order.
+      needsWork: { type: "string", enum: ["yes", "no", "unknown"] },
       workaround: {
         anyOf: [
           fields({
@@ -58,7 +61,8 @@ export interface Finding extends Omit<Said, "impact"> {
 
 /**
  * Checks the last answer of a model. Without findings, `problem` says why, as the end of a sentence
- * that starts with "because". `notes` are whole sentences for the "Could not verify" section.
+ * that starts with "because". `notes` are whole sentences for the "Could not verify" section. The
+ * counts have their own function, because a package can have several answers.
  */
 export function readFindings(
   answer: string,
@@ -78,7 +82,7 @@ export function readFindings(
     /** Whether the list names every file that has to do with the package. */
     isComplete: boolean;
   },
-): { findings: Finding[]; notes: string[] } | { findings: null; problem: string } {
+): ({ findings: Finding[]; notes: string[] } & Counts) | { findings: null; problem: string } {
   const parsed = parse(answer);
   if (!fits(findingsSchema, parsed)) {
     return {
@@ -109,31 +113,42 @@ export function readFindings(
 
   const known = parsed.findings.filter(({ itemId }) => itemIds.includes(itemId));
   const label = codeSpan(packageName);
-  const unknown = parsed.findings.length - known.length;
   const groups = Map.groupBy(known.map(check), ({ itemId }) => itemId);
-  const missing = new Set(itemIds).size - groups.size;
   return {
     // When a model says two things about one release note, the more serious one counts.
     findings: [...groups.values()].map(
-      (group) => group.toSorted((a, b) => ranks[b.impact] - ranks[a.impact])[0]!,
+      (group) => group.toSorted((a, b) => seriousness(b) - seriousness(a))[0]!,
     ),
-    notes: [
-      ...unreadable.map((file) => `${label}: ${codeSpan(file)} could not be read by ${name}.`),
-      ...(unknown > 0
-        ? [
-            `${label}: ${unknown === 1 ? "one finding" : `${unknown} findings`} of ${name} ${unknown === 1 ? "was" : "were"} dropped, because no release note with that ID was sent.`,
-          ]
-        : []),
-      ...(missing > 0
-        ? [
-            `${label}: ${name} said nothing about ${missing === 1 ? "one release note" : `${missing} release notes`} that it was asked about.`,
-          ]
-        : []),
-    ],
+    notes: unreadable.map((file) => `${label}: ${codeSpan(file)} could not be read by ${name}.`),
+    unknown: parsed.findings.length - known.length,
+    missing: new Set(itemIds).size - groups.size,
   };
 }
 
+interface Counts {
+  /** The findings about a release note that was not sent. */
+  unknown: number;
+  /** The release notes without a finding. */
+  missing: number;
+}
+
+/** Writes the sentences about the counts of all answers about one package. */
+export function countNotes(packageName: string, name: string, { unknown, missing }: Counts) {
+  const label = codeSpan(packageName);
+  return [
+    unknown > 0
+      ? `${label}: ${unknown === 1 ? "one finding" : `${unknown} findings`} of ${name} ${unknown === 1 ? "was" : "were"} dropped, because no release note with that ID was sent.`
+      : "",
+    missing > 0
+      ? `${label}: ${name} said nothing about ${missing === 1 ? "one release note" : `${missing} release notes`} that it was asked about.`
+      : "",
+  ].filter(Boolean);
+}
+
 const ranks = { "not-affected": 0, "unable-to-determine": 1, impacts: 2 };
+/** Work that somebody has to do counts more than any impact. A doubt about it only breaks a tie. */
+const seriousness = ({ impact, needsWork }: Finding) =>
+  (needsWork === "yes" ? 10 : 0) + 2 * ranks[impact] + (needsWork === "unknown" ? 1 : 0);
 
 function judge(
   impact: Said["impact"],
