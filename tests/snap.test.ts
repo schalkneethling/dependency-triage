@@ -140,12 +140,14 @@ describe("a review with a model that is not posted", () => {
     let reads = 0;
     return { "/pulls/1457": () => (reads++ === 0 ? passing.pull : moved), ...more };
   };
+  /** Without the reply to the person who asked, which is not about the count. */
+  const reportWrites = ({ writes }: Awaited<ReturnType<typeof runAction>>) =>
+    writes.filter(({ body }) => !body.startsWith("<!-- dependency-review:notice -->"));
 
   test("counts in the report, whose text stays", async () => {
-    const { writes, data, exitCode, outputs } = await reviewWith({
-      comments: [earlier(4)],
-      routes: meanwhile({}),
-    });
+    const result = await reviewWith({ comments: [earlier(4)], routes: meanwhile({}) });
+    const { data, exitCode, outputs } = result;
+    const writes = reportWrites(result);
     expect(outputs["skipped-reason"]).toBe("head-moved");
     expect(writes.map(({ request }) => request)).toEqual(["PATCH /issues/comments/5"]);
     expect(writes[0]!.body).toBe(earlier(5).body);
@@ -177,22 +179,22 @@ describe("a review with a model that is not posted", () => {
   });
 
   test("does not count when no model answered", async () => {
-    const { writes } = await reviewWith({
+    const result = await reviewWith({
       comments: [earlier(4)],
       inputs: { "subq-api-key": "" },
       routes: meanwhile({}),
     });
-    expect(writes).toEqual([]);
+    expect(reportWrites(result)).toEqual([]);
   });
 
-  test("posts nothing when there is no report", async () => {
-    const { writes, exitCode } = await reviewWith({ routes: meanwhile({}) });
-    expect([writes, exitCode]).toEqual([[], 0]);
+  test("posts no report when there is none", async () => {
+    const result = await reviewWith({ routes: meanwhile({}) });
+    expect([reportWrites(result), result.exitCode]).toEqual([[], 0]);
   });
 
   test("is counted once when the update answered 502 but was applied", async () => {
     let isApplied = false;
-    const { writes } = await reviewWith({
+    const result = await reviewWith({
       routes: meanwhile({
         [LIST]: () => [earlier(isApplied ? 5 : 4)],
         "PATCH /issues/comments/5": () => {
@@ -201,7 +203,7 @@ describe("a review with a model that is not posted", () => {
         },
       }),
     });
-    expect(writes).toHaveLength(1);
+    expect(reportWrites(result)).toHaveLength(1);
   });
 
   test("fails the run when it cannot be counted", async () => {

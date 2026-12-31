@@ -1,10 +1,10 @@
-# Issue #9: one comment for each pull request, replaced on a new review key, and marked as outdated.
+# Issue #9: one comment with the report for each pull request, replaced on a new review key, and marked as outdated.
 #
 # Scenarios tagged @test run under "vp test", in the file the tag's comment names.
 # Scenarios tagged @github need a real pull request; they are settled by the first release (#11).
 # This repository has no Cucumber runner; these scenarios are the QA guide.
 
-Feature: Keep exactly one comment on a pull request, for its current commit
+Feature: Keep exactly one report on a pull request, for its current commit
 
   Background:
     Given pull request #1457 is open, by Dependabot, with the head commit c3e07ef
@@ -35,8 +35,33 @@ Feature: Keep exactly one comment on a pull request, for its current commit
   @test
   Scenario: The same review key
     Given a report with the head commit and the digest of the current check states
-    When the review runs
+    When an event starts the review
     Then nothing is written, and skipped-reason is "already-reviewed"
+
+  @test
+  Scenario Outline: A person asked for a review that does not run
+    Given a workflow_dispatch run that ends with skipped-reason "<reason>"
+    When the run ends
+    Then a second comment says why there is no new report and what to do
+    And it replaces the replies to earlier requests
+    And the next report deletes it
+
+    Examples:
+      | reason           |
+      | already-reviewed |
+      | head-moved       |
+      | checks-changed   |
+      | not-open         |
+
+  @test
+  Scenario: A report appears while the requested review runs
+    When a workflow_dispatch run finds a report with its review key right before it writes
+    Then there is no reply, because that report is new
+
+  @test
+  Scenario: A person asked for a review of a pull request that is not from Dependabot
+    When a workflow_dispatch run ends with skipped-reason "not-reviewable"
+    Then nothing is written
 
   @test
   Scenario: The head moves while the review runs

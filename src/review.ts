@@ -16,11 +16,13 @@ import { type Comment, createGitHub, type GitHub, type PullRequest } from "./git
 import { withRetries } from "./http.ts";
 import {
   countModelReviews,
+  deleteNotices,
   deleteOlderReports,
   isAlreadyReviewed,
   markOutdated,
   recordModelReviews,
   reportBody,
+  writeNotice,
   writeReport,
 } from "./post.ts";
 import { textProviders, triageProviders } from "./providers/index.ts";
@@ -115,9 +117,15 @@ export async function review({
       return sweep(github, { provider, textProvider });
     }
 
+    const isManual = trigger.kind === "manual";
     const found = await findPullRequest(github, trigger);
     if ("skip" in found) {
-      return stop(found.skip);
+      stop(found.skip);
+      // Nothing is written on a pull request that is not from Dependabot.
+      if (isManual && found.skip === "not-open") {
+        await reply(github, trigger.number, found.skip);
+      }
+      return;
     }
     const { number, head } = found.pull;
     summary.push(`Pull request #${number} at commit \`${head.sha.slice(0, 7)}\`.`);
@@ -128,12 +136,15 @@ export async function review({
       return stop("checks-pending");
     }
 
-    const isManual = trigger.kind === "manual";
     const finished = trigger.kind === "commit" ? trigger.finished : undefined;
     const checkout = { ...readCheckout(), provider, textProvider };
     const result = await reviewPull(github, found.pull, { ...checkout, isManual, finished });
     if ("skip" in result) {
-      return stop(result.skip);
+      stop(result.skip);
+      if (isManual && !result.isAnswered) {
+        await reply(github, number, result.skip);
+      }
+      return;
     }
     outputs.readiness = result.readiness;
     summary.push(result.full);
@@ -173,7 +184,7 @@ export async function review({
         summary.push(
           isFitting
             ? result.full
-            : "The full report does not fit into this job summary. To see it, delete the comment on the pull request, and start a review of this pull request alone. The count for `maxModelReviews` then starts again at zero.",
+            : "The full report does not fit into this job summary. To see it, delete the comment with the report on the pull request, and start a review of this pull request alone. The count for `maxModelReviews` then starts again at zero.",
         );
         if (await finish(github, number, result)) {
           log(`Reviewed pull request #${number}: ${result.readiness}.`);
@@ -186,6 +197,15 @@ export async function review({
     }
   };
 
+  /** Answers a person who asked for a review that did not run. */
+  const reply = async (github: GitHub, number: number, reason: SkipReason) => {
+    try {
+      await writeNotice(github, number, reason);
+    } catch (error) {
+      fail("The reply could not be written", messageOf(error));
+    }
+  };
+
   /** Reports a comment that could not be written, or deletes the older ones. */
   const finish = async (github: GitHub, number: number, { problem }: { problem: string }) => {
     outputs.reviewed = "true";
@@ -193,12 +213,21 @@ export async function review({
       fail("The comment could not be written", problem);
       return false;
     }
-    await cleanUp(github, github.comments(number));
+    await cleanUp(github, github.comments(number), { isAnswered: true });
     return true;
   };
-  const cleanUp = async (github: GitHub, comments: Comment[] | Promise<Comment[]>) => {
+  const cleanUp = async (
+    github: GitHub,
+    comments: Comment[] | Promise<Comment[]>,
+    { isAnswered = false } = {},
+  ) => {
     try {
-      await deleteOlderReports(github, await comments);
+      const listed = await comments;
+      await deleteOlderReports(github, listed);
+      // A new report answers the request that an earlier notice is about.
+      if (isAnswered) {
+        await deleteNotices(github, listed);
+      }
     } catch (error) {
       fail("An older comment could not be deleted", messageOf(error));
     }
@@ -223,7 +252,10 @@ export async function review({
       isManual: boolean;
       finished?: number;
     },
-  ): Promise<{ skip: SkipReason } | { readiness: string; full: string; problem: string }> => {
+  ): Promise<
+    | { skip: SkipReason; isAnswered?: boolean }
+    | { readiness: string; full: string; problem: string }
+  > => {
     const { number, head } = pull;
     const { checks, error } = await readChecks(github, head.sha, config.requiredChecks);
     if (checks === null) {
@@ -311,8 +343,11 @@ export async function review({
     } catch (error) {
       problem = messageOf(error);
     }
-    if (reason === "already-reviewed") {
-      await cleanUp(github, github.comments(number));
+    // The report appeared while this run worked: another run wrote it, or this one did and GitHub
+    // answered with an error. Either way it is new, so it answers a request.
+    const isAnswered = reason === "already-reviewed";
+    if (isAnswered) {
+      await cleanUp(github, github.comments(number), { isAnswered });
     }
     // A report that was written has the count, and when GitHub refused it, it would refuse this too.
     if (isModelUsed && !isWriting) {
@@ -323,7 +358,7 @@ export async function review({
       }
     }
     if (reason) {
-      return { skip: reason };
+      return { skip: reason, isAnswered };
     }
     return { readiness, full, problem };
   };

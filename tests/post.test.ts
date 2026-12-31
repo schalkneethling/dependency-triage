@@ -480,6 +480,136 @@ describe("checks that change while the review runs", () => {
   });
 });
 
+describe("a request that ends without a review", () => {
+  const request = (extra?: Record<string, unknown>) =>
+    runAction({
+      event: "workflow_dispatch",
+      inputs: { "pull-request": "1457", ...NO_MODEL },
+      routes: routes(extra),
+    });
+  const NOTICE = "<!-- dependency-review:notice -->";
+  const url = `https://github.com/${REPO}/pull/1457#issuecomment-5`;
+  const current = { ...report(5, { headSha: SHA }), html_url: url };
+  const notice = (id: number, user: object | null = bot) => ({
+    id,
+    user,
+    body: `${NOTICE}\n**Not reviewed.**`,
+  });
+
+  test("a reply links to the report of the same commit and says how to get a new one", async () => {
+    const result = await request({ [LIST]: [current] });
+    expect(requestsOf(result)).toEqual([`POST ${COMMENTS}`]);
+    expect(result.writes[0]!.body).toBe(
+      `${NOTICE}\n**Not reviewed again.** The [report](${url}) is already about commit ${SHA.slice(0, 7)}, and no check has another result since then. To get a new report anyway, delete that comment and request the review again. The count for \`maxModelReviews\` then starts again at zero.`,
+    );
+    expect(result.outputs["skipped-reason"]).toBe("already-reviewed");
+    expect(result.exitCode).toBe(0);
+  });
+
+  test("the reply does not ask to delete a report that disappeared meanwhile", async () => {
+    const result = await request({ [LIST]: inTurn([current], []) });
+    expect(result.writes[0]!.body).toBe(
+      `${NOTICE}\n**Not reviewed.** The report was deleted while this run looked at it. To get a new one, request the review again.`,
+    );
+  });
+
+  test.each([
+    [
+      "head-moved",
+      {
+        "/pulls/1457": inTurn(passing.pull, {
+          ...passing.pull,
+          head: { ...passing.pull.head, sha: NEW_SHA },
+        }),
+      },
+      "**Not reviewed.** A new commit arrived while the review ran. If no report about it follows by itself, request the review again.",
+    ],
+    [
+      "checks-changed",
+      {
+        [`/commits/${SHA}/check-runs?per_page=100`]: inTurn(
+          { check_runs: passing.checkRuns },
+          { check_runs: passing.checkRuns.slice(1) },
+        ),
+      },
+      "**Not reviewed.** A check got another result while the review ran. If no report with that result follows by itself, request the review again.",
+    ],
+    [
+      "not-open",
+      { "/pulls/1457": { ...passing.pull, state: "closed" } },
+      "**Not reviewed.** The pull request was already closed.",
+    ],
+    [
+      "not-open",
+      { "/pulls/1457": inTurn(passing.pull, { ...passing.pull, state: "closed" }) },
+      "**Not reviewed.** The pull request was already closed.",
+    ],
+  ])("a reply gives the reason %s", async (reason, extra, text) => {
+    const result = await request(extra);
+    expect(requestsOf(result)).toEqual([`POST ${COMMENTS}`]);
+    expect(result.writes[0]!.body).toBe(`${NOTICE}\n${text}`);
+    expect(result.outputs["skipped-reason"]).toBe(reason);
+  });
+
+  test("a new reply replaces the older ones, but no comment by anyone else", async () => {
+    const octocat = { login: "octocat", type: "User" };
+    const result = await request({ [LIST]: [current, notice(6), notice(7, octocat), notice(8)] });
+    expect(requestsOf(result)).toEqual([
+      "DELETE /issues/comments/6",
+      "DELETE /issues/comments/8",
+      `POST ${COMMENTS}`,
+    ]);
+  });
+
+  test("a new report removes the reply, and does not take it for a report", async () => {
+    const result = await reviewWith({ [LIST]: [report(5), notice(6)] });
+    expect(requestsOf(result)).toEqual(["PATCH /issues/comments/5", "DELETE /issues/comments/6"]);
+  });
+
+  test("a report that appeared while the review ran is the answer, so there is no reply", async () => {
+    const result = await request({ [LIST]: inTurn([notice(4)], [notice(4), current]) });
+    expect(requestsOf(result)).toEqual(["DELETE /issues/comments/4"]);
+    expect(result.outputs["skipped-reason"]).toBe("already-reviewed");
+  });
+
+  test("an event that nobody asked for writes no reply, and leaves an earlier one", async () => {
+    const result = await reviewWith({ [LIST]: [current, notice(6)] });
+    expect(result.writes).toEqual([]);
+  });
+
+  test.each(["open", "closed"])("an %s pull request by a person gets no reply", async (state) => {
+    const pull = { ...passing.pull, state, user: { login: "octocat", type: "User" } };
+    const result = await request({ "/pulls/1457": pull });
+    expect(result.writes).toEqual([]);
+    expect(result.outputs["skipped-reason"]).toBe("not-reviewable");
+  });
+
+  test.each([403, 502])("a reply that GitHub answers with %i fails the run", async (status) => {
+    const result = await request({
+      [LIST]: [current],
+      [`POST ${COMMENTS}`]: new Reply({ status }),
+    });
+    // After a 502, the reply can be there, so it is not sent again.
+    expect(requestsOf(result)).toEqual([`POST ${COMMENTS}`]);
+    expect(result.exitCode).toBe(1);
+    expect(result.outputs["skipped-reason"]).toBe("already-reviewed");
+    expect(result.summary).toContain(
+      `The reply could not be written: \`api.github.com answered ${status}`,
+    );
+  });
+
+  test("a reply that a rate limit refused is sent again", async () => {
+    const result = await afterWaiting(
+      request({
+        [LIST]: [current],
+        [`POST ${COMMENTS}`]: inTurn(new Reply({ status: 429 }), undefined),
+      }),
+    );
+    expect(requestsOf(result)).toEqual([`POST ${COMMENTS}`, `POST ${COMMENTS}`]);
+    expect(result.exitCode).toBe(0);
+  });
+});
+
 describe("checks that start on a new commit", () => {
   const start = (comments: unknown[], extra?: Record<string, unknown>, action = "requested") =>
     runAction({

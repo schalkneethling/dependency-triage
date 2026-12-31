@@ -157,7 +157,7 @@ Write this comment on an open pull request from Dependabot:
 /dependency-triage review
 ```
 
-The command must be at the start of the comment. Only people with write access to the repository can use it, because a review can cost you money. An 👀 reaction shows that the run was started. The Action then writes nothing when the pull request is closed, or when neither its commit nor its checks have changed since the last review.
+The command must be at the start of the comment. Only people with write access to the repository can use it, because a review can cost you money. An 👀 reaction shows that the run was started. When there is no new report, for example because neither the commit nor the checks have changed since the last review, a [reply](#the-comment) on the pull request gives the reason.
 
 You can also open the **Actions** tab, select **Dependency triage**, and run the workflow with the number of the pull request. The answer appears as a comment on that pull request, and the job summary has the full report.
 
@@ -187,7 +187,7 @@ The Action can also review each pull request by itself once its checks have fini
 
 ## What starts a review
 
-The Action reviews a pull request once every check and every workflow run on its newest commit has finished. Each event only makes it look, and the Action itself reads the checks and the runs and decides. This section is about the [automatic workflow](#step-5-review-without-being-asked-optional). A review on request does not wait for the checks. It writes nothing when nothing has changed, or when a person or a fork opened the pull request, as the last two rows say.
+The Action reviews a pull request once every check and every workflow run on its newest commit has finished. Each event only makes it look, and the Action itself reads the checks and the runs and decides. This section is about the [automatic workflow](#step-5-review-without-being-asked-optional). A review on request does not wait for the checks. When there is no new report, a [reply](#the-comment) gives the reason. When a person or a fork opened the pull request, it writes nothing, as the last row says.
 
 | Case                                                      | What happens                                                                                                                                                                             |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -322,7 +322,9 @@ One review uses at most `maxInputTokens` and `maxOutputTokens`, and one conversa
 
 ## The comment
 
-The Action keeps one comment on each pull request, and needs the permission `pull-requests: write` for it. It writes the comment again when the pull request has a new commit or a check has a new result. When neither changed, it writes nothing.
+The Action keeps one comment with its report on each pull request, and needs the permission `pull-requests: write` for it. It writes the comment again when the pull request has a new commit or a check has a new result. When neither changed, it does not review again, so that nobody pays twice for the same answer.
+
+When you asked for that review yourself, a second comment says why there is no new report and links to the one that is there. To get a new report anyway, for example after you moved to a newer version of the Action, delete the comment with the report and request the review again. You also get such a reply when the pull request is closed, or when a new commit or another check result arrived while the review ran. The next reply or report replaces it. A run that fails does not reply, so look for the reason in the log of the run.
 
 When the checks of a new commit start, the comment first says `outdated: commit 9ab41d2 is being checked`, and names the older commit that the review is about. This needs a workflow that also runs on the `workflow_run` type `requested`, as the example does.
 
@@ -330,7 +332,7 @@ Several runs can work on the same pull request at the same moment. Right before 
 
 The comment holds a small block of data that the page does not show, and the Action keeps nothing anywhere else. It counts the reviews of the pull request that used a model, so when you delete the comment, the count for `maxModelReviews` starts again at zero.
 
-The Action changes and deletes only comments by `github-actions[bot]` that start with its own marker. The [full report](#what-the-full-report-has) is in the job summary, also when the comment cannot be written. A scheduled run puts the reports of all its pull requests there, and leaves out one that does not fit into GitHub's limit of 1 MiB.
+The Action changes and deletes only comments by `github-actions[bot]` that start with one of its own markers. The [full report](#what-the-full-report-has) is in the job summary, also when the comment cannot be written. A scheduled run puts the reports of all its pull requests there, and leaves out one that does not fit into GitHub's limit of 1 MiB.
 
 ## What the comment says
 
@@ -420,7 +422,7 @@ A quoted release note starts with the package, the version, and the heading that
 
 When nothing compares a breaking change with your code, the report uses only what it knows about the use of the package. If nothing imports or configures the package and no package script, workflow, or shell script runs it, the report says that nothing was found. Only for a package that comes in through others does it add that the change should not impact the code of your project. A package that your project declares can be loaded by another one, as Next.js does with `react-dom`, so there the question stays open. The search does not know every way to run a command: it misses one that code starts, and a YAML list that has the command and its arguments on separate lines. It also misses an import with a computed name, such as `import(name)`. The report says that too.
 
-When SubQ rejects the key, does not answer, or refuses a release note, the report says how many release notes of each package were not triaged and links to the releases. It does the same with what is not answered after 10 minutes, and stops the requests that are still open. No other model takes over. The Action does not review the same commit with the same check results twice, so to try again after you have fixed the key, delete the comment and run the workflow by hand.
+When SubQ rejects the key, does not answer, or refuses a release note, the report says how many release notes of each package were not triaged and links to the releases. It does the same with what is not answered after 10 minutes, and stops the requests that are still open. No other model takes over. The Action does not review the same commit with the same check results twice, so to try again after you have fixed the key, delete the comment with the report and run the workflow by hand.
 
 ### What Claude says about them
 
