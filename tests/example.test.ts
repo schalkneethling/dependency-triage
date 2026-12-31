@@ -84,8 +84,8 @@ describe("the example workflow for reviews on request", () => {
   });
 
   test.each([
-    ["the command", comment("/dependency-triage review")],
-    ["the command with text after it", comment("/dependency-triage review\r\n\r\nThanks!")],
+    ["the command", comment("dependency-triage review")],
+    ["the command with text after it", comment("dependency-triage review\r\n\r\nThanks!")],
   ])("%s starts the request", (_name, github) => {
     expect(runs(request, github)).toBe(true);
     expect(runs(review, github)).toBe(false);
@@ -93,11 +93,12 @@ describe("the example workflow for reviews on request", () => {
 
   test.each([
     ["another comment", comment("Looks good")],
-    ["a quoted command", comment("> /dependency-triage review")],
-    ["a comment on an issue", comment("/dependency-triage review", { pull_request: undefined })],
+    ["a quoted command", comment("> dependency-triage review")],
+    ["the command inside a sentence", comment("I like the dependency-triage review")],
+    ["a comment on an issue", comment("dependency-triage review", { pull_request: undefined })],
     [
       "a pull request of a person",
-      comment("/dependency-triage review", { user: { login: "octocat" } }),
+      comment("dependency-triage review", { user: { login: "octocat" } }),
     ],
   ])("%s starts nothing", (_name, github) => {
     expect(runs(request, github)).toBe(false);
