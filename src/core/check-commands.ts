@@ -240,9 +240,9 @@ const CONTROL = new Set(
 const MAX_SHELL_LENGTH = 20_000;
 // GitHub puts the value into the line before the shell reads it, so it can hold `|| true`, or a quote
 // that ends a text. The values of a matrix are in the workflow. Of the others, only those are here
-// that nobody can choose freely, unlike a title or the name of a branch.
+// that nobody can choose freely, unlike a title, the name of a branch, or a folder of a runner.
 const IS_PLAIN_VALUE =
-  /^\$\{\{\s*(?:matrix\.[\w.-]+|github\.(?:actor|event_name|repository|repository_owner|run_attempt|run_id|run_number|sha|workspace)|runner\.(?:arch|os|temp|tool_cache))\s*\}\}$/;
+  /^\$\{\{\s*(?:matrix\.[\w.-]+|github\.(?:actor|event_name|repository|repository_owner|run_attempt|run_id|run_number|sha)|runner\.(?:arch|os))\s*\}\}$/;
 
 /**
  * Whether the lines of a text do not stand on their own, so that nothing in it can be followed. The
@@ -467,7 +467,7 @@ const STARTS_SCRIPTS = /["'`](?:pnpm|npm|yarn|bun|vp|vpr)[\s"'`]/;
 // Without one of these, the file ends without an error when a script fails. A fixed exit code can also
 // be for a wrong call of the file.
 const PASSES_ON_FAILURE =
-  /\bexitCode\s*(?:\|\||\?\?)?=(?!=)|\bprocess\.exit\(\s*[^\s\d)]|\bexec(?:File)?Sync\(/;
+  /\bprocess\.exitCode\s*(?:\|\||\?\?)?=(?!=|\s*0\b)|\bprocess\.exit\(\s*[^\s\d)]|\bexec(?:File)?Sync\(/;
 
 interface Selection {
   /** The words after the options. */

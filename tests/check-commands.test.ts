@@ -318,7 +318,7 @@ describe("a command", () => {
     ["pnpm test ${ARGS}", "vitest run ${ARGS}"],
     ["pnpm test --os=${{ matrix.os }}", "vitest run --os=${{ matrix.os }}"],
     ["pnpm test --run=${{ github.run_id }}", "vitest run --run=${{ github.run_id }}"],
-    ['pnpm test "${{ runner.temp }}"', 'vitest run "${{ runner.temp }}"'],
+    ['pnpm test "${{ runner.os }}"', 'vitest run "${{ runner.os }}"'],
     ['pnpm test "a \\" && b"', 'vitest run "a \\" && b"'],
     ["pnpm test '`x`'", "vitest run '`x`'"],
     ["pnpm test a=b", "vitest run a=b"],
@@ -384,6 +384,9 @@ describe("a command", () => {
     // A quote in the value ends the text.
     ['pnpm test "${{ github.event.pull_request.title }}"'],
     ["pnpm test '${{ inputs.a }}'"],
+    // Whoever sets up a runner chooses its folders.
+    ["pnpm test ${{ github.workspace }}"],
+    ["pnpm test ${{ runner.temp }}"],
     ["pnpm test | tee x"],
     ["pnpm test & wait"],
     ["(pnpm test)"],
@@ -522,6 +525,16 @@ describe("a script that runs other scripts", () => {
 
   test.each([
     ["it hides a failure", "node each.mjs lint test", { "each.mjs": start }],
+    [
+      "it always ends without an error",
+      "node each.mjs lint test",
+      { "each.mjs": `${start}; process.exitCode = 0;` },
+    ],
+    [
+      "it only remembers a failure",
+      "node each.mjs lint test",
+      { "each.mjs": `const exitCode = ${start}.status;` },
+    ],
     [
       "it stops only for a wrong call",
       "node each.mjs lint test",
