@@ -6078,8 +6078,8 @@ function promptFor(points, { facts, reader, pullUrl }) {
 		...listed,
 		...more > 0 ? [`- and ${more} more`] : [],
 		...points.slice(0, MAX_TASKS).flatMap(({ label, packages, change, link, also = [], meaning, places, task }, index) => {
-			const names = listOf$1(shortened(packages, MAX_NAMED));
-			const about = line([label, names].filter(Boolean).join(", "), 250);
+			const names = listOf$1(shortened(packages, MAX_NAMED, (name) => cut$1(name, 100)));
+			const about = line([label, names].filter(Boolean).join(", "), 1e3);
 			const [first, ...others] = [{
 				change,
 				link

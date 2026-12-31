@@ -1,7 +1,7 @@
 import type { Check, Readiness } from "./core/checks.ts";
 import { repositoryUrl } from "./core/release-notes.ts";
 import { isUpgrade } from "./core/semver.ts";
-import { codeSpan, codeSpans, fence, prose, webLink } from "./core/text.ts";
+import { codeSpan, codeSpans, cut, fence, prose, webLink } from "./core/text.ts";
 import type { Facts } from "./facts.ts";
 import type { Finding } from "./findings.ts";
 import type { Investigation } from "./investigate.ts";
@@ -606,8 +606,9 @@ function promptFor(
     ...points
       .slice(0, MAX_TASKS)
       .flatMap(({ label, packages, change, link, also = [], meaning, places, task }, index) => {
-        const names = listOf(shortened(packages, MAX_NAMED));
-        const about = line([label, names].filter(Boolean).join(", "), 250);
+        // Each name has a limit, and not the whole list, because its end says how many more there are.
+        const names = listOf(shortened(packages, MAX_NAMED, (name) => cut(name, 100)));
+        const about = line([label, names].filter(Boolean).join(", "), 1000);
         const [first, ...others] = [{ change, link }, ...also].slice(0, MAX_TASKS).map((entry) => ({
           text: `   What changes: "${about && `${about}: `}${line(entry.change)}"`,
           url: entry.link?.url ?? "",

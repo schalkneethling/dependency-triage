@@ -750,6 +750,13 @@ describe("the reasons", () => {
     const line = prompt.split("\n").find((text) => text.includes("What changes"))!;
     expect(line).toMatch(/library-component-3`? and 21 more: Remove it before the merge\."$/);
     expect(line).not.toContain("library-component-4");
+
+    const long = names.map((name) => name.padEnd(214, "x"));
+    const updates = [update("a"), ...long.map((name) => update(name)), update("b")];
+    const cut = run([[breaking("x"), { change: "Remove it before the merge." }]], {
+      facts: { updates, sharedBy: new Map([["a", long]]) },
+    }).prompt;
+    expect(cut).toMatch(/library-component-3x+…`? and 21 more: Remove it before the merge\."\n/);
   });
 
   test("count every package when nothing is known about them", () => {
