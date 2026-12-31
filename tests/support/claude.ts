@@ -123,6 +123,7 @@ export const findingsFor = (question: string, more: object = {}) =>
       searched: [],
       explanation: "It adds an option.",
       needsWork: "no",
+      improvesCode: false,
       workaround: null,
       ...more,
     })),

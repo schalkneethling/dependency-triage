@@ -1,8 +1,9 @@
 import type { Check, Readiness } from "./core/checks.ts";
 import { repositoryUrl } from "./core/release-notes.ts";
+import type { Risk } from "./core/risk.ts";
 import { isUpgrade } from "./core/semver.ts";
 import { codeSpan, codeSpans, cut, fence, prose, webLink } from "./core/text.ts";
-import type { Facts } from "./facts.ts";
+import { type Facts, UNVERIFIED } from "./facts.ts";
 import type { Finding } from "./findings.ts";
 import type { Investigation } from "./investigate.ts";
 import {
@@ -16,7 +17,10 @@ import {
   isMinor,
   isSecurity,
   isSettled,
+  isUseful,
+  MAX_QUOTE,
   reaches,
+  withoutCredits,
 } from "./rules.ts";
 import { ownNames, withOthers } from "./shared-notes.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
@@ -46,11 +50,13 @@ interface Point {
 
 const SENDS = "Find out what is sent, to whom, and how to turn it off in this project.";
 const MAX_SHOWN = 3;
-const MAX_CHANGE = 250;
 const MAX_MEANING = 350;
 const MAX_PLACES = 3;
 
-/** Writes the answer, the reasons for it, and a prompt for another agent when there is something to do. */
+/**
+ * Writes the answer, the reasons for it, the risk of a merge, and a prompt for another agent when
+ * there is something to do.
+ */
 export function screen({
   checks,
   readiness,
@@ -65,7 +71,7 @@ export function screen({
   triage: Triage;
   investigation: Investigation;
   pullUrl: string;
-}): { short: string; prompt: string } {
+}): { short: string; prompt: string; risk: Risk } {
   const { findings, provider: reader } = investigation;
   const { updates, use } = facts;
   const names = ownNames(facts);
@@ -145,7 +151,7 @@ export function screen({
       // SubQ cannot tell a new option from a change that applies by itself, which nobody has to adopt.
       finding?.kind === "feature" &&
       isFeature(item, finding) &&
-      finding.evidence.length > 0 &&
+      isUseful(finding) &&
       !unsettled.includes(item)
     );
   });
@@ -180,6 +186,10 @@ export function screen({
     ...cleanups,
   ];
 
+  const hasUnread = (name: string) => {
+    const { total, read } = countNotes(name, facts, triage);
+    return read < total;
+  };
   // Nobody read what changed, or nobody compared the changes that need a closer look with the code.
   const unknown = inUse.filter((name) => {
     const candidates = triage.items.filter((item) => item.package === name && isCandidate(item));
@@ -190,12 +200,14 @@ export function screen({
   const isUncompared =
     findings.size === 0 &&
     triage.items.some((item) => isCandidate(item) && inUse.includes(item.package));
+  const hasOnlyUnknown =
+    updates.length === 0 || (unknown.length > 0 && unknown.length === inUse.length);
   const answer =
     before.length > 0 || readiness.value === "not ready"
       ? "Yes, before you merge"
-      : open.length > 0
+      : open.length > 0 || (unknown.length === 0 && inUse.some(hasUnread))
         ? "Perhaps"
-        : updates.length === 0 || (unknown.length > 0 && unknown.length === inUse.length)
+        : hasOnlyUnknown
           ? "Not known"
           : unknown.length > 0
             ? `Not known for ${unread.length > 1 ? `${unread.length} packages` : codeSpan(unread[0]!)}`
@@ -218,10 +230,12 @@ export function screen({
         (item.breaking === "yes" ||
           finding?.kind === "breaking" ||
           (item.breaking === "uncertain" && finding?.impact === "impacts")) &&
-        ![...affecting, ...unsettled, ...sending].includes(item)
+        ![...affecting, ...unsettled].includes(item) &&
+        // Below, the text model says in its own words what is sent, which can hide what the triage saw.
+        (item.breaking === "yes" || !sending.includes(item))
       );
     })
-    .map((item) => ({ item, isChecked: hasLooked(findings.get(item)!) }))
+    .map((item) => ({ item, isChecked: hasLooked(findings.get(item)!) && !sending.includes(item) }))
     .toSorted((a, b) => Number(a.isChecked) - Number(b.isChecked));
   const fixes = triage.items.filter((item) => {
     const finding = findings.get(item);
@@ -230,22 +244,25 @@ export function screen({
       inUse.includes(item.package) &&
       ![...affecting, ...unsettled].includes(item) &&
       // The update itself is the fix, so nothing is open when nobody has to do more.
-      !(finding && ((finding.needsWork === "no" && hasLooked(finding)) || isSettled(item, finding)))
+      !(finding && hasLooked(finding) && (finding.needsWork === "no" || isSettled(item, finding)))
     );
   }).length;
   const unfound = [...new Set(unsettled.map((item) => item.package))]
     .filter((name) => isNotFound(use, name))
     .flatMap((name) => withOthers(name, facts));
-  const sentences = [
-    { "Not known": "not known.", No: "nothing found." }[answer] ??
-      (answer.startsWith("Only") ? "nothing found." : "") +
-        (answer.startsWith("Not known for") ? "nothing found in what was read." : ""),
+  const doubts = [
     // The section below names the checks that passed or were skipped.
     readiness.value !== "ready" && failed.length === 0 ? `${sentenceCase(readiness.reason)}.` : "",
     ...gaps(facts, triage, { reader, inUse, isUncompared, findings }),
     fixes > 0
       ? `${counted(fixes, "security fix", "security fixes")} ${fixes === 1 ? "is" : "are"} not settled, so see the full report.`
       : "",
+  ].filter(Boolean);
+  const sentences = [
+    { "Not known": "not known.", No: "nothing found." }[answer] ??
+      (answer.startsWith("Only") ? "nothing found." : "") +
+        (answer.startsWith("Not known for") ? "nothing found in what was read." : ""),
+    ...doubts,
     unfound.length > 0
       ? `No use of ${codeSpans(unfound)} was found in this project, but another package can load ${unfound.length === 1 ? "it" : "them"}.`
       : "",
@@ -255,6 +272,25 @@ export function screen({
       triage,
     ),
   ].filter(Boolean);
+
+  const hasUnusedChange = names.some(
+    (name) =>
+      !inUse.includes(name) &&
+      (isUnread(name, facts, triage) ||
+        triage.items.some((item) => item.package === name && item.breaking !== "no")),
+  );
+  const risk = riskOf({
+    answer,
+    isBlocked: readiness.value === "not ready",
+    isAffected: affecting.length > 0,
+    isUnknown: hasOnlyUnknown,
+    // Without a check that passed, no other agent has to look, but nothing shows that the update works.
+    isTrusted:
+      readiness.value === "ready" &&
+      checks?.some(({ bucket }) => bucket === "pass") === true &&
+      !facts.warnings.includes(UNVERIFIED),
+    hasRemarks: [doubts, breaking, sending].some(({ length }) => length > 0) || hasUnusedChange,
+  });
 
   const shown = [
     [
@@ -280,6 +316,7 @@ export function screen({
   return {
     short: [`### Look further? ${answer}`, ...shown].filter(Boolean).join("\n\n"),
     prompt: promptFor([...before, ...open, ...worth], { facts, reader, pullUrl }),
+    risk,
   };
 }
 
@@ -324,10 +361,6 @@ function wordsOf(
 }
 
 const quoteOf = (item: TriagedItem) => ({ change: withoutCredits(item.text), isQuote: true });
-
-/** Changesets start a note with a pull request, a commit, and the name of a person. */
-const withoutCredits = (text: string) =>
-  text.replace(/^(?:\[[^\]]*\]\([^)]*\)[\s:]*){1,3}(?:Thanks [^!]{1,200}! )?(?:- )?/, "");
 
 /** The pull request that a release note names, in the repository of its package. */
 export function linkOf(item: TriagedItem, { sources }: Facts): Point["link"] {
@@ -435,12 +468,25 @@ function workaroundPoints(
   ];
 }
 
+/** Counts the notes of a package, without those about packages that the project does not install. */
+function countNotes(name: string, { releases }: Facts, { items }: Triage) {
+  const isOwn = (item: { otherPackages?: string[] }) => !item.otherPackages;
+  return {
+    total: releases
+      .filter((release) => release.package === name)
+      .flatMap((own) => own.items.filter(isOwn)).length,
+    read: items.filter((item) => item.package === name && isOwn(item)).length,
+  };
+}
+
 /** Whether most of what changed in a package is not known. */
-function isUnread(name: string, { releases }: Facts, { items }: Triage): boolean {
-  const own = releases.filter((release) => release.package === name);
-  const total = own.flatMap((release) => release.items).length;
-  const read = items.filter((item) => item.package === name).length;
-  return own.some(({ isElsewhere }) => isElsewhere) || read === 0 || read * 2 < total;
+function isUnread(name: string, facts: Facts, triage: Triage): boolean {
+  const { total, read } = countNotes(name, facts, triage);
+  const isElsewhere = facts.releases.some(
+    (release) => release.package === name && release.isElsewhere,
+  );
+  const isAnyRead = triage.items.some((item) => item.package === name);
+  return isElsewhere || !isAnyRead || read * 2 < total;
 }
 
 /** What could not be checked and matters for the answer. The full report has the reasons. */
@@ -498,6 +544,27 @@ function gaps(
   ].filter(Boolean);
 }
 
+/** The risk of a merge. It follows the answer, so the two agree. New features do not count. */
+function riskOf(facts: {
+  answer: string;
+  isBlocked: boolean;
+  isAffected: boolean;
+  isUnknown: boolean;
+  isTrusted: boolean;
+  hasRemarks: boolean;
+}): Risk {
+  if (facts.answer.startsWith("Yes")) {
+    return facts.isBlocked && facts.isAffected ? 5 : 4;
+  }
+  if (facts.isUnknown) {
+    return null;
+  }
+  if (/^(?:Perhaps|Not known for)/.test(facts.answer) || !facts.isTrusted) {
+    return 3;
+  }
+  return facts.hasRemarks ? 2 : 1;
+}
+
 /** Says that the project does not use some packages itself, and where a single one comes from. */
 function unusedText(unused: string[], { use }: Facts, { items }: Triage): string {
   const [name] = unused;
@@ -543,7 +610,7 @@ function pointLine(
   const changes = [first, ...also];
   const more = changes.length - MAX_SHOWN;
   const whatOf = ({ change, isQuote, link }: (typeof changes)[number]) => {
-    const words = prose(change, MAX_CHANGE);
+    const words = prose(change, MAX_QUOTE);
     const what = isQuote ? `The release note says: "${words.replace(/\.$/, "")}"` : words;
     return link ? `${what.replace(/\.$/, "")} (${webLink(link.name, link.url)}).` : ended(what);
   };

@@ -2,6 +2,7 @@ import type { Bucket, Check, Readiness } from "./core/checks.ts";
 import { groupFamilies } from "./core/lockfile.ts";
 import { type Block, MAX_FULL_LENGTH, renderReport, type Section } from "./core/report.ts";
 import { codeSpan, codeSpans, fence, prose, webLink } from "./core/text.ts";
+import { riskImage } from "./core/risk.ts";
 import type { Update } from "./core/updates.ts";
 import { type Facts, type FailureLog, groupLogs } from "./facts.ts";
 import type { Finding } from "./findings.ts";
@@ -15,6 +16,7 @@ import {
   isImportant,
   isShown,
   isUncertain,
+  isUseful,
 } from "./rules.ts";
 import { linkOf, placeText, screen } from "./screening.ts";
 import { namesOf, ownNames, withOthers } from "./shared-notes.ts";
@@ -43,7 +45,8 @@ export function renderReview(input: {
   const bullets = (notes: string[]): Block => ({ items: notes.map((note) => `- ${note}`) });
   const { breaking, important, features, unsettled } = noteBlocks(facts, triage, investigation);
   const summary = [triageResult(triage, facts), investigationResult(investigation)];
-  const screened = screen(input);
+  const { risk, short, prompt } = screen(input);
+  const screened = { prompt, short: `${riskImage(risk)}\n\n${short}` };
   const origin = `Reviewed commit ${codeSpan(commit.slice(0, 7))} on ${now.toISOString().slice(0, 16).replace("T", " at ")} UTC.`;
   const failures = failureBlocks(logs, facts, investigation);
   const states = stateBlocks(checks ?? []);
@@ -181,7 +184,10 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
   const rest = items.filter((item) => !shown.has(item));
   const uncertain = rest.filter(isUncertain);
   const unsettled = uncertain.filter(hasImpact("unable-to-determine"));
-  const isUseful = (item: TriagedItem) => (findings.get(item)?.evidence.length ?? 0) > 0;
+  const helps = (item: TriagedItem) => {
+    const finding = findings.get(item);
+    return finding !== undefined && isUseful(finding);
+  };
   const openGroups = Map.groupBy(
     breaking.filter((item) => isOpen(item) && item.breaking === "yes"),
     (item) => useStateOf(item.package, facts),
@@ -225,17 +231,17 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
     ],
     features: [
       {
-        lead: `${reader} found code that could use these:\n`,
-        ...explained(features.filter(isUseful), "hidden"),
+        lead: `${reader} found code that these would improve:\n`,
+        ...explained(features.filter(helps), "hidden"),
       },
       {
         lead: `${reader} did not compare these with the code of the project:\n`,
         ...quote(features.filter(isOpen)),
       },
       {
-        lead: `${reader} named no code that could use these:\n`,
+        lead: `${reader} did not find that these would improve code of the project:\n`,
         ...explained(
-          features.filter((item) => !isOpen(item) && !isUseful(item)),
+          features.filter((item) => !isOpen(item) && !helps(item)),
           "hidden",
         ),
       },

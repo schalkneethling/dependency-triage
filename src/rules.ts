@@ -1,4 +1,5 @@
 import type { Finding } from "./findings.ts";
+import { prose } from "./core/text.ts";
 import type { TriagedItem } from "./triage.ts";
 
 // What the answers of both models about a release note mean together. A "yes" of either model puts it
@@ -75,6 +76,10 @@ export const reaches = (item: TriagedItem, finding: Finding) =>
   (finding.impact === "impacts" && finding.needsWork === "yes" && !isFeature(item, finding)) ||
   (isAboutData(finding) && finding.needsWork !== "no");
 
+/** Whether a feature would improve code of the project that the text model read. */
+export const isUseful = ({ improvesCode, evidence }: Finding) =>
+  improvesCode && evidence.length > 0;
+
 /** Whether a change can need work in the project, but no line of code or no clear answer shows it. */
 export const canReach = (item: TriagedItem, finding: Finding) =>
   // Only the text model read the code, so a feature for the triage alone can still need work.
@@ -90,6 +95,18 @@ export const isDeprecatedUse = (item: TriagedItem, finding: Finding) =>
   finding.impact === "impacts" &&
   finding.needsWork === "no";
 
+/** How much of a release note the short report shows. */
+export const MAX_QUOTE = 250;
+
+/** Changesets start a note with a pull request, a commit, and the name of a person. */
+export const withoutCredits = (text: string) =>
+  text.replace(/^(?:\[[^\]]*\]\([^)]*\)[\s:]*){1,3}(?:Thanks [^!]{1,200}! )?(?:- )?/, "");
+
+function fitsInQuote(text: string): boolean {
+  const quote = withoutCredits(text);
+  return prose(quote, MAX_QUOTE) === prose(quote);
+}
+
 /** Whether the text model looked at the project, or only gave its opinion of the release note. */
 export const hasLooked = ({ searched, evidence }: Finding) => searched.length + evidence.length > 0;
 
@@ -100,14 +117,16 @@ export const isKnownToSend = (finding: Finding) =>
 /**
  * Whether the text model settled that nothing has to be done. This is less than the impact
  * `not-affected`, which needs a search of every file. A linter or a bundler can never have that, so
- * without this rule, each breaking change in one would ask for a closer look. A change that the
- * triage calls breaking stays in the visible part, in its own words when the text model did not look
- * at the project, so that model cannot hide it. One that is only perhaps breaking does not. So the model must have looked at something, unless it says that a change
- * which stays visible is only internal work of the package.
+ * without this rule, each breaking change in one would ask for a closer look.
+ *
+ * The model must have looked at something in the project. The one exception is a change that the
+ * triage calls breaking and the model calls routine: the short report still quotes it from the
+ * release note, so the model cannot hide it. A note that is too long for that needs a look.
  */
-export const isSettled = ({ breaking }: TriagedItem, finding: Finding) =>
+export const isSettled = ({ breaking, text }: TriagedItem, finding: Finding) =>
   finding.needsWork !== "yes" &&
   (finding.impact === "not-affected" ||
     (finding.needsWork === "no" &&
       finding.said !== "unable-to-determine" &&
-      (hasLooked(finding) || (breaking === "yes" && finding.kind === "routine"))));
+      (hasLooked(finding) ||
+        (breaking === "yes" && finding.kind === "routine" && fitsInQuote(text)))));

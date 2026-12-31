@@ -26,7 +26,7 @@ Give exactly one finding for each release note.
 "change" is one sentence of at most 25 words that says what the update changes, for a reader who has not seen the release note. Start with the name of what changes, and write plain English, without links and names of people.
 
 "kind" says what the change is. When more than one fits, use the first one in this list:
-- "breaking": a project that does not change can stop working, because something was removed or renamed, a default changed, or a runtime or peer version is no longer supported.
+- "breaking": a project that does not change can stop working, because something was removed or renamed, a default changed, or a runtime or peer version is no longer supported. Only what a project can reach through this package counts. A change to something else that is developed together with it, such as the Rust library behind a command-line tool from npm, is "routine", also when the release note calls it breaking. Search the listed files for what it names before you say so, because a release note can be wrong about what it reaches.
 - "security": it fixes a vulnerability.
 - "data-collection": the release note says something about data that the package collects or sends to someone unless the user turns it off, such as new data, a new default, or a new setting for it. Telemetry, usage statistics, and the upload of project metadata are examples. A setting that turns off something else, such as an animation, is not.
 - "deprecation": something still works, and will be removed.
@@ -44,7 +44,7 @@ Give exactly one finding for each release note.
   - You cannot explain your finding without saying that a part of the effect is not known.
 - "not-applicable": the change cannot affect any project, as with "feature" and "routine". A change in what the package does is not one of these. When someone could read the release note as a breaking change or a security fix, search all the listed files first.
 
-"evidence" holds the files and lines that show your point, and only lines that a tool showed you in this conversation. "impacts" needs at least one. For a "feature", cite the code of the project that would become better with it: code that the feature replaces, fixes, or makes safer, faster, or simpler. The reviewer is told to look at every feature with evidence, so leave the list empty when the project only could use the feature somewhere. A setting that the project already has is evidence when the feature gives it a better value.
+"evidence" holds the files and lines that show your point, and only lines that a tool showed you in this conversation. "impacts" needs at least one. For a "feature", cite the code of the project that would become better with it: code that the feature replaces, fixes, or makes safer, faster, or simpler. Leave the list empty when the project only could use the feature somewhere. A setting that the project already has is evidence when the feature gives it a better value.
 
 "searched" holds the exact texts that you gave to search_code for this release note.
 
@@ -54,6 +54,8 @@ Give exactly one finding for each release note.
 - "yes": without a change to the code, the configuration, or a setting, or without a migration step, something in this project stops working, works differently in a way that matters, or stays open to a vulnerability that the update fixes. Or this update starts to send data, and nothing in the project turns that off.
 - "no": nothing has to be done. This is also the answer when the change applies by itself, when it only fixes or improves something, when the package already did this before the update, when it is only about an option, a command, or a platform that the files show the project does not use, and for a "feature". It is the answer too when a check in "passedChecks" already ran what the change can break, and the files show that this check runs it.
 - "unknown": the files do not settle it. Say in "explanation" what is open.
+
+"improvesCode" is true only for a "feature" with evidence, when adopting it would make the cited code better. The reviewer is told to look at each of these, so it is false when the feature would change nothing here, when it belongs to a plugin, a rule, or an option that the project does not use, and for every other kind.
 
 "workaround" is the file and line of code in the project that exists only because of the problem that this release note fixes, with your confidence. "workarounds" in the data lists the ones that the project marked, and you can find others. Cite only a line that a tool showed you. Use null when there is none.`;
 

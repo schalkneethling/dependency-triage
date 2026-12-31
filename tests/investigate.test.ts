@@ -794,7 +794,7 @@ describe("the limits", () => {
     const long = { ...note("a"), text: "x".repeat(4_000) };
     const { requests, notes } = await run({
       items: [long, note("b")],
-      config: { maxInputTokens: 15_000 },
+      config: { maxInputTokens: 16_000 },
     });
     expect(requests.map(packageOf)).toEqual(["b"]);
     expect(notes).toEqual([expect.stringContaining("`a`: 1 release note was not compared")]);

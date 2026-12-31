@@ -10,6 +10,7 @@ const finding = (more: object = {}) => ({
   searched: ["parse("],
   explanation: "It calls parse().",
   needsWork: "yes",
+  improvesCode: false,
   workaround: null,
   ...more,
 });

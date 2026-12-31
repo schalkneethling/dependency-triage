@@ -630,9 +630,9 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
         maxTurns: 10,
       });
       const { value } = await settle(loop);
-      // The recording is older than the fields `change` and `needsWork`.
+      // The recording is older than the fields `change`, `needsWork`, and `improvesCode`.
       const answer = JSON.parse(value!.answer ?? "", (_key, entry) =>
-        entry?.itemId ? { change: "", needsWork: "no", ...entry } : entry,
+        entry?.itemId ? { change: "", needsWork: "no", improvesCode: false, ...entry } : entry,
       );
       const findings = readFindings(JSON.stringify(answer), {
         name: "Claude",
@@ -663,13 +663,15 @@ describe.each(["claude-haiku-5-5", "claude-sonnet-5-5"] as const)(
       expect(ran).toEqual(names);
     });
 
-    test("had the schema of the findings, except for two fields and a kind that came later", () => {
+    test("had the schema of the findings, except for three fields and a kind that came later", () => {
       const { schema } = structuredClone(first.output_config.format);
       const { items } = schema.properties.findings;
       items.properties.change = { type: "string" };
       items.required.splice(1, 0, "change");
       items.properties.needsWork = { type: "string", enum: ["yes", "no", "unknown"] };
       items.required.splice(items.required.indexOf("workaround"), 0, "needsWork");
+      items.properties.improvesCode = { type: "boolean" };
+      items.required.splice(items.required.indexOf("workaround"), 0, "improvesCode");
       const { kind } = items.properties;
       kind.enum.splice(kind.enum.indexOf("feature"), 0, "data-collection");
       expect(schema).toEqual(findingsSchema);

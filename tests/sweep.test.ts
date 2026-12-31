@@ -63,7 +63,7 @@ describe("a scheduled run", () => {
       "Reviewed pull request #1: ready.",
       "Reviewed pull request #2: ready.",
     ]);
-    expect(result.summary).toContain("### Pull request #2\n\n### Look further? No");
+    expect(result.summary).toMatch(/### Pull request #2\n\n<picture>.+\n\n### Look further\? No/);
     expect(result.summary).toContain("Open pull requests by Dependabot: 2.");
     expect(result.exitCode).toBe(0);
   });
