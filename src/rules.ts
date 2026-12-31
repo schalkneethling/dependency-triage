@@ -98,6 +98,15 @@ export const isDeprecatedUse = (item: TriagedItem, finding: Finding) =>
 /** How much of a release note the short report shows. */
 export const MAX_QUOTE = 250;
 
+/** Changesets start a note with a pull request, a commit, and the name of a person. */
+export const withoutCredits = (text: string) =>
+  text.replace(/^(?:\[[^\]]*\]\([^)]*\)[\s:]*){1,3}(?:Thanks [^!]{1,200}! )?(?:- )?/, "");
+
+function fitsInQuote(text: string): boolean {
+  const quote = withoutCredits(text);
+  return prose(quote, MAX_QUOTE) === prose(quote);
+}
+
 /** Whether the text model looked at the project, or only gave its opinion of the release note. */
 export const hasLooked = ({ searched, evidence }: Finding) => searched.length + evidence.length > 0;
 
@@ -120,6 +129,4 @@ export const isSettled = ({ breaking, text }: TriagedItem, finding: Finding) =>
     (finding.needsWork === "no" &&
       finding.said !== "unable-to-determine" &&
       (hasLooked(finding) ||
-        (breaking === "yes" &&
-          finding.kind === "routine" &&
-          prose(text, MAX_QUOTE) === prose(text)))));
+        (breaking === "yes" && finding.kind === "routine" && fitsInQuote(text)))));

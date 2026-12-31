@@ -5727,6 +5727,12 @@ const isUseful = ({ improvesCode, evidence }) => improvesCode && evidence.length
 const canReach = (item, finding) => !(finding.kind === "feature" && isFeature(item, finding)) && !reaches(item, finding) && (finding.needsWork === "yes" || finding.needsWork === "unknown" && finding.said === "impacts");
 /** Whether the project uses something that is deprecated, and that still works. */
 const isDeprecatedUse = (item, finding) => !isBreaking(item, finding) && !isSecurity(item, finding) && (item.kind === "deprecation" || finding.kind === "deprecation") && finding.impact === "impacts" && finding.needsWork === "no";
+/** Changesets start a note with a pull request, a commit, and the name of a person. */
+const withoutCredits = (text) => text.replace(/^(?:\[[^\]]*\]\([^)]*\)[\s:]*){1,3}(?:Thanks [^!]{1,200}! )?(?:- )?/, "");
+function fitsInQuote(text) {
+	const quote = withoutCredits(text);
+	return prose(quote, 250) === prose(quote);
+}
 /** Whether the text model looked at the project, or only gave its opinion of the release note. */
 const hasLooked = ({ searched, evidence }) => searched.length + evidence.length > 0;
 /** Whether the package sends data, but not because of this update. It is still good to know. */
@@ -5740,7 +5746,7 @@ const isKnownToSend = (finding) => isAboutData(finding) && finding.needsWork ===
 * triage calls breaking and the model calls routine: the short report still quotes it from the
 * release note, so the model cannot hide it. A note that is too long for that needs a look.
 */
-const isSettled = ({ breaking, text }, finding) => finding.needsWork !== "yes" && (finding.impact === "not-affected" || finding.needsWork === "no" && finding.said !== "unable-to-determine" && (hasLooked(finding) || breaking === "yes" && finding.kind === "routine" && prose(text, 250) === prose(text)));
+const isSettled = ({ breaking, text }, finding) => finding.needsWork !== "yes" && (finding.impact === "not-affected" || finding.needsWork === "no" && finding.said !== "unable-to-determine" && (hasLooked(finding) || breaking === "yes" && finding.kind === "routine" && fitsInQuote(text)));
 // src/screening.ts
 const SENDS = "Find out what is sent, to whom, and how to turn it off in this project.";
 const MAX_SHOWN = 3;
@@ -5824,7 +5830,7 @@ function screen({ checks, readiness, facts, triage, investigation, pullUrl }) {
 		}))
 	]), ...cleanups];
 	const hasUnread = (name) => {
-		const { total, read } = countNotes$1(name, facts, triage, (item) => !item.otherPackages);
+		const { total, read } = countNotes$1(name, facts, triage);
 		return read < total;
 	};
 	const unknown = inUse.filter((name) => {
@@ -5937,8 +5943,6 @@ const quoteOf = (item) => ({
 	change: withoutCredits(item.text),
 	isQuote: true
 });
-/** Changesets start a note with a pull request, a commit, and the name of a person. */
-const withoutCredits = (text) => text.replace(/^(?:\[[^\]]*\]\([^)]*\)[\s:]*){1,3}(?:Thanks [^!]{1,200}! )?(?:- )?/, "");
 /** The pull request that a release note names, in the repository of its package. */
 function linkOf(item, { sources }) {
 	const repository = repositoryUrl(sources.get(item.package));
@@ -6020,14 +6024,20 @@ function workaroundPoints(facts, triage, { findings }, point) {
 		})];
 	})];
 }
-const countNotes$1 = (name, { releases }, triage, counts = () => true) => ({
-	total: releases.filter((release) => release.package === name).flatMap(({ items }) => items).filter(counts).length,
-	read: triage.items.filter((item) => item.package === name && counts(item)).length
-});
+/** Counts the notes of a package, without those about packages that the project does not install. */
+function countNotes$1(name, { releases }, { items }) {
+	const isOwn = (item) => !item.otherPackages;
+	return {
+		total: releases.filter((release) => release.package === name).flatMap((own) => own.items.filter(isOwn)).length,
+		read: items.filter((item) => item.package === name && isOwn(item)).length
+	};
+}
 /** Whether most of what changed in a package is not known. */
 function isUnread(name, facts, triage) {
 	const { total, read } = countNotes$1(name, facts, triage);
-	return facts.releases.some((release) => release.package === name && release.isElsewhere) || read === 0 || read * 2 < total;
+	const isElsewhere = facts.releases.some((release) => release.package === name && release.isElsewhere);
+	const isAnyRead = triage.items.some((item) => item.package === name);
+	return isElsewhere || !isAnyRead || read * 2 < total;
 }
 /** What could not be checked and matters for the answer. The full report has the reasons. */
 function gaps(facts, triage, { reader, inUse, isUncompared, findings }) {

@@ -239,6 +239,20 @@ describe("the answer", () => {
       "No",
     ],
     [
+      "a routine breaking change without a search, whose credits are not part of the quote",
+      [
+        [
+          [
+            breaking(
+              `[#123](https://github.com/o/r/pull/123) Thanks @someone! - ${"x".repeat(240)}`,
+            ),
+            { ...clear, kind: "routine", said: "not-applicable", searched: [], evidence: [] },
+          ],
+        ],
+      ],
+      "No",
+    ],
+    [
       "a routine breaking change without a search, and that is too long to quote",
       [
         [
@@ -1315,6 +1329,18 @@ describe("the merge risk", () => {
     expect(run([[routine]], { facts, triage: { total: 2 } })).toMatchObject({
       answer: "No",
       risk: 2,
+    });
+    const more = [...items, { ...items[1]!, id: "z" }];
+    const most = { releases: [release("a", { items: more })] };
+    expect(run([[routine]], { facts: most, triage: { total: 3 } })).toMatchObject({
+      answer: "No",
+      risk: 2,
+    });
+    // When nobody read any of them, nothing says that they are harmless.
+    const none = { releases: [release("a", { items: [items[1]!] })] };
+    expect(run([], { facts: none, triage: { total: 1 } })).toMatchObject({
+      answer: "Not known",
+      risk: null,
     });
   });
 

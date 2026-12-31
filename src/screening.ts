@@ -20,6 +20,7 @@ import {
   isUseful,
   MAX_QUOTE,
   reaches,
+  withoutCredits,
 } from "./rules.ts";
 import { ownNames, withOthers } from "./shared-notes.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
@@ -185,9 +186,8 @@ export function screen({
     ...cleanups,
   ];
 
-  // A note about packages that the project does not install is no reason to look further.
   const hasUnread = (name: string) => {
-    const { total, read } = countNotes(name, facts, triage, (item) => !item.otherPackages);
+    const { total, read } = countNotes(name, facts, triage);
     return read < total;
   };
   // Nobody read what changed, or nobody compared the changes that need a closer look with the code.
@@ -362,10 +362,6 @@ function wordsOf(
 
 const quoteOf = (item: TriagedItem) => ({ change: withoutCredits(item.text), isQuote: true });
 
-/** Changesets start a note with a pull request, a commit, and the name of a person. */
-const withoutCredits = (text: string) =>
-  text.replace(/^(?:\[[^\]]*\]\([^)]*\)[\s:]*){1,3}(?:Thanks [^!]{1,200}! )?(?:- )?/, "");
-
 /** The pull request that a release note names, in the repository of its package. */
 export function linkOf(item: TriagedItem, { sources }: Facts): Point["link"] {
   const repository = repositoryUrl(sources.get(item.package));
@@ -472,18 +468,16 @@ function workaroundPoints(
   ];
 }
 
-const countNotes = (
-  name: string,
-  { releases }: Facts,
-  triage: Triage,
-  counts: (item: Facts["releases"][number]["items"][number]) => boolean = () => true,
-) => ({
-  total: releases
-    .filter((release) => release.package === name)
-    .flatMap(({ items }) => items)
-    .filter(counts).length,
-  read: triage.items.filter((item) => item.package === name && counts(item)).length,
-});
+/** Counts the notes of a package, without those about packages that the project does not install. */
+function countNotes(name: string, { releases }: Facts, { items }: Triage) {
+  const isOwn = (item: { otherPackages?: string[] }) => !item.otherPackages;
+  return {
+    total: releases
+      .filter((release) => release.package === name)
+      .flatMap((own) => own.items.filter(isOwn)).length,
+    read: items.filter((item) => item.package === name && isOwn(item)).length,
+  };
+}
 
 /** Whether most of what changed in a package is not known. */
 function isUnread(name: string, facts: Facts, triage: Triage): boolean {
@@ -491,7 +485,8 @@ function isUnread(name: string, facts: Facts, triage: Triage): boolean {
   const isElsewhere = facts.releases.some(
     (release) => release.package === name && release.isElsewhere,
   );
-  return isElsewhere || read === 0 || read * 2 < total;
+  const isAnyRead = triage.items.some((item) => item.package === name);
+  return isElsewhere || !isAnyRead || read * 2 < total;
 }
 
 /** What could not be checked and matters for the answer. The full report has the reasons. */
