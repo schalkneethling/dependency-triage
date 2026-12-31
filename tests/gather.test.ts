@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { recordedCase, recordedProject, recordedPull } from "./support/recorded.ts";
-import { Reply, runAction } from "./support/run.ts";
+import { REPO, Reply, runAction } from "./support/run.ts";
 
 const passing = recordedCase("passing-checks");
 const SHA = passing.pull.head.sha;
@@ -113,7 +113,9 @@ describe("an action whose notes Dependabot shortened", () => {
       { tag_name: "v7.0.1", name: null, draft: false, body: "* a\r\n* b @octocat" },
       { tag_name: "v5.0.0", name: null, draft: false, body: "* c" },
     ];
-    const { full, gaps } = await review({ ...action, extra: { [route]: releases } });
+    const { comment, full, gaps } = await review({ ...action, extra: { [route]: releases } });
+    // This one has a prompt for another agent, because it is a new major version.
+    expect(comment).toContain(`\nThe pull request: https://github.com/${REPO}/pull/1457\n`);
     expect(full).toContain(
       "- `actions/checkout`: 2 release notes for `7.0.1`. Used in 1 workflow file: `.github/workflows/ci.yml`.",
     );

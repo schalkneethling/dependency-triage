@@ -17,6 +17,7 @@ import {
   isUncertain,
 } from "./rules.ts";
 import { linkOf, placeText, screen } from "./screening.ts";
+import { namesOf, ownNames, withOthers } from "./shared-notes.ts";
 import type { Triage, TriagedItem } from "./triage.ts";
 import { findPackage, hasNoUse, isNotFound } from "./use.ts";
 
@@ -35,6 +36,8 @@ export function renderReview(input: {
   investigation: Investigation;
   /** The page of the workflow run, which shows the job summary. Empty when it is not known. */
   runUrl: string;
+  /** The page of the pull request. Empty when it is not known. */
+  pullUrl: string;
 }): { comment: string; full: string } {
   const { commit, now, checks, facts, logs, triage, investigation, runUrl } = input;
   const bullets = (notes: string[]): Block => ({ items: notes.map((note) => `- ${note}`) });
@@ -194,7 +197,7 @@ function noteBlocks(facts: Facts, triage: Triage, investigation: Investigation) 
         ...explained(breaking.filter(hasImpact("unable-to-determine"))),
       },
       ...[...openGroups].map(([state, group]) => ({
-        lead: `${impactOf(state, [...new Set(group.map((item) => item.package))])}\n`,
+        lead: `${impactOf(state, [...new Set(group.flatMap((item) => withOthers(item.package, facts)))])}\n`,
         ...quote(group),
       })),
       {
@@ -321,7 +324,7 @@ function quoteItem(item: TriagedItem, { provider }: Triage, facts: Facts): strin
   const place = heading ? `, under "${heading}"` : "";
   const link = linkOf(item, facts);
   const source = link ? ` (${webLink(link.name, link.url)})` : "";
-  return `${codeSpan(item.package)} ${codeSpan(item.version)}${source}${place}: ${sentence(item.text)}${said}.`;
+  return `${namesOf(item.package, facts)} ${codeSpan(item.version)}${source}${place}: ${sentence(item.text)}${said}.`;
 }
 
 const kinds: Record<string, string> = {
@@ -350,9 +353,9 @@ function impactOf(state: UseState, names: string[]): string {
 }
 
 /** Says which release notes were read for each package, and where the project uses it. */
-function detailLines({ releases, use, updates }: Facts): string[] {
-  const names = new Set(updates.map(({ name }) => name));
-  return [...names].flatMap((name) => {
+function detailLines(facts: Facts): string[] {
+  const { releases, use } = facts;
+  return ownNames(facts).flatMap((name) => {
     const own = releases.filter((release) => release.package === name);
     const { length } = own.flatMap(({ items }) => items);
     const used = findPackage(use, name);
@@ -368,7 +371,7 @@ function detailLines({ releases, use, updates }: Facts): string[] {
         ? `Used in ${counted(action.files.length, "workflow file")}: ${codeSpans(action.files)}.`
         : "",
     ].filter(Boolean);
-    return details.length > 0 ? [`- ${codeSpan(name)}: ${details.join(" ")}`] : [];
+    return details.length > 0 ? [`- ${namesOf(name, facts)}: ${details.join(" ")}`] : [];
   });
 }
 

@@ -6,7 +6,7 @@ import type { GitHub, PullRequest } from "./github.ts";
 import { investigate } from "./investigate.ts";
 import type { TextProvider } from "./providers/text/types.ts";
 import type { TriageProvider } from "./providers/triage/types.ts";
-import { type Env, getInput, runUrl } from "./runtime.ts";
+import { type Env, getInput, pullUrl, runUrl } from "./runtime.ts";
 import { triage as triageNotes } from "./triage.ts";
 
 /** Writes the report on one pull request. It reads from GitHub, asks the models, and posts nothing. */
@@ -64,6 +64,7 @@ export async function analyze({
       triage,
       investigation,
       runUrl: runUrl(env),
+      pullUrl: pullUrl(env, pull.number),
     }),
     /** The models that answered. A key that does not work must not use up the limit. */
     engines: [...(triage.isUsed ? [triage.model] : []), ...investigation.models],

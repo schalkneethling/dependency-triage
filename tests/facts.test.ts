@@ -36,6 +36,7 @@ test("the recorded github-actions update", async () => {
     lockfileOnly: [],
     releases: expect.any(Array),
     sources: new Map([["actions/checkout", "https://github.com/actions/checkout"]]),
+    sharedBy: new Map(),
     use: {
       packages: [],
       actions: [{ name: "actions/checkout", files: [".github/workflows/ci.yml"] }],
@@ -137,5 +138,47 @@ test("release notes about packages that the project does not install are marked"
   ).toEqual([
     ["lib-other: x", ["lib-other"]],
     ["lib-devalue: y", undefined],
+  ]);
+});
+
+test("two packages with the same release notes are read as one", async () => {
+  const { pull, commits } = recordedPull("actions-update");
+  const [commit] = commits as { commit: object }[];
+  const names = ["playwright", "@playwright/test"];
+  const link = "(https://github.com/microsoft/playwright)";
+  const message = [
+    `Bumps ${names.map((name) => `[${name}]${link}`).join(" and ")}. These dependencies needed to be updated together.`,
+    ...names.map((name) => `Updates \`${name}\` from 1.65.2 to 1.66.1`),
+    `---\nupdated-dependencies:\n${names
+      .map(
+        (name) =>
+          `- dependency-name: ${JSON.stringify(name)}\n  dependency-version: 1.66.1\n  dependency-type: direct:development\n  update-type: version-update:semver-minor`,
+      )
+      .join("\n")}\n...\n`,
+  ].join("\n\n");
+  const files = {
+    "package.json": JSON.stringify({
+      devDependencies: Object.fromEntries(names.map((name) => [name, "1.65.2"])),
+    }),
+    "a.ts": 'import { chromium } from "playwright";',
+    "b.ts": 'import { test } from "@playwright/test";',
+  };
+  const server = {
+    ...github([{ ...commit, commit: { ...commit!.commit, message } }], ""),
+    releases: async () => ({
+      releases: [{ tag_name: "v1.66.1", name: "", body: "- Fixes it\n", draft: false }],
+      isCut: false,
+    }),
+  } as unknown as GitHub;
+  const facts = await gatherFacts(
+    server,
+    { ...pull, body: "", head: { ...pull.head, ref: "dependabot/npm_and_yarn/playwright" } },
+    projectFolder(files),
+  );
+  expect(facts.updates.map(({ name }) => name)).toEqual(names);
+  expect(facts.sharedBy).toEqual(new Map([["playwright", ["@playwright/test"]]]));
+  expect(facts.releases.map((release) => release.package)).toEqual(["playwright"]);
+  expect(facts.use.packages.map(({ name, files: found }) => [name, found])).toEqual([
+    ["playwright", ["b.ts", "a.ts"]],
   ]);
 });

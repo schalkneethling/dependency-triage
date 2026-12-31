@@ -199,6 +199,7 @@ function factsOf(item: LabelledItem): Facts {
       },
     ],
     sources: new Map(),
+    sharedBy: new Map(),
     use: {
       packages:
         typeof use === "string"

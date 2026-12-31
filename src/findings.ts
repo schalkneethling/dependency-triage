@@ -68,14 +68,15 @@ export function readFindings(
   answer: string,
   {
     name,
-    package: packageName,
+    label,
     itemIds,
     tools,
     isComplete,
   }: {
     /** The name of the provider. */
     name: string;
-    package: string;
+    /** The names of the packages, as the report shows them. */
+    label: string;
     /** The release notes that the model got. */
     itemIds: string[];
     tools: Pick<Tools, "hasShown" | "hasSearched" | "findUnreadable">;
@@ -112,7 +113,6 @@ export function readFindings(
   };
 
   const known = parsed.findings.filter(({ itemId }) => itemIds.includes(itemId));
-  const label = codeSpan(packageName);
   const groups = Map.groupBy(known.map(check), ({ itemId }) => itemId);
   return {
     // When a model says two things about one release note, the more serious one counts.
@@ -133,8 +133,7 @@ interface Counts {
 }
 
 /** Writes the sentences about the counts of all answers about one package. */
-export function countNotes(packageName: string, name: string, { unknown, missing }: Counts) {
-  const label = codeSpan(packageName);
+export function countNotes(label: string, name: string, { unknown, missing }: Counts) {
   return [
     unknown > 0
       ? `${label}: ${unknown === 1 ? "one finding" : `${unknown} findings`} of ${name} ${unknown === 1 ? "was" : "were"} dropped, because no release note with that ID was sent.`

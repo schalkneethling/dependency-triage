@@ -24,6 +24,8 @@ const IS_OUTPUT = /(?:^|\/)(?:dist|coverage|out|target|\.[^/]+)$/;
 export function filesOf(
   name: string,
   use: Use,
+  /** With those that it stands for. */
+  names = [name],
 ): { files: string[]; gaps: string[]; typeFiles: string[] } {
   const entry = findPackage(use, name);
   const entries = entry ? [entry] : [];
@@ -40,7 +42,7 @@ export function filesOf(
       ],
     ),
     ...use.actions.filter((action) => action.name === name).flatMap(({ files }) => files),
-    ...use.workarounds.filter((marker) => marker.package === name).map(({ file }) => file),
+    ...use.workarounds.filter((marker) => names.includes(marker.package)).map(({ file }) => file),
   ]);
   const isSecret = (file: string) =>
     CAN_HOLD_SECRET.some((name) => name.test(posix.basename(file)));

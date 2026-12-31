@@ -7,6 +7,7 @@ import type { FailureLog } from "../src/facts.ts";
 import { investigate } from "../src/investigate.ts";
 import type { TakeTurn, TextProvider, Turn } from "../src/providers/text/types.ts";
 import { ProviderError } from "../src/providers/types.ts";
+import type { SharedBy } from "../src/shared-notes.ts";
 import type { Triage, TriagedItem } from "../src/triage.ts";
 import { gatherUse } from "../src/use.ts";
 import {
@@ -277,6 +278,7 @@ async function run({
   triage = {},
   problem = "",
   checks = [],
+  sharedBy = new Map(),
   before = async () => {},
   script = (request) => (isAboutChecks(request) ? '{"cause":null}' : answer(request)),
 }: {
@@ -288,6 +290,7 @@ async function run({
   triage?: Partial<Triage>;
   problem?: string;
   checks?: Check[];
+  sharedBy?: SharedBy;
   /** Waits before the answer to a request. */
   before?: (index: number) => Promise<void>;
   script?: Script;
@@ -341,6 +344,7 @@ async function run({
       })),
       sources: new Map(),
       use,
+      sharedBy,
       warnings: [],
       notes: [],
       limits: [],
@@ -790,7 +794,7 @@ describe("the limits", () => {
     const long = { ...note("a"), text: "x".repeat(4_000) };
     const { requests, notes } = await run({
       items: [long, note("b")],
-      config: { maxInputTokens: 13_700 },
+      config: { maxInputTokens: 15_000 },
     });
     expect(requests.map(packageOf)).toEqual(["b"]);
     expect(notes).toEqual([expect.stringContaining("`a`: 1 release note was not compared")]);
@@ -919,6 +923,7 @@ describe("the question", () => {
       importedAsWholeIn: ["whole.js"],
       packageScripts: ["go"],
       passedChecks: [],
+      otherChecks: [],
       workarounds: [{ path: "whole.js", line: 2, description: "it is slow" }],
     });
   });
@@ -957,6 +962,61 @@ describe("the question", () => {
     const { requests } = await run({ items: [note("a")], checks });
     const { passedChecks } = dataIn((requests[0]!.messages[0] as { text: string }).text);
     expect(passedChecks).toEqual(["lint"]);
+  });
+
+  test("has the checks that did not pass, and what happened to them", async () => {
+    const checks: Check[] = [
+      { name: "lint", bucket: "pass" },
+      { name: "e2e", bucket: "fail" },
+      { name: "webkit", bucket: "cancel" },
+      { name: "slow", bucket: "pending" },
+      { name: "deploy", bucket: "skipping" },
+    ];
+    const { requests } = await run({ items: [note("a")], checks });
+    expect(dataIn(textOf(requests[0]!)).otherChecks).toEqual([
+      { check: "e2e", result: "failed" },
+      { check: "webkit", result: "was cancelled" },
+      { check: "slow", result: "has not finished" },
+    ]);
+  });
+
+  test("names the packages that share the release notes, and so does the report", async () => {
+    const sharedBy = new Map([["a", ["@x/a"]]]);
+    const { requests, notes } = await run({
+      items: [note("a"), note("a")],
+      sharedBy,
+      updates: [update("a"), update("@x/a", { type: "direct:production" })],
+      files: { "w.js": 'import { y } from "@x/a"; // WORKAROUND(@x/a): it is slow' },
+      config: { maxCandidates: 1 },
+      script: (request, index) =>
+        index === 0
+          ? {
+              stopReason: "tool-calls",
+              toolCalls: ["a", "@x/a", "b"].map((name) => ({
+                id: name,
+                name: "read_release_notes",
+                input: { package: name, version: "1.0.1" },
+              })),
+            }
+          : answer(request),
+    });
+    const data = dataIn(textOf(requests[0]!));
+    expect(data.sameNotesFor).toEqual(["@x/a"]);
+    expect(
+      data.updates.map(({ package: name, type }: Record<string, string>) => [name, type]),
+    ).toEqual([
+      ["a", "direct:development"],
+      ["@x/a", "direct:production"],
+    ]);
+    expect(data.workarounds).toEqual([{ path: "w.js", line: 1, description: "it is slow" }]);
+    expect(data.files).toContain("w.js");
+    const read = JSON.stringify(requests[1]!.messages);
+    expect(read).toContain("# a 1.0.1");
+    expect(read).toContain("# @x/a 1.0.1");
+    expect(read).toContain("no release notes were fetched");
+    expect(notes).toContainEqual(expect.stringMatching(/^`a`, `@x\/a`: 1 release note was not/));
+    const alone = await run({ items: [note("a")] });
+    expect(dataIn(textOf(alone.requests[0]!))).not.toHaveProperty("sameNotesFor");
   });
 
   test("has at most 100 names of checks, and none longer than 200 characters", async () => {

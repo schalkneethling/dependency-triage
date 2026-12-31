@@ -20,11 +20,12 @@ export function codeSpan(text: string): string {
 const MAX_LISTED = 5;
 
 /** Shows the first few of many untrusted names, such as files, and the number of the others. */
-export function codeSpans(names: string[]): string {
+export const codeSpans = (names: string[]) => firstFew(names.map(codeSpan));
+
+/** The same for names that are safe Markdown already, such as links. */
+export function firstFew(names: string[]): string {
   const more = names.length - MAX_LISTED;
-  return (
-    names.slice(0, MAX_LISTED).map(codeSpan).join(", ") + (more > 0 ? ` and ${more} more` : "")
-  );
+  return names.slice(0, MAX_LISTED).join(", ") + (more > 0 ? ` and ${more} more` : "");
 }
 
 /** Shows untrusted lines, such as a log, in a fenced block that none of them can close. */

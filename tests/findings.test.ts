@@ -27,7 +27,7 @@ const read = (
 ) =>
   readFindings(answer, {
     name: "Claude",
-    package: "devalue",
+    label: "`devalue`",
     itemIds,
     isComplete,
     tools: {
@@ -160,7 +160,7 @@ describe("release notes", () => {
 
   test("have one sentence for each count", () => {
     const notes = (unknown: number, missing: number) =>
-      countNotes("devalue", "Claude", { unknown, missing });
+      countNotes("`devalue`", "Claude", { unknown, missing });
     expect(notes(0, 0)).toEqual([]);
     expect(notes(1, 1)).toEqual([
       "`devalue`: one finding of Claude was dropped, because no release note with that ID was sent.",

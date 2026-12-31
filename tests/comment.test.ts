@@ -90,6 +90,7 @@ const renderBoth = ({
       updates: [],
       lockfileOnly: [],
       releases: [],
+      sharedBy: new Map(),
       sources: new Map(),
       use: { packages: [], actions: [], workarounds: [] },
       warnings: [],
@@ -101,6 +102,7 @@ const renderBoth = ({
     triage: triageOf(triage),
     investigation: investigationOf(investigation),
     runUrl: "https://github.com/o/r/actions/runs/1",
+    pullUrl: "https://github.com/o/r/pull/5",
   });
 /** The text between a heading and the next one, or the end of the sections. */
 const section = (report: string, heading: string) =>
@@ -221,6 +223,7 @@ async function recorded(
     triage,
     investigation,
     runUrl: "",
+    pullUrl: "",
   });
 }
 
@@ -673,6 +676,22 @@ describe("release notes and use", () => {
       "- `@types/d`: It has only types, which code uses without an import.",
       "- `e`: 2 release notes for `1.0.1`. Used in 2 workflow files: `.github/workflows/ci.yml`, `action.yml`.",
     ]);
+  });
+
+  test("packages with the same release notes share a line, and every note names them", () => {
+    const report = render({
+      facts: {
+        updates: [update("a"), update("@x/a")],
+        releases: [release("a", "1.0.1", 1)],
+        sharedBy: new Map([["a", ["@x/a"]]]),
+        use: { packages: [used("a", {})], actions: [], workarounds: [] },
+      },
+      triage: { items: [item("Removes it.", { breaking: "yes" })] },
+    });
+    expect(report).toMatch(/^- `a`, `@x\/a`: 1 release note for/m);
+    expect(report).not.toMatch(/^- `@x\/a`/m);
+    expect(report).toContain("`a`, `@x/a` `1.0.1`: Removes it");
+    expect(report).toContain("No use of `a`, `@x/a` was found");
   });
 
   test("the gaps of this pull request come before those that every one has", () => {
